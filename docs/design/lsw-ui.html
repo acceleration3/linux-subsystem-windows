@@ -788,6 +788,173 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
 .info .tip{display:none}
 #infotip{position:fixed;z-index:1000;max-width:480px;padding:8px 11px;background:#1c212c;color:#e4e8f0;
   border:1px solid #272d3a;border-radius:6px;font-size:13px;line-height:1.45;text-wrap:balance;pointer-events:none;display:none}
+/* Packages (winget) */
+.pk-top{display:flex;flex-direction:column;gap:10px;padding:12px 14px 11px;border-bottom:1px solid var(--line);background:#11151d}
+.pk-tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pk-tabs .meta{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pk-tabs .meta code{color:var(--fg-dim)}
+.pk-search{display:flex;align-items:center;gap:9px;height:38px;padding:0 11px;background:#0f131a;
+  border:1px solid var(--line);border-radius:var(--r-md);color:var(--fg-faint);cursor:text}
+.pk-search:focus-within{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber-wash);color:var(--amber)}
+.pk-search svg{width:17px;height:17px;flex:none}
+.pk-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--fg);font:inherit;font-size:13.5px}
+.pk-search input::placeholder{color:var(--fg-faint)}
+.pk-search.sm{height:30px;flex:1;max-width:320px}
+.pk-search.sm input{font-size:12.5px}
+kbd{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint);border:1px solid var(--line);
+  border-bottom-width:2px;border-radius:4px;padding:0 5px;line-height:16px}
+.pk-cats{display:flex;gap:6px;flex-wrap:wrap}
+.pk-cat{padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--fg-dim)}
+.pk-cat:hover{color:var(--fg);background:var(--raised)}
+.pk-cat .o{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint);margin-left:5px}
+.pk-cat.on{color:var(--amber);border-color:var(--amber-dim);background:var(--amber-wash)}
+.pk-cat.on .o{color:#d08a46}
+.pk-body{display:grid;grid-template-columns:minmax(0,1fr) 280px;flex:1;min-height:0}
+.pk-list{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;overflow:auto;max-height:560px}
+.pk-sh{display:flex;align-items:baseline;gap:9px}
+.pk-sh .nm{font-size:13px;font-weight:600}
+.pk-sh .sort{margin-left:auto;font-size:11.5px;color:var(--fg-dim)}
+.pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:8px}
+.pk-ic{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;flex:none;
+  font-family:"JetBrains Mono",monospace;font-weight:700;font-size:12px;color:#0d0f14}
+.pk-ic.sm{width:26px;height:26px;border-radius:6px;font-size:10px}
+.pk-ic.lg{width:60px;height:60px;border-radius:14px;font-size:21px}
+.pkc{display:flex;flex-direction:column;gap:9px;padding:10px 10px 9px;border:1px solid var(--line);
+  border-radius:var(--r-md);background:var(--surface);cursor:pointer;text-align:left;width:100%}
+.pkc:hover{border-color:#39415a;background:#181d27}
+.pkc:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.pkc.sel{border-color:var(--amber-dim);background:#1d1712}
+.pkc .row{display:flex;gap:10px;align-items:center;min-width:0}
+.pkc .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pkc .n{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pkc .p .why{color:var(--fg-faint)}
+.pkc .p{font-size:11.5px;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pkc .id{flex:1;min-width:0;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pkc .v{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pkc .pill{font-size:10px;padding:1px 7px}
+.pk-add{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);display:grid;place-items:center;
+  color:var(--fg-dim);flex:none;background:#0f131a}
+.pk-add svg{width:14px;height:14px}
+.pkc:hover .pk-add{color:var(--fg);border-color:#39415a}
+.pkc.sel .pk-add{background:var(--amber);border-color:#c97a2d;color:#17120b}
+.pkc.have .pk-add{color:var(--ok);border-color:#2c5c44;background:var(--ok-wash)}
+.pk-more{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed #39415a;border-radius:var(--r-md);
+  color:var(--fg-dim);font-size:12.5px;width:100%;text-align:left}
+.pk-more:hover{border-color:var(--amber-dim);color:var(--fg);background:var(--raised)}
+.pk-more .meta{margin-left:auto}
+.pk-none{padding:30px 10px;text-align:center;color:var(--fg-faint);font-size:12.5px;line-height:1.6}
+.pk-q{border-left:1px solid var(--line);background:#0f131a;display:flex;flex-direction:column;min-height:0}
+.pk-q > header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.pk-q > header .nm{font-size:13px;font-weight:600}
+.pk-n{font-family:"JetBrains Mono",monospace;font-size:10.5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;
+  display:grid;place-items:center;background:var(--amber-wash);color:var(--amber);border:1px solid var(--amber-dim)}
+.pk-q > header .btn{margin-left:auto;padding:2px 8px;font-size:12px}
+.pk-qlist{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:1px;min-height:150px}
+.pk-qi{display:flex;align-items:center;gap:9px;padding:6px;border-radius:var(--r-md)}
+.pk-qi:hover{background:var(--raised)}
+.pk-qi .who{flex:1;min-width:0;display:flex;flex-direction:column}
+.pk-qi .n{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-qi .v{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint)}
+.pk-qi .v.up{color:var(--amber)}
+.pk-qi .x{width:22px;height:22px;border-radius:4px;color:var(--fg-faint);display:grid;place-items:center;font-size:15px;flex:none}
+.pk-qi .x:hover{background:var(--raised-hi);color:var(--bad)}
+.pk-qempty{color:var(--fg-faint);font-size:12px;padding:26px 14px;text-align:center;line-height:1.6}
+.pk-qopts{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+.pk-qopts .r{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--fg-dim)}
+.pk-qopts .seg button{padding:3px 9px;font-size:11.5px}
+button.toggle{padding:0;cursor:pointer}
+.pk-cmd{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-dim);background:var(--ink);
+  border:1px solid var(--line);border-radius:var(--r-md);padding:7px 8px;line-height:1.55;word-break:break-word;display:flex;gap:6px}
+.pk-cmd .p{color:var(--amber)}
+.pk-cmd .t{flex:1;min-width:0}
+.pk-cmd button{color:var(--fg-faint);font-family:"Archivo",sans-serif;font-size:11px;align-self:flex-start}
+.pk-cmd button:hover{color:var(--fg)}
+.pk-qfoot{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:7px}
+.pk-qfoot .btn.primary{flex:1;justify-content:center}
+.pk-hero{display:flex;gap:16px;align-items:center;padding:16px 16px 15px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pk-hero .who{flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px}
+.pk-hero h2{font-size:20px;font-weight:600;margin:0}
+.pk-hero .p{font-size:12.5px;color:var(--fg-dim)}
+.pk-hero .acts{display:flex;gap:7px;align-items:center}
+.pk-crumb{font-size:12px;color:var(--fg-dim);display:flex;gap:6px;align-items:center}
+.pk-crumb a{color:var(--fg-dim);text-decoration:none}
+.pk-crumb a:hover{color:var(--amber)}
+.pk-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;padding:14px}
+.pk-split > div{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pk-tags{display:flex;gap:5px;flex-wrap:wrap}
+.pk-tag{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-dim);background:#0f131a;
+  border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.pk-vers{display:flex;gap:6px;flex-wrap:wrap}
+.pk-vers button{font-family:"JetBrains Mono",monospace;font-size:11px;padding:3px 8px;border:1px solid var(--line);
+  border-radius:4px;color:var(--fg-dim);background:#0f131a}
+.pk-vers button:hover{color:var(--fg);border-color:#39415a}
+.pk-vers button.on{color:var(--amber);border-color:var(--amber-dim);background:var(--amber-wash)}
+.pk-body-text{font-size:13px;line-height:1.6;color:var(--fg-dim);margin:0}
+.pk-tools{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pk-tools .acts{margin-left:auto;display:flex;gap:7px}
+.pk-tbl .nmc{display:flex;align-items:center;gap:10px;min-width:0}
+.pk-tbl .nmc .who{display:flex;flex-direction:column;min-width:0}
+.pk-tbl .nmc .n{font-weight:500}
+.pk-tbl .nmc .id{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pk-tbl td.v{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--fg-dim)}
+.pk-tbl td.v.up{color:var(--amber)}
+.pk-tbl td.acts{text-align:right;white-space:nowrap}
+.pk-tbl td.acts .btn{padding:2px 9px;font-size:12px}
+.pk-tbl tr.sel td{background:#1d1712}
+.pk-src{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pk-src.ms{color:var(--info)}
+.pk-src.arp{color:var(--fg-faint);font-style:italic}
+.pk-pin{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--info);border:1px solid #2b4a6b;
+  background:var(--info-wash);border-radius:4px;padding:0 5px;margin-left:6px}
+.pk-batch{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#11151d;border-bottom:1px solid var(--line);font-size:12.5px}
+.pk-batch .meta{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pk-batch .acts{margin-left:auto;display:flex;gap:7px}
+.pk-job{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(150px,230px) auto;gap:12px;align-items:center;
+  padding:10px 14px;border-bottom:1px solid #1b202a}
+.pk-job .who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pk-job .n{font-size:13px;font-weight:500}
+.pk-job .s{font-size:11.5px;color:var(--fg-dim)}
+.pk-job .s.bad{color:var(--bad)}
+.pk-job .prog{display:flex;flex-direction:column;gap:4px}
+.pk-job .prog .meta{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint)}
+.pk-job .end{display:flex;gap:6px;justify-content:flex-end;align-items:center;min-width:120px}
+.pk-job.fail{background:#1d1712}
+.pk-job .bar > i.ok{background:var(--ok)}
+.pk-packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.pk-pack{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);display:flex;flex-direction:column}
+.pk-pack .hd{padding:12px 12px 0;display:flex;flex-direction:column;gap:3px}
+.pk-pack .hd .n{font-size:14px;font-weight:600}
+.pk-pack .hd .d{font-size:12px;color:var(--fg-dim);line-height:1.45}
+.pk-stack{display:flex;padding:10px 12px 12px 18px}
+.pk-stack .pk-ic{margin-left:-6px;border:2px solid var(--surface)}
+.pk-stack .more{margin-left:4px;align-self:center;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
+.pk-pack .ft{margin-top:auto;border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;align-items:center}
+.pk-pack .ft .meta{margin-right:auto;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint)}
+.pk-pack .ft{flex-wrap:wrap}
+.pk-pack .ft .meta{flex:1 1 100%}
+.pk-pack .ft .btn{padding:2px 9px;font-size:12px;white-space:nowrap}
+.pk-pack .ft .btn:first-of-type{margin-left:auto}
+.pk-pack.drop{border-style:dashed;border-color:#39415a;background:transparent;align-items:center;justify-content:center;
+  text-align:center;padding:22px 16px;gap:6px;color:var(--fg-dim);font-size:12.5px;line-height:1.5}
+.pk-pack.drop svg{width:22px;height:22px;color:var(--fg-faint)}
+.pk-state{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:40px 30px}
+.pk-state h5{font-size:15px;font-weight:600;margin:0}
+.pk-state p{font-size:12.5px;color:var(--fg-dim);max-width:400px;line-height:1.55;margin:0}
+.pk-state svg{width:30px;height:30px;color:var(--fg-faint)}
+.pk-term{white-space:pre;overflow-x:auto;margin:0;font-size:11.5px;line-height:1.7}
+.pk-term .ok{color:var(--ok)}
+.pk-term .w{color:var(--amber)}
+.pk-term .bad{color:var(--bad)}
+.pk-term .h{color:var(--fg-faint)}
+.pk-term .b{color:var(--fg);font-weight:600}
+.pk-term .i{color:var(--info)}
+@media (max-width:900px){
+  .pk-body,.pk-split{grid-template-columns:minmax(0,1fr)}
+  .pk-q{border-left:none;border-top:1px solid var(--line)}
+  .pk-job{grid-template-columns:auto minmax(0,1fr);}
+  .pk-job .prog,.pk-job .end{grid-column:2}
+}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -806,6 +973,10 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
     <symbol id="i-refresh" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.76-4.24"/><path d="M15.5 3v3.25h-3.25"/></symbol>
     <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
     <symbol id="i-hid" viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="4"/><path d="M10 2.5v5M6 7.5h8"/></symbol>
+    <symbol id="i-packages" viewBox="0 0 20 20"><path d="M10 2.5 17 6v8l-7 3.5L3 14V6Z"/><path d="M3 6l7 3.5L17 6M10 9.5v8"/><path d="M6.5 4.25l7 3.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.75" cy="8.75" r="5.25"/><path d="m12.75 12.75 4.25 4.25"/></symbol>
+    <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 3.5v10M5.5 9.5 10 14l4.5-4.5M4 16.5h12"/></symbol>
     <symbol id="i-disk" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M2.5 11h15"/><circle cx="14" cy="13" r="0.6" fill="currentColor"/></symbol>
   </defs>
 </svg>
@@ -849,6 +1020,15 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
         <li><button data-view="m-apperror-crash">Application stopped unexpectedly</button></li>
         <li><button data-view="m-picker">Browse the guest</button></li>
         <li><button data-view="m-empty">No guest yet</button></li>
+      </ul>
+      <h2>Packages (winget)</h2>
+      <ul>
+        <li><button data-view="m-pkg">Discover and install</button></li>
+        <li><button data-view="m-pkg-detail">Package details</button></li>
+        <li><button data-view="m-pkg-installed">Installed and updates</button></li>
+        <li><button data-view="m-pkg-activity">Activity</button></li>
+        <li><button data-view="m-pkg-packs">Packs</button></li>
+        <li><button data-view="m-pkg-cli">lsw pkg, the CLI</button></li>
       </ul>
     </div>
 
@@ -1995,6 +2175,638 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
     </div>
 
   </section>
+  <section data-view="m-pkg" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Discover and install</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+        <span class="spacer mono">1180 &times; 760</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge on">ONLINE</span>
+            <button class="btn stop">Stop the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <h4>Packages</h4>
+            <span class="sub">winget 1.9.25200 &middot; sources winget, msstore &middot; catalog refreshed 4 min ago</span>
+            <span class="acts">
+              <button class="btn quiet">Import a pack</button>
+              <button class="icon-btn" title="Refresh the sources" aria-label="Refresh the sources"><svg class="ico"><use href="#i-refresh"/></svg></button>
+            </span>
+          </div>
+          <div class="pk-top">
+            <div class="pk-tabs">
+              <span class="seg" role="tablist" aria-label="Packages">
+                <button class="on" role="tab" aria-selected="true">Discover</button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
+              </span>
+              <span class="meta">same from a terminal: <code>lsw pkg</code></span>
+            </div>
+            <label class="pk-search">
+              <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="pkSearch" type="search" placeholder="Search by name, id, publisher or tag" aria-label="Search packages" autocomplete="off" spellcheck="false">
+              <kbd>/</kbd>
+            </label>
+            <div class="pk-cats" id="pkCats" role="group" aria-label="Category"></div>
+          </div>
+          <div class="pk-body">
+            <div class="pk-list">
+              <div class="pk-sh">
+                <span class="nm" id="pkHead">Popular</span>
+                <span class="meta" id="pkCount"></span>
+                <span class="sort">Sort <span class="input select sm" style="display:inline-flex;padding:1px 8px;font-size:11.5px;margin-left:4px">Popular</span></span>
+              </div>
+              <div id="pkNote"></div>
+              <div class="pk-grid" id="pkGrid"></div>
+              <div id="pkMore"></div>
+            </div>
+            <aside class="pk-q" aria-label="Install queue">
+              <header>
+                <span class="nm">Queue</span>
+                <span class="pk-n" id="pkQn">0</span>
+                <button class="btn quiet" id="pkClear">Clear</button>
+              </header>
+              <div class="pk-qlist" id="pkQueue"></div>
+              <div class="pk-qopts">
+                <div class="r"><span>Install for</span>
+                  <span class="seg" id="pkScope">
+                    <button class="on" data-scope="user">lsw</button><button data-scope="machine">All users</button>
+                  </span>
+                </div>
+                <div class="r"><span>Show installer windows</span><button class="toggle" id="pkInteractive" role="switch" aria-checked="false" aria-label="Show installer windows"><i></i></button></div>
+                <div class="pk-cmd"><span class="p">$</span><span class="t" id="pkCmd"></span><button title="Copy the command">Copy</button></div>
+              </div>
+              <div class="pk-qfoot">
+                <button class="btn" id="pkSave">Save as pack</button>
+                <button class="btn primary" id="pkGo">Install</button>
+              </div>
+            </aside>
+          </div>
+          <div class="statusbar">
+            <span><b>winget</b> 1.9.25200 in Windows</span>
+            <span class="sep"></span>
+            <span><b>catalog</b> LSW picks + live <code>winget search</code></span>
+            <span class="sep"></span>
+            <span><b>runs as</b> lsw, elevated only when a package needs it</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">Windows is off</h3>
+    <div class="frame" style="max-width:640px">
+      <div class="content">
+        <div class="pk-state">
+          <svg class="ico" aria-hidden="true"><use href="#i-packages"/></svg>
+          <h5>Windows is off</h5>
+          <p>Searching the catalog works now. Installing, and anything that asks winget, waits for Windows to start. The queue is kept.</p>
+          <span style="display:flex;gap:8px"><button class="btn">Search the catalog</button><button class="btn go">Start Windows</button></span>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">winget is missing in Windows</h3>
+    <div class="frame" style="max-width:640px">
+      <div class="content">
+        <div class="pk-state">
+          <svg class="ico" aria-hidden="true"><use href="#i-down"/></svg>
+          <h5>Windows has no winget yet</h5>
+          <p>winget comes with App Installer, which a trimmed image or a Windows that has not reached the Store yet may lack. LSW can install it from GitHub's release of microsoft/winget-cli, with its VCLibs and UI.Xaml dependencies.</p>
+          <span style="display:flex;gap:8px"><button class="btn quiet">What gets installed</button><button class="btn primary">Install App Installer</button></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-detail" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Package details</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge on">ONLINE</span>
+            <button class="btn stop">Stop the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <span class="pk-crumb"><a href="#" data-go="m-pkg">Discover</a> <span>&rsaquo;</span> <a href="#" data-go="m-pkg">Creative</a> <span>&rsaquo;</span> <span style="color:var(--fg)">Adobe Creative Cloud</span></span>
+            <span class="acts"><button class="btn quiet" data-go="m-pkg">Back</button></span>
+          </div>
+          <div class="pk-hero">
+            <span class="pk-ic lg" style="background:#f2555a">AC</span>
+            <div class="who">
+              <h2>Adobe Creative Cloud</h2>
+              <span class="p">Adobe &middot; <span class="mono" style="font-size:11.5px;color:var(--fg-faint)">Adobe.CreativeCloud</span> &middot; no Linux version</span>
+              <span class="pk-tags" style="margin-top:4px"><span class="pk-tag">photoshop</span><span class="pk-tag">illustrator</span><span class="pk-tag">premiere</span><span class="pk-tag">lightroom</span><span class="pk-tag">after-effects</span></span>
+            </div>
+            <div class="acts">
+              <button class="btn">Add to queue</button>
+              <button class="btn primary">Install 6.4.0.361</button>
+            </div>
+          </div>
+          <div class="pk-split">
+            <div>
+              <div class="area">
+                <header><span class="nm">About</span></header>
+                <div class="in">
+                  <p class="pk-body-text">The Creative Cloud desktop app. It signs in to your Adobe account and installs and updates the apps your plan covers: Photoshop, Illustrator, Premiere Pro, Lightroom, After Effects and the rest. Those apps then show up as Windows programs of their own, under Installed.</p>
+                  <div class="callout" style="font-size:12.5px">Photoshop, Premiere and After Effects use the GPU through Direct3D 12 and OpenCL. In LSW they run on this computer's GPU through accel-virt. Each app opens in a window of its own on your Linux desktop.</div>
+                </div>
+              </div>
+              <div class="area">
+                <header><span class="nm">Versions</span><span class="right"><span class="meta">from the winget source</span></span></header>
+                <div class="in">
+                  <div class="pk-vers" role="radiogroup" aria-label="Version to install">
+                    <button class="on" role="radio" aria-checked="true">6.4.0.361 &middot; latest</button>
+                    <button role="radio" aria-checked="false">6.3.0.207</button>
+                    <button role="radio" aria-checked="false">6.2.0.554</button>
+                    <button role="radio" aria-checked="false">6.1.0.587</button>
+                    <button role="radio" aria-checked="false">Show all</button>
+                  </div>
+                  <label class="check"><span class="box"></span> Keep this version: pin it so Update all skips it</label>
+                </div>
+              </div>
+              <div class="area">
+                <header><span class="nm">Same from a terminal</span></header>
+                <div class="in">
+                  <div class="pk-cmd"><span class="p">$</span><span class="t">lsw pkg install Adobe.CreativeCloud</span><button>Copy</button></div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="area">
+                <header><span class="nm">Facts</span></header>
+                <div class="in">
+                  <dl class="kv">
+                    <dt>Installed</dt><dd>No</dd>
+                    <dt>Publisher</dt><dd>Adobe</dd>
+                    <dt>License</dt><dd>Proprietary, needs an Adobe account</dd>
+                    <dt>Installer</dt><dd>exe, x64</dd>
+                    <dt>Installs for</dt><dd>All users: needs administrator</dd>
+                    <dt>Linux</dt><dd>No version</dd>
+                    <dt>Source</dt><dd class="mono">winget</dd>
+                    <dt>Depends on</dt><dd><span class="mono">Microsoft.VCRedist.2015+.x64</span> <span class="pill done" style="font-size:10px;padding:1px 7px">Installed</span></dd>
+                  </dl>
+                </div>
+              </div>
+              <div class="area">
+                <header><span class="nm">Links</span></header>
+                <div class="in" style="gap:7px;font-size:12.5px">
+                  <a href="#" style="color:var(--fg-dim)">adobe.com/creativecloud</a>
+                  <a href="#" style="color:var(--fg-dim)">Release notes</a>
+                  <a href="#" style="color:var(--fg-dim)">License</a>
+                  <a href="#" style="color:var(--fg-dim)">Manifest in microsoft/winget-pkgs</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-installed" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Installed and updates</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge on">ONLINE</span>
+            <button class="btn stop">Stop the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <h4>Packages</h4>
+            <span class="sub">41 in Windows &middot; 32 known to winget &middot; checked 4 min ago</span>
+            <span class="acts"><button class="btn quiet">Export as pack</button><button class="icon-btn" title="Check again" aria-label="Check again"><svg class="ico"><use href="#i-refresh"/></svg></button></span>
+          </div>
+          <div class="pk-top" style="padding-bottom:12px">
+            <div class="pk-tabs">
+              <span class="seg" role="tablist" aria-label="Packages">
+                <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
+                <button role="tab" aria-selected="false">Installed<span class="o">41</span></button>
+                <button class="on" role="tab" aria-selected="true">Updates<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
+              </span>
+            </div>
+          </div>
+          <div class="pk-tools">
+            <label class="pk-search sm"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Filter installed" aria-label="Filter installed packages"></label>
+            <span class="seg">
+              <button>All<span class="o">41</span></button>
+              <button class="on">Updates<span class="o">6</span></button>
+              <button>Pinned<span class="o">1</span></button>
+              <button>Not from winget<span class="o">9</span></button>
+            </span>
+            <span class="acts">
+              <button class="btn">Update 2 selected</button>
+              <button class="btn primary">Update all 6</button>
+            </span>
+          </div>
+          <div class="tbl-scroll" style="flex:1">
+            <table class="tbl pk-tbl">
+              <thead><tr>
+                <th style="width:34px"><span class="check"><span class="box"></span></span></th>
+                <th class="sortable sorted asc">Name</th>
+                <th>Installed</th>
+                <th>Available</th>
+                <th>Source</th>
+                <th></th>
+              </tr></thead>
+              <tbody>
+                <tr class="sel"><td><span class="check"><span class="box" style="background:var(--amber);border-color:var(--amber)"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#f2555a">AC</span><span class="who"><span class="n">Adobe Creative Cloud</span><span class="id">Adobe.CreativeCloud</span></span></span></td>
+                  <td class="v">6.3.0.207</td><td class="v up">6.4.0.361</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for Adobe Creative Cloud">&middot;&middot;&middot;</button></td></tr>
+                <tr class="sel"><td><span class="check"><span class="box" style="background:var(--amber);border-color:var(--amber)"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#5ad1e0">LG</span><span class="who"><span class="n">Logitech G HUB</span><span class="id">Logitech.GHUB</span></span></span></td>
+                  <td class="v">2024.8</td><td class="v up">2024.9</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for Logitech G HUB">&middot;&middot;&middot;</button></td></tr>
+                <tr><td><span class="check"><span class="box"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#f2794a">M3</span><span class="who"><span class="n">Microsoft 365 Apps</span><span class="id">Microsoft.Office</span></span></span></td>
+                  <td class="v">16.0.18129</td><td class="v up">16.0.18227</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for Microsoft 365 Apps">&middot;&middot;&middot;</button></td></tr>
+                <tr><td><span class="check"><span class="box"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#f2555a">EA</span><span class="who"><span class="n">EA app</span><span class="id">ElectronicArts.EADesktop</span></span></span></td>
+                  <td class="v">13.365</td><td class="v up">13.371</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for EA app">&middot;&middot;&middot;</button></td></tr>
+                <tr><td><span class="check"><span class="box"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#9aa3b4">VC</span><span class="who"><span class="n">Microsoft Visual C++ 2015-2022 Redistributable (x64)</span><span class="id">Microsoft.VCRedist.2015+.x64</span></span></span></td>
+                  <td class="v">14.40.33810.0</td><td class="v up">14.42.34433.0</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for Microsoft Visual C++ 2015-2022 Redistributable (x64)">&middot;&middot;&middot;</button></td></tr>
+                <tr><td><span class="check"><span class="box"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#4ec98a">WA</span><span class="who"><span class="n">WhatsApp</span><span class="id">9NKSQGP7F2NH</span></span></span></td>
+                  <td class="v">2.2449.4</td><td class="v up">2.2450.6</td><td><span class="pk-src ms">msstore</span></td>
+                  <td class="acts"><button class="btn">Update</button> <button class="btn quiet" aria-label="More for WhatsApp">&middot;&middot;&middot;</button></td></tr>
+                <tr><td><span class="check"><span class="box"></span></span></td>
+                  <td><span class="nmc"><span class="pk-ic sm" style="background:#ffd75e">iC</span><span class="who"><span class="n">Corsair iCUE 5 <span class="pk-pin">pinned 5.19</span></span><span class="id">Corsair.iCUE.5</span></span></span></td>
+                  <td class="v">5.19</td><td class="v">5.21 held</td><td><span class="pk-src">winget</span></td>
+                  <td class="acts"><button class="btn quiet">Unpin</button> <button class="btn quiet" aria-label="More for Corsair iCUE 5">&middot;&middot;&middot;</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="applybar">
+            <span class="eyebrow" style="color:var(--amber)">2 selected</span>
+            <span class="diffs">
+              <span class="diff">Creative Cloud <span class="f">6.3.0.207</span> <span class="t">6.4.0.361</span></span>
+              <span class="diff">G HUB <span class="f">2024.8</span> <span class="t">2024.9</span></span>
+            </span>
+            <span class="acts">
+              <button class="btn quiet">Uninstall</button>
+              <button class="btn quiet">Pin</button>
+              <button class="btn primary">Update 2</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">Not from winget: what Windows lists that winget can't match</h3>
+    <div class="frame" style="max-width:820px">
+      <table class="tbl pk-tbl">
+        <thead><tr><th>Name</th><th>Installed</th><th>Source</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><span class="nmc"><span class="pk-ic sm" style="background:#ff9f45">LS</span><span class="who"><span class="n">LSW guest agent</span><span class="id">ARP\Machine\X64\LSW Agent</span></span></span></td>
+            <td class="v">0.3.3</td><td><span class="pk-src arp">Windows</span></td>
+            <td class="acts"><span class="meta">LSW keeps this one current</span></td></tr>
+          <tr><td><span class="nmc"><span class="pk-ic sm" style="background:#5aa9f0">AV</span><span class="who"><span class="n">accel-virt display and graphics drivers</span><span class="id">ARP\Machine\X64\avgpu</span></span></span></td>
+            <td class="v">0.3.3</td><td><span class="pk-src arp">Windows</span></td>
+            <td class="acts"><span class="meta">LSW keeps this one current</span></td></tr>
+          <tr><td><span class="nmc"><span class="pk-ic sm" style="background:#9aa3b4">Ad</span><span class="who"><span class="n">Adobe Photoshop 2025</span><span class="id">installed by Creative Cloud</span></span></span></td>
+            <td class="v">26.2</td><td><span class="pk-src arp">Windows</span></td>
+            <td class="acts"><span class="meta">update it in Creative Cloud</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-activity" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Activity</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge on">ONLINE</span>
+            <button class="btn stop">Stop the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <h4>Packages</h4>
+            <span class="sub">jobs run in Windows: closing this window does not stop them</span>
+          </div>
+          <div class="pk-top" style="padding-bottom:12px">
+            <div class="pk-tabs">
+              <span class="seg" role="tablist" aria-label="Packages">
+                <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button class="on" role="tab" aria-selected="true">Activity<span class="o" style="color:var(--info)">2</span></button>
+              </span>
+              <span class="meta">follow from a terminal: <code>lsw pkg jobs --follow</code></span>
+            </div>
+          </div>
+          <div class="pk-batch">
+            <span class="pill run">Running</span>
+            <b style="font-weight:600">Install 4 packages</b>
+            <span class="meta">started 14:02 &middot; for lsw &middot; from the manager</span>
+            <span class="acts"><button class="btn quiet">Cancel the rest</button></span>
+          </div>
+          <div class="pk-job">
+            <span class="pk-ic" style="background:#5ad1e0">LG</span>
+            <span class="who"><span class="n">Logitech G HUB</span><span class="s">Installed 2024.9 in 52 s</span></span>
+            <span class="prog"><span class="bar"><i class="ok" style="width:100%"></i></span></span>
+            <span class="end"><span class="pill done">Done</span></span>
+          </div>
+          <div class="pk-job">
+            <span class="pk-ic" style="background:#f2794a">M3</span>
+            <span class="who"><span class="n">Microsoft 365 Apps</span><span class="s">Office setup is downloading Word, Excel, PowerPoint and Outlook</span></span>
+            <span class="prog"><span class="bar stripe"><i style="width:100%"></i></span><span class="meta">the installer has no progress to report</span></span>
+            <span class="end"><span class="pill run">Installing</span></span>
+          </div>
+          <div class="pk-job">
+            <span class="pk-ic" style="background:#f2555a">AC</span>
+            <span class="who"><span class="n">Adobe Creative Cloud</span><span class="s">Downloading 6.4.0.361</span></span>
+            <span class="prog"><span class="bar"><i style="width:62%"></i></span><span class="meta">291 of 469 MB &middot; 24 MB/s</span></span>
+            <span class="end"><span class="pill run">62%</span></span>
+          </div>
+          <div class="pk-job">
+            <span class="pk-ic" style="background:#ff9f45">Ki</span>
+            <span class="who"><span class="n">Kindle</span><span class="s">Waits for Adobe Creative Cloud</span></span>
+            <span class="prog"><span class="bar"><i style="width:0"></i></span></span>
+            <span class="end"><span class="pill pend">Queued</span><button class="btn quiet" style="padding:2px 6px" aria-label="Remove Kindle from the queue">&times;</button></span>
+          </div>
+
+          <div class="pk-batch" style="border-top:1px solid var(--line)">
+            <span class="pill warn">Restart needed</span>
+            <b style="font-weight:600">Install 2 packages</b>
+            <span class="meta">yesterday 21:40 &middot; from <code>lsw pkg install</code></span>
+            <span class="acts"><button class="btn quiet">Clear</button></span>
+          </div>
+          <div class="pk-job fail">
+            <span class="pk-ic" style="background:#ffd75e">iC</span>
+            <span class="who"><span class="n">Corsair iCUE 5</span><span class="s" style="color:var(--amber)">Installed. Windows must restart to finish (exit code 3010).</span></span>
+            <span class="prog"><span class="meta" style="font-family:Archivo,sans-serif;font-size:11.5px;color:var(--fg-dim)">Its driver loads at the next start. Pass the keyboard to Windows on the USB page to light it.</span></span>
+            <span class="end"><button class="btn quiet">Later</button><button class="btn primary">Restart Windows</button></span>
+          </div>
+          <div class="pk-job">
+            <span class="pk-ic" style="background:#f2555a">EA</span>
+            <span class="who"><span class="n">EA app</span><span class="s">Installed 13.371 in 1 min 12 s</span></span>
+            <span class="prog"><span class="bar"><i class="ok" style="width:100%"></i></span></span>
+            <span class="end"><span class="pill done">Done</span></span>
+          </div>
+
+          <pre class="term pk-term" style="flex:none;border-top:1px solid var(--line);max-height:150px"><span class="h">winget &middot; Microsoft 365 Apps &middot; live</span>
+Found Microsoft 365 Apps for enterprise [Microsoft.Office]
+This application is licensed to you by its owner.
+Downloading https://officecdn.microsoft.com/pr/wsus/setup.exe
+  <span class="ok">&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;</span>  7.3 MB / 7.3 MB
+Successfully verified installer hash
+Starting package install...<span class="caret"></span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-packs" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Packs</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge on">ONLINE</span>
+            <button class="btn stop">Stop the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <h4>Packages</h4>
+            <span class="sub">a pack is a list of package ids, with versions where pinned, kept in ~/.config/lsw/packs</span>
+            <span class="acts"><button class="btn">New pack</button></span>
+          </div>
+          <div class="pk-top" style="padding-bottom:12px">
+            <div class="pk-tabs">
+              <span class="seg" role="tablist" aria-label="Packages">
+                <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
+                <button class="on" role="tab" aria-selected="true">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
+              </span>
+            </div>
+          </div>
+          <div class="areas" style="flex:1">
+            <div class="pk-sh"><span class="nm">Your packs</span><span class="meta">2</span></div>
+            <div class="pk-packs">
+              <div class="pk-pack">
+                <div class="hd"><span class="n">Work laptop</span><span class="d">Everything the work Windows had on 1 Dec, saved from Installed.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#f2794a">M3</span><span class="pk-ic sm" style="background:#8b93f0">MT</span><span class="pk-ic sm" style="background:#f2555a">AR</span><span class="pk-ic sm" style="background:#ffc857">PB</span><span class="pk-ic sm" style="background:#5aa9f0">OD</span><span class="more">+4</span>
+                </div>
+                <div class="ft"><span class="meta">9 packages &middot; 6 installed</span><button class="btn quiet">Export</button><button class="btn">Edit</button><button class="btn primary">Install 3</button></div>
+              </div>
+              <div class="pk-pack">
+                <div class="hd"><span class="n">Desk setup</span><span class="d">Saved from the queue: the peripherals on this desk.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#5ad1e0">LG</span><span class="pk-ic sm" style="background:#8b93f0">SD</span><span class="pk-ic sm" style="background:#5aa9f0">WL</span><span class="pk-ic sm" style="background:#ffd75e">iC</span>
+                </div>
+                <div class="ft"><span class="meta">4 packages &middot; 2 installed</span><button class="btn quiet">Export</button><button class="btn">Edit</button><button class="btn primary">Install 2</button></div>
+              </div>
+              <button class="pk-pack drop">
+                <svg class="ico" aria-hidden="true"><use href="#i-down"/></svg>
+                <b style="color:var(--fg);font-weight:600">Import a pack</b>
+                Drop a <span class="mono">winget export</span> JSON, an LSW pack, or a text file of package ids
+              </button>
+            </div>
+
+            <div class="pk-sh" style="margin-top:8px"><span class="nm">Starter packs</span><span class="meta">come with LSW &middot; all Windows-only</span></div>
+            <div class="pk-packs">
+              <div class="pk-pack">
+                <div class="hd"><span class="n">Office and school</span><span class="d">Microsoft 365, Teams, a PDF reader and cloud sync that Linux has no desktop app for.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#f2794a">M3</span><span class="pk-ic sm" style="background:#8b93f0">MT</span><span class="pk-ic sm" style="background:#f2555a">AR</span><span class="pk-ic sm" style="background:#5aa9f0">OD</span><span class="pk-ic sm" style="background:#ffc857">GD</span>
+                </div>
+                <div class="ft"><span class="meta">5 packages &middot; 2 installed</span><button class="btn">View</button><button class="btn primary">Install 3</button></div>
+              </div>
+              <div class="pk-pack">
+                <div class="hd"><span class="n">Creative</span><span class="d">Adobe, Autodesk and the video editors with no Linux build.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#f2555a">AC</span><span class="pk-ic sm" style="background:#ff9f45">AF</span><span class="pk-ic sm" style="background:#c0c7d4">CC</span><span class="pk-ic sm" style="background:#5ad1e0">Fi</span><span class="pk-ic sm" style="background:#5aa9f0">PN</span>
+                </div>
+                <div class="ft"><span class="meta">5 packages</span><button class="btn">View</button><button class="btn primary">Install 5</button></div>
+              </div>
+              <div class="pk-pack">
+                <div class="hd"><span class="n">Game launchers</span><span class="d">The stores whose games Steam does not carry. Games run on this computer's GPU through LSW's graphics.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#c0c7d4">EG</span><span class="pk-ic sm" style="background:#f2555a">EA</span><span class="pk-ic sm" style="background:#5aa9f0">UC</span><span class="pk-ic sm" style="background:#a78bfa">GG</span><span class="pk-ic sm" style="background:#ffc857">RG</span>
+                </div>
+                <div class="ft"><span class="meta">5 packages &middot; 1 installed</span><button class="btn">View</button><button class="btn primary">Install 4</button></div>
+              </div>
+              <div class="pk-pack">
+                <div class="hd"><span class="n">RGB and peripherals</span><span class="d">Lighting, mice, keyboards, Stream Deck. Pass each device to Windows on the USB page.</span></div>
+                <div class="pk-stack">
+                  <span class="pk-ic sm" style="background:#5ad1e0">LG</span><span class="pk-ic sm" style="background:#ffd75e">iC</span><span class="pk-ic sm" style="background:#4ec98a">RS</span><span class="pk-ic sm" style="background:#f2794a">SG</span><span class="pk-ic sm" style="background:#5ad1e0">SR</span><span class="more">+5</span>
+                </div>
+                <div class="ft"><span class="meta">10 packages &middot; 1 installed</span><button class="btn">View</button><button class="btn primary">Install 9</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-cli" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>lsw pkg, the CLI</h1>
+    </div>
+    <div class="frame" style="max-width:1020px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t">Terminal on this computer</span>
+      </div>
+<pre class="term pk-term"><span class="p">~ $</span> lsw pkg search adobe
+<span class="h">ID                            NAME                    VERSION         SOURCE   INSTALLED</span>
+Adobe.CreativeCloud           Adobe Creative Cloud    6.4.0.361       winget   <span class="ok">6.3.0.207</span>
+Adobe.Acrobat.Reader.64-bit   Adobe Acrobat Reader    24.005.20320    winget
+<span class="h">2 from LSW's catalog &middot; --all adds the rest of winget &middot; lsw pkg show &lt;id&gt; for one</span>
+
+<span class="p">~ $</span> lsw pkg install Microsoft.Office Logitech.GHUB --scope machine
+<span class="b">Install 2 packages</span> for all users in Windows (lsw)
+ <span class="ok">&#10003;</span> Logitech.GHUB      2024.9       installed in 52 s
+ <span class="w">&#9656;</span> Microsoft.Office   16.0.18227   installing   <span class="w">&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;</span><span class="h">&#9617;&#9617;&#9617;&#9617;&#9617;&#9617;&#9617;</span>  Office setup is downloading
+ <span class="w">note:</span> G HUB sees no Logitech device in Windows. <span class="h">Pass one with: lsw usb attach 046d:c547</span>
+
+<span class="p">~ $</span> lsw pkg list --upgradable
+<span class="h">ID                             INSTALLED       AVAILABLE       SOURCE</span>
+Adobe.CreativeCloud            6.3.0.207       <span class="w">6.4.0.361</span>       winget
+Logitech.GHUB                  2024.8          <span class="w">2024.9</span>          winget
+Microsoft.Office               16.0.18129      <span class="w">16.0.18227</span>      winget
+ElectronicArts.EADesktop       13.365          <span class="w">13.371</span>          winget
+Microsoft.VCRedist.2015+.x64   14.40.33810.0   <span class="w">14.42.34433.0</span>   winget
+9NKSQGP7F2NH                   2.2449.4        <span class="w">2.2450.6</span>        <span class="i">msstore</span>
+<span class="h">6 updates, 1 held by a pin (Corsair.iCUE.5) &middot; lsw pkg upgrade --all</span>
+
+<span class="p">~ $</span> lsw pkg search --category hardware --json | jq -r '.[].id' | head -4
+Logitech.GHUB
+Logitech.OptionsPlus
+Logitech.LogiTune
+Corsair.iCUE.5
+
+<span class="p">~ $</span> lsw pkg uninstall Apple.iTunes
+<span class="bad">error:</span> Apple.iTunes is not installed in Windows. <span class="h">lsw pkg list --all shows what is.</span>
+<span class="p">~ $</span> echo $?
+3
+<span class="p">~ $</span> <span class="caret"></span></pre>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">Commands</h3>
+    <div class="frame" style="max-width:1020px">
+      <table class="tbl pk-tbl">
+        <thead><tr><th>Command</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td class="v">lsw pkg search &lt;query&gt; [--category C] [--all] [--source winget|msstore] [--exact]</td><td>Searches LSW's catalog of Windows-only apps by name, id, publisher and tag; works with Windows off. <span class="mono">--all</span> also runs <span class="mono">winget search</span> in Windows for everything else.</td></tr>
+          <tr><td class="v">lsw pkg show &lt;id&gt; [--versions]</td><td>Everything the details page shows: publisher, license, installer, scope, dependencies, links, and whether and which version is installed.</td></tr>
+          <tr><td class="v">lsw pkg install &lt;id&gt;[@version]... [--scope user|machine] [--interactive]</td><td>Queues the packages as one job in Windows and follows it until it ends. <span class="mono">--detach</span> returns at once.</td></tr>
+          <tr><td class="v">lsw pkg list [--upgradable|--pinned|--all]</td><td>What winget sees installed. <span class="mono">--all</span> adds what Windows lists that winget can't match.</td></tr>
+          <tr><td class="v">lsw pkg upgrade [&lt;id&gt;...|--all]</td><td>Updates the named packages, or every one with an update that is not pinned.</td></tr>
+          <tr><td class="v">lsw pkg uninstall &lt;id&gt;...</td><td>Removes packages. Refuses LSW's own agent and drivers.</td></tr>
+          <tr><td class="v">lsw pkg pin &lt;id&gt; [--version V] &middot; unpin &lt;id&gt;</td><td>Keeps a package at its version: upgrade --all and Update all skip it.</td></tr>
+          <tr><td class="v">lsw pkg pack list|show|apply|export|import &lt;name|file&gt;</td><td>Packs: <span class="mono">export</span> writes Installed as a pack, <span class="mono">apply</span> installs whatever of a pack is missing, <span class="mono">import</span> takes a <span class="mono">winget export</span> JSON too.</td></tr>
+          <tr><td class="v">lsw pkg jobs [--follow] [&lt;job&gt;] &middot; cancel &lt;job&gt;</td><td>Jobs from the manager and the CLI alike, with their log.</td></tr>
+          <tr><td class="v">lsw pkg sources [--refresh]</td><td>winget's sources in Windows, and when each was last refreshed.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">On every command</h3>
+    <div class="frame" style="max-width:1020px">
+      <table class="tbl pk-tbl">
+        <thead><tr><th>Flag or exit code</th><th>Means</th></tr></thead>
+        <tbody>
+          <tr><td class="v">--json</td><td>One JSON document on stdout, the same fields the manager shows; progress goes to stderr.</td></tr>
+          <tr><td class="v">--yes</td><td>No questions: accepts package and source agreements, and elevation when a package needs it.</td></tr>
+          <tr><td class="v">--no-start</td><td>Fails with exit code 4 instead of starting Windows when it is off. Without it, Windows starts and the command waits for it.</td></tr>
+          <tr><td class="v">0 &middot; 1 &middot; 2 &middot; 3 &middot; 4</td><td>Done &middot; a package failed (the others still ran) &middot; bad arguments &middot; nothing matched &middot; Windows is off or unreachable.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <section data-view="m-settings" hidden>
     <div class="stage-head">
       <span class="eyebrow">Manager</span>
@@ -3663,7 +4475,7 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
 
   var NAV = [
     ["overview", "Overview"], null,
-    ["display", "Display"], ["graphics", "Graphics"], ["gpustatus", "GPU status"], ["files", "Files"], ["usb", "USB"], ["network", "Network"], null,
+    ["display", "Display"], ["graphics", "Graphics"], ["gpustatus", "GPU status"], ["files", "Files"], ["usb", "USB"], ["network", "Network"], ["packages", "Packages"], null,
     ["console", "Console"], ["log", "Log"], ["maint", "Maintenance"], null,
     ["settings", "Settings"]
   ];
@@ -3673,6 +4485,7 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
     graphics: '<span class="count" style="color:var(--amber)">1</span>',
     files: '<span class="count" style="color:var(--amber)">1</span>',
     network: '<span class="count" style="color:var(--amber)">3</span>',
+    packages: '<span class="count" style="color:var(--amber)">6</span>',
     settings: '<span class="count" style="color:var(--amber)">2</span>'
   };
   document.querySelectorAll("ul[data-nav]").forEach(function(ul){
@@ -3775,6 +4588,186 @@ button.chip2:hover{color:var(--fg);border-color:var(--line-hi)}
       });
     });
   }
+})();
+</script>
+<script>
+(() => {
+  const PK = [
+    ["Microsoft.Office", "Microsoft 365 Apps", "Microsoft", "16.0.18227", "Office", "#f2794a", "", "word excel powerpoint outlook office", "web apps only on Linux"],
+    ["Microsoft.Teams", "Microsoft Teams", "Microsoft", "24335.206", "Office", "#8b93f0", "have", "chat meetings work", "web app only on Linux"],
+    ["Microsoft.PowerBI", "Power BI Desktop", "Microsoft", "2.139.1078", "Office", "#ffc857", "", "reports dashboards data", "no Linux version"],
+    ["Adobe.Acrobat.Reader.64-bit", "Adobe Acrobat Reader", "Adobe", "24.005.20320", "Office", "#f2555a", "", "pdf sign forms", "no Linux version"],
+    ["Notion.Notion", "Notion", "Notion Labs", "4.3.0", "Office", "#e4e8f0", "", "notes wiki docs", "web app only on Linux"],
+    ["Evernote.Evernote", "Evernote", "Evernote Corporation", "10.120.4", "Office", "#4ec98a", "", "notes", "web app only on Linux"],
+    ["Adobe.CreativeCloud", "Adobe Creative Cloud", "Adobe", "6.4.0.361", "Creative", "#f2555a", "up:6.3.0.207", "photoshop illustrator premiere lightroom after effects", "no Linux version"],
+    ["Autodesk.Fusion", "Autodesk Fusion", "Autodesk", "2.0.20981", "Creative", "#ff9f45", "", "cad cam 3d design", "no Linux version"],
+    ["ByteDance.CapCut", "CapCut", "ByteDance", "5.2.0", "Creative", "#c0c7d4", "", "video editor", "no Linux version"],
+    ["Wondershare.Filmora", "Filmora", "Wondershare", "14.1.4", "Creative", "#5ad1e0", "", "video editor", "no Linux version"],
+    ["dotPDN.PaintDotNet", "Paint.NET", "dotPDN", "5.1.2", "Creative", "#5aa9f0", "", "image editor photo", "no Linux version"],
+    ["Autodesk.DWGTrueView", "DWG TrueView", "Autodesk", "2025", "Creative", "#f5a04a", "", "autocad dwg viewer cad", "no Linux version"],
+    ["EpicGames.EpicGamesLauncher", "Epic Games Launcher", "Epic Games", "17.2.0", "Gaming", "#c0c7d4", "", "games store fortnite", "no Linux version"],
+    ["ElectronicArts.EADesktop", "EA app", "Electronic Arts", "13.371", "Gaming", "#f2555a", "have", "games store origin", "no Linux version"],
+    ["Ubisoft.Connect", "Ubisoft Connect", "Ubisoft", "157.0", "Gaming", "#5aa9f0", "", "games store uplay", "no Linux version"],
+    ["GOG.Galaxy", "GOG Galaxy", "GOG", "2.0.80", "Gaming", "#a78bfa", "", "games store", "no Linux version"],
+    ["RockstarGames.Launcher", "Rockstar Games Launcher", "Rockstar Games", "1.0.94", "Gaming", "#ffc857", "", "games store gta", "no Linux version"],
+    ["Logitech.GHUB", "Logitech G HUB", "Logitech", "2024.9", "Hardware", "#5ad1e0", "", "mouse keyboard headset rgb lightsync usb", "no Linux version"],
+    ["Logitech.OptionsPlus", "Logi Options+", "Logitech", "1.83", "Hardware", "#e4e8f0", "", "mouse keyboard mx usb", "no Linux version"],
+    ["Logitech.LogiTune", "Logi Tune", "Logitech", "3.9", "Hardware", "#9aa3b4", "", "webcam headset usb", "no Linux version"],
+    ["Corsair.iCUE.5", "Corsair iCUE 5", "Corsair", "5.21", "Hardware", "#ffd75e", "", "rgb fans keyboard mouse usb", "no Linux version"],
+    ["RazerInc.RazerInstaller", "Razer Synapse", "Razer", "4.0", "Hardware", "#4ec98a", "", "mouse keyboard chroma rgb usb", "no Linux version"],
+    ["SteelSeries.GG", "SteelSeries GG", "SteelSeries", "77.0", "Hardware", "#f2794a", "", "mouse keyboard headset rgb usb engine", "no Linux version"],
+    ["Asus.ArmouryCrate", "Armoury Crate", "ASUS", "5.9", "Hardware", "#f2555a", "", "aura rgb motherboard rog usb", "no Linux version"],
+    ["MSI.MSICenter", "MSI Center", "MSI", "2.0", "Hardware", "#f2555a", "", "mystic light rgb motherboard usb", "no Linux version"],
+    ["GIGABYTE.RGBFusion", "RGB Fusion", "GIGABYTE", "2.0", "Hardware", "#f5a04a", "", "rgb motherboard aorus usb", "no Linux version"],
+    ["NZXT.CAM", "NZXT CAM", "NZXT", "4.67", "Hardware", "#a78bfa", "", "rgb fans aio cooler usb", "no Linux version"],
+    ["LianLi.LConnect3", "L-Connect 3", "Lian Li", "1.8", "Hardware", "#c0c7d4", "", "rgb fans uni fan usb", "no Linux version"],
+    ["WhirlwindFX.SignalRgb", "SignalRGB", "WhirlwindFX", "2.4", "Hardware", "#5ad1e0", "", "rgb lighting all brands usb", "no Linux version"],
+    ["Elgato.StreamDeck", "Stream Deck", "Elgato", "6.8", "Hardware", "#8b93f0", "", "stream deck buttons usb", "no Linux version"],
+    ["Elgato.WaveLink", "Wave Link", "Elgato", "1.10", "Hardware", "#5aa9f0", "", "microphone audio mixer usb", "no Linux version"],
+    ["Elgato.CameraHub", "Camera Hub", "Elgato", "1.10", "Hardware", "#9aa3b4", "", "webcam facecam usb", "no Linux version"],
+    ["Garmin.Express", "Garmin Express", "Garmin", "7.23", "Hardware", "#5aa9f0", "", "gps watch maps usb", "no Linux version"],
+    ["Microsoft.OneDrive", "OneDrive", "Microsoft", "24.226", "Cloud and media", "#5aa9f0", "have", "sync cloud files", "no Linux client"],
+    ["Google.GoogleDrive", "Google Drive", "Google", "101.0.3", "Cloud and media", "#ffc857", "", "sync cloud files", "no Linux client"],
+    ["Apple.iTunes", "iTunes", "Apple", "12.13.4", "Cloud and media", "#f2794a", "", "music iphone ipod backup", "no Linux version"],
+    ["9NKSQGP7F2NH", "WhatsApp", "WhatsApp Inc.", "2.2450.6", "Cloud and media", "#4ec98a", "", "chat messages msstore", "web app only on Linux"],
+    ["Amazon.Kindle", "Kindle", "Amazon", "2.5", "Cloud and media", "#ff9f45", "", "ebooks reader", "no Linux version"],
+    ["PeterPawlowski.foobar2000", "foobar2000", "Peter Pawlowski", "2.24", "Cloud and media", "#9aa3b4", "", "music player audio", "no Linux version"],
+    ["Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "Microsoft", "18.12.1", "Developer", "#a78bfa", "", "ide c++ c# dotnet", "no Linux version"],
+    ["Microsoft.SQLServerManagementStudio", "SQL Server Management Studio", "Microsoft", "20.2", "Developer", "#ffc857", "", "sql database", "no Linux version"],
+    ["RARLab.WinRAR", "WinRAR", "RARLab", "7.01", "Utilities", "#a78bfa", "", "archive rar zip", "command line only on Linux"],
+    ["voidtools.Everything", "Everything", "voidtools", "1.4.1.1026", "Utilities", "#f5a04a", "", "search files", "no Linux version"],
+    ["ShareX.ShareX", "ShareX", "ShareX Team", "17.0.0", "Utilities", "#5aa9f0", "", "screenshot screen recording", "no Linux version"]
+  ].map(([id, name, pub, ver, cat, color, st, tags, why]) => ({ id, name, pub, ver, cat, color, tags, why,
+    have: st === "have", from: st.startsWith("up:") ? st.slice(3) : "" }));
+  const CATS = ["All", "Office", "Creative", "Gaming", "Hardware", "Cloud and media", "Developer", "Utilities"];
+
+  const grid = document.getElementById("pkGrid");
+  if (!grid) return;
+  const search = document.getElementById("pkSearch");
+  const cats = document.getElementById("pkCats");
+  const queue = document.getElementById("pkQueue");
+  const cmd = document.getElementById("pkCmd");
+  const go = document.getElementById("pkGo");
+  const scopeSeg = document.getElementById("pkScope");
+  const interactive = document.getElementById("pkInteractive");
+  const sel = new Set(["Microsoft.Office", "Adobe.CreativeCloud", "Logitech.GHUB"]);
+  let cat = "All";
+  let scope = "user";
+
+  const mono = (p) => {
+    const words = p.name.split(/[\s.+-]+/).filter(Boolean);
+    return words.length > 1 ? words[0][0] + words[1][0] : p.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2);
+  };
+  const byId = (id) => PK.find((p) => p.id === id);
+  const matches = (p, q) => !q || [p.name, p.id, p.pub, p.tags, p.cat].join(" ").toLowerCase().includes(q);
+
+  function renderCats(q) {
+    cats.innerHTML = CATS.map((c) => {
+      const n = PK.filter((p) => (c === "All" || p.cat === c) && matches(p, q)).length;
+      return '<button class="pk-cat' + (c === cat ? " on" : "") + '" data-cat="' + c + '" aria-pressed="' + (c === cat) + '">' +
+        c + '<span class="o">' + n + "</span></button>";
+    }).join("");
+  }
+
+  function card(p) {
+    const on = sel.has(p.id);
+    const state = p.from
+      ? '<span class="pill warn">' + p.from + " &rarr; " + p.ver + "</span>"
+      : p.have ? '<span class="pill done">Installed</span>' : '<span class="v">' + p.ver + "</span>";
+    const glyph = p.have && !p.from ? "#i-check" : on ? "#i-check" : "#i-plus";
+    const label = p.have && !p.from ? "Installed" : (on ? "Remove " : p.from ? "Queue the update of " : "Add ") + p.name;
+    return '<div class="pkc' + (on ? " sel" : "") + (p.have && !p.from ? " have" : "") + '" data-id="' + p.id + '" tabindex="0" role="button" aria-pressed="' + on + '">' +
+      '<span class="row"><span class="pk-ic" style="background:' + p.color + '">' + mono(p) + "</span>" +
+      '<span class="who"><span class="n">' + p.name + '</span><span class="p">' + p.pub + ' &middot; <span class="why">' + p.why + "</span></span></span>" +
+      '<span class="pk-add" title="' + label + '"><svg class="ico" aria-hidden="true"><use href="' + glyph + '"/></svg></span></span>' +
+      '<span class="row"><span class="id">' + p.id + "</span>" + state + "</span></div>";
+  }
+
+  function renderGrid() {
+    const q = search.value.trim().toLowerCase();
+    renderCats(q);
+    const list = PK.filter((p) => (cat === "All" || p.cat === cat) && matches(p, q));
+    document.getElementById("pkHead").textContent = q ? "Results for “" + search.value.trim() + "”" : cat === "All" ? "Made for Windows only" : cat;
+    document.getElementById("pkCount").textContent = list.length + (list.length === 1 ? " package" : " packages");
+    grid.innerHTML = list.map(card).join("");
+    document.getElementById("pkNote").innerHTML = cat === "Hardware"
+      ? '<div class="callout" style="font-size:12.5px">These talk to their device over USB, so pass the device to Windows on the <a href="#" style="color:inherit">USB page</a> first. ' +
+        "Lighting on the motherboard or RAM, which sits on the SMBus rather than USB, can't reach a VM.</div>"
+      : cat === "All" && !q
+        ? '<p class="pk-body-text" style="font-size:12.5px">Apps that have no Linux version, or only a web one: what LSW is for. Search finds everything else in winget.</p>'
+        : "";
+    const more = document.getElementById("pkMore");
+    more.innerHTML = q
+      ? (list.length ? "" : '<div class="pk-none">Nothing in LSW’s catalog matches.</div>') +
+        '<button class="pk-more"><svg class="ico" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg>' +
+        "Search all of winget for “" + search.value.trim() + '”<span class="meta">runs winget search in Windows</span></button>'
+      : "";
+  }
+
+  function renderQueue() {
+    const items = [...sel].map(byId);
+    document.getElementById("pkQn").textContent = items.length;
+    queue.innerHTML = items.length
+      ? items.map((p) => '<div class="pk-qi"><span class="pk-ic sm" style="background:' + p.color + '">' + mono(p) + "</span>" +
+          '<span class="who"><span class="n">' + p.name + '</span><span class="v' + (p.from ? " up" : "") + '">' +
+          (p.from ? "update " + p.from + " &rarr; " + p.ver : "latest &middot; " + p.ver) + "</span></span>" +
+          '<button class="x" data-rm="' + p.id + '" aria-label="Remove ' + p.name + '">&times;</button></div>').join("")
+      : '<div class="pk-qempty">Pick packages on the left.<br>They install together, one after another, in Windows.</div>';
+    const ups = items.filter((p) => p.from).length;
+    const news = items.length - ups;
+    go.disabled = items.length === 0;
+    go.textContent = items.length === 0 ? "Install" : news && ups ? "Install " + news + ", update " + ups : ups ? "Update " + ups : "Install " + news;
+    const flags = (scope === "machine" ? " --scope machine" : "") + (interactive.classList.contains("on") ? " --interactive" : "");
+    cmd.textContent = items.length ? "lsw pkg install " + items.map((p) => p.id).join(" ") + flags : "lsw pkg install <id>...";
+  }
+
+  function toggle(id) {
+    const p = byId(id);
+    if (!p || (p.have && !p.from)) return;
+    sel.has(id) ? sel.delete(id) : sel.add(id);
+    renderGrid();
+    renderQueue();
+  }
+
+  grid.addEventListener("click", (e) => { const c = e.target.closest(".pkc"); if (c) toggle(c.dataset.id); });
+  grid.addEventListener("keydown", (e) => {
+    const c = e.target.closest(".pkc");
+    if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(c.dataset.id); }
+  });
+  cats.addEventListener("click", (e) => { const b = e.target.closest("[data-cat]"); if (b) { cat = b.dataset.cat; renderGrid(); } });
+  search.addEventListener("input", renderGrid);
+  queue.addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (b) { sel.delete(b.dataset.rm); renderGrid(); renderQueue(); } });
+  document.getElementById("pkClear").addEventListener("click", () => { sel.clear(); renderGrid(); renderQueue(); });
+  scopeSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-scope]");
+    if (!b) return;
+    scope = b.dataset.scope;
+    scopeSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    renderQueue();
+  });
+  interactive.addEventListener("click", () => {
+    const on = !interactive.classList.contains("on");
+    interactive.classList.toggle("on", on);
+    interactive.setAttribute("aria-checked", String(on));
+    renderQueue();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || grid.closest("section").hidden) return;
+    if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    e.preventDefault();
+    search.focus();
+  });
+  document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", (e) => {
+    e.preventDefault();
+    const b = document.querySelector('.rail button[data-view="' + el.dataset.go + '"]');
+    if (b) b.click();
+  }));
+  grid.addEventListener("dblclick", (e) => {
+    if (e.target.closest(".pkc")) document.querySelector('.rail button[data-view="m-pkg-detail"]').click();
+  });
+
+  renderGrid();
+  renderQueue();
 })();
 </script>
 <script>
