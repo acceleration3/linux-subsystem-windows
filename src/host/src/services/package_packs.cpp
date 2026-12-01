@@ -176,7 +176,9 @@ PackStore::PackStore(QString dir) : dir_(std::move(dir)), starters_(load_starter
 
 QString PackStore::file_stem(const QString& name) {
     QString stem = name.trimmed().toLower();
-    stem.replace(QRegularExpression(QStringLiteral("[^a-z0-9._-]+")), QStringLiteral("-"));
+    stem.replace(QRegularExpression(QStringLiteral("[^\\p{L}\\p{N}._-]+"),
+                                    QRegularExpression::UseUnicodePropertiesOption),
+                 QStringLiteral("-"));
     stem.remove(QRegularExpression(QStringLiteral("^[-.]+|-+$")));
     return stem.isEmpty() ? QStringLiteral("pack") : stem;
 }

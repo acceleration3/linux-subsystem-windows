@@ -156,6 +156,89 @@ void pack_tests() {
           "a pack deletes");
 }
 
+void item_tests() {
+    const json old_item = {{"id", "Spotify.Spotify"},
+                           {"name", "Spotify"},
+                           {"action", "install"},
+                           {"state", "failed"},
+                           {"message", "the installer refuses to run elevated"}};
+    const auto from_old = pkg::Item::from_json(old_item);
+    check(from_old.reason.isEmpty() && !from_old.started_at.isValid() &&
+              !from_old.bytes_per_second && from_old.refused_elevation(),
+          "an old agent's item lacks the new fields, and elevation falls back to its text");
+
+    json item = {{"id", "Spotify.Spotify"},
+                 {"name", "Spotify"},
+                 {"action", "install"},
+                 {"state", "failed"},
+                 {"reason", "refuses_elevation"},
+                 {"message", "Der Installer verweigert die Ausführung als Administrator"},
+                 {"started_at", "2026-12-01T14:00:00Z"},
+                 {"finished_at", "2026-12-01T14:00:52Z"},
+                 {"future_field", 7}};
+    const auto refused = pkg::Item::from_json(item);
+    check(refused.refused_elevation(), "reason refuses_elevation decides, whatever the language");
+    check(pkg::reason_hint(refused, QStringLiteral("lsw")).contains("retry it as lsw"),
+          "with a hint naming the user");
+    item["reason"] = "in_use";
+    check(!pkg::Item::from_json(item).refused_elevation(),
+          "another reason is not elevation, even if the text mentions it");
+    check(pkg::reason_hint(pkg::Item::from_json(item)) == "Close Spotify in Windows and retry.",
+          "in_use names the app to close");
+
+    const json done = {{"id", "Logitech.GHUB"},
+                       {"name", "Logitech G HUB"},
+                       {"action", "install"},
+                       {"version", "2024.9"},
+                       {"state", "done"},
+                       {"started_at", "2026-12-01T14:00:00Z"},
+                       {"finished_at", "2026-12-01T14:00:52Z"}};
+    const auto installed = pkg::Item::from_json(done);
+    check(installed.seconds() == 52 && pkg::item_status(installed) == "Installed 2024.9 in 52 s",
+          "a done item says how long it took");
+    check(pkg::format_duration(72) == "1 min 12 s" && pkg::format_duration(3720) == "1 h 2 min",
+          "durations read like the design");
+
+    const json downloading = {{"id", "Adobe.CreativeCloud"}, {"action", "install"},
+                              {"version", "6.4.0.361"},      {"state", "downloading"},
+                              {"bytes", 291000000},          {"total_bytes", 469000000},
+                              {"bytes_per_second", 24000000}};
+    const auto moving = pkg::Item::from_json(downloading);
+    check(pkg::item_progress(moving) == QStringLiteral("291 of 469 MB · 24 MB/s"),
+          "progress shows the bytes and the speed");
+    check(pkg::format_speed(9'800'000) == "9.8 MB/s" && pkg::format_speed(512'000) == "512 kB/s",
+          "speeds read like the design");
+    const json body = moving.to_json();
+    check(body["bytes_per_second"] == 24000000 && body.contains("reason") &&
+              body.contains("started_at") && body["status"] == "Downloading 6.4.0.361",
+          "the JSON carries the new fields and the status line");
+
+    for (const char* word : {"up_to_date", "already_installed"}) {
+        json calm = done;
+        calm["reason"] = word;
+        const auto nothing = pkg::Item::from_json(calm);
+        check(nothing.nothing_to_do() && pkg::item_status(nothing).startsWith("Already") &&
+                  pkg::reason_hint(nothing).isEmpty(),
+              (std::string{"reason "} + word + " reads as success, not failure").c_str());
+    }
+    for (const char* word :
+         {"pinned", "no_network", "disk_full", "not_found", "agent_restarted",
+          "no_applicable_installer", "download_failed", "hash_mismatch", "blocked_by_policy",
+          "installer_failed", "winget_failed", "winget_missing", "no_user", "start_failed",
+          "self_guard", "restart_needed"}) {
+        json failed = item;
+        failed["reason"] = word;
+        check(!pkg::reason_hint(pkg::Item::from_json(failed)).isEmpty(),
+              (std::string{"reason "} + word + " has a hint").c_str());
+    }
+    json pinned = item;
+    pinned["reason"] = "pinned";
+    check(pkg::reason_hint(pkg::Item::from_json(pinned)).contains("unpin it first"),
+          "pinned says to unpin it first");
+    check(pkg::PackStore::file_stem(QStringLiteral("Büro 仕事")) == QStringLiteral("büro-仕事"),
+          "pack file names keep letters of any language");
+}
+
 void request_tests() {
     QString error;
     pkg::Request::CliInput input;
@@ -512,6 +595,7 @@ int main(int argc, char** argv) {
     catalog_tests();
     pack_tests();
     request_tests();
+    item_tests();
     QTemporaryDir dir;
     service_tests(dir);
     old_agent_tests(dir);

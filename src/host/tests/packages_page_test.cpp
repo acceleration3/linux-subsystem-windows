@@ -96,16 +96,21 @@ json jobs_json() {
          {"started_at",
           QDateTime::currentDateTimeUtc().addSecs(-300).toString(Qt::ISODate).toStdString()},
          {"finished_at", nullptr},
-         {"items",
-          json::array({
-              item("Logitech.GHUB", "Logitech G HUB", "done", {{"version", "2024.9"}}),
-              item(
-                  "Microsoft.Office", "Microsoft 365 Apps", "installing",
-                  {{"message", "Office setup is downloading Word, Excel, PowerPoint and Outlook"}}),
-              item("Adobe.CreativeCloud", "Adobe Creative Cloud", "downloading",
-                   {{"version", "6.4.0.361"}, {"bytes", 291000000}, {"total_bytes", 469000000}}),
-              item("Amazon.Kindle", "Kindle", "queued"),
-          })}},
+         {"items", json::array({
+                       item("Logitech.GHUB", "Logitech G HUB", "done",
+                            {{"version", "2024.9"},
+                             {"started_at", "2026-12-01T14:00:00Z"},
+                             {"finished_at", "2026-12-01T14:00:52Z"}}),
+                       item("Microsoft.Office", "Microsoft 365 Apps", "installing",
+                            {{"message",
+                              "Office setup is downloading Word, Excel, PowerPoint and Outlook"}}),
+                       item("Adobe.CreativeCloud", "Adobe Creative Cloud", "downloading",
+                            {{"version", "6.4.0.361"},
+                             {"bytes", 291000000},
+                             {"total_bytes", 469000000},
+                             {"bytes_per_second", 24000000}}),
+                       item("Amazon.Kindle", "Kindle", "queued"),
+                   })}},
         {{"job", "j1"},
          {"origin", "cli"},
          {"scope", "machine"},
@@ -123,8 +128,16 @@ json jobs_json() {
                     {"exit_code", 3010},
                     {"message", "Installed. Windows must restart to finish (exit code 3010)."}}),
               item("Spotify.Spotify", "Spotify", "failed",
-                   {{"message", "The installer refuses to run elevated."}}),
-              item("ElectronicArts.EADesktop", "EA app", "done", {{"version", "13.371"}}),
+                   {{"reason", "refuses_elevation"},
+                    {"message", "Le programme d'installation refuse de s'exécuter en tant "
+                                "qu'administrateur"}}),
+              item("Microsoft.Teams", "Microsoft Teams", "failed",
+                   {{"reason", "in_use"}, {"message", "Microsoft Teams is running"}}),
+              item("ElectronicArts.EADesktop", "EA app", "done",
+                   {{"version", "13.371"},
+                    {"started_at", "2026-12-01T13:00:00Z"},
+                    {"finished_at", "2026-12-01T13:01:12Z"}}),
+              item("Microsoft.OneDrive", "OneDrive", "done", {{"reason", "up_to_date"}}),
           })}},
     });
 }
@@ -433,7 +446,21 @@ void page_tests(const QString& shots) {
     shoot(frame, shots, QStringLiteral("packages-6-activity"));
     auto* retry =
         find<QPushButton>(&page, [](QPushButton* b) { return b->text() == "Retry as lsw"; });
-    check(retry != nullptr, "an item that refused elevation offers Retry as lsw");
+    check(retry != nullptr,
+          "an item whose reason is refuses_elevation offers Retry as lsw, in any language");
+    const auto shows = [&](const QString& text) {
+        return find<QLabel>(&page, [&](QLabel* l) {
+                   return l->isVisible() && l->text() == text;
+               }) != nullptr;
+    };
+    check(shows(QStringLiteral("Installed 2024.9 in 52 s")), "a done item says how long it took");
+    check(shows(QStringLiteral("291 of 469 MB · 24 MB/s")), "a download shows its speed");
+    check(shows(QStringLiteral("Close Microsoft Teams in Windows and retry.")),
+          "in_use shows its hint");
+    check(shows(QStringLiteral("Already up to date")) &&
+              find<QLabel>(&page, [](QLabel* l) { return l->text().contains("Nothing to do"); }) !=
+                  nullptr,
+          "up_to_date reads as success");
     if (retry != nullptr) {
         retry->click();
         check(wait_for(

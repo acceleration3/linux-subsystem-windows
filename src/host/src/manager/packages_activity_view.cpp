@@ -28,22 +28,6 @@ using ui::Widgets;
 namespace pkg = services::pkg;
 using State = pkg::ItemState;
 
-QString mb(qint64 bytes) {
-    return QString::number(static_cast<double>(bytes) / 1e6, 'f', bytes < 10'000'000 ? 1 : 0);
-}
-
-QString verb_done(pkg::Action action) {
-    switch (action) {
-    case pkg::Action::Upgrade:
-        return QStringLiteral("Updated");
-    case pkg::Action::Uninstall:
-        return QStringLiteral("Uninstalled");
-    case pkg::Action::Install:
-        break;
-    }
-    return QStringLiteral("Installed");
-}
-
 QString title_of(const pkg::Job& job) {
     int installs = 0;
     int upgrades = 0;
@@ -304,43 +288,14 @@ QWidget* PackagesActivityView::item_row(const pkg::Job& job, int index) {
     auto* who = new QVBoxLayout;
     who->setSpacing(2);
     who->addWidget(pk_label(name, "PkJobName"));
-    QString status;
-    const char* tone = nullptr;
-    switch (item.state) {
-    case State::Queued: {
-        status = QStringLiteral("Queued");
-        if (index > 0 && !job.items[index - 1].finished()) {
-            const auto& before = job.items[index - 1];
-            status =
-                QStringLiteral("Waits for %1").arg(before.name.isEmpty() ? before.id : before.name);
-        }
-        break;
-    }
-    case State::Downloading:
-        status = QStringLiteral("Downloading %1").arg(item.version).trimmed();
-        break;
-    case State::Installing:
-        status = !item.message.isEmpty() ? item.message
-                 : item.action == pkg::Action::Uninstall
-                     ? QStringLiteral("Uninstalling")
-                     : QStringLiteral("Installing %1").arg(item.version).trimmed();
-        break;
-    case State::Done:
-        status = QStringLiteral("%1 %2").arg(verb_done(item.action), item.version).trimmed();
-        break;
-    case State::Failed:
-        status = pkg::exit_note(item);
-        tone = Theme::Tone::kBad;
-        break;
-    case State::Cancelled:
-        status = QStringLiteral("Cancelled");
-        break;
-    case State::RestartNeeded:
-        status = item.message.isEmpty()
-                     ? QStringLiteral("%1. %2").arg(verb_done(item.action), pkg::exit_note(item))
-                     : item.message;
-        tone = Theme::Tone::kAmber;
-        break;
+    QString status = pkg::item_status(item);
+    const char* tone = item.state == State::Failed          ? Theme::Tone::kBad
+                       : item.state == State::RestartNeeded ? Theme::Tone::kAmber
+                                                            : nullptr;
+    if (item.state == State::Queued && index > 0 && !job.items[index - 1].finished()) {
+        const auto& before = job.items[index - 1];
+        status =
+            QStringLiteral("Waits for %1").arg(before.name.isEmpty() ? before.id : before.name);
     }
     auto* status_label = pk_label(status, "PkJobStatus");
     status_label->setWordWrap(true);
@@ -361,12 +316,12 @@ QWidget* PackagesActivityView::item_row(const pkg::Job& job, int index) {
         *item.total_bytes > 0) {
         bar->set(static_cast<double>(*item.bytes) / static_cast<double>(*item.total_bytes), false,
                  false);
-        meta = QStringLiteral("%1 of %2 MB").arg(mb(*item.bytes), mb(*item.total_bytes));
+        meta = pkg::item_progress(item);
     } else if (item.state == State::Downloading || item.state == State::Installing) {
         bar->set(1.0, false, true);
         meta = item.state == State::Installing
                    ? QStringLiteral("the installer has no progress to report")
-                   : QStringLiteral("downloading");
+                   : pkg::item_progress(item);
     } else if (item.state == State::Done) {
         bar->set(1.0, true, false);
     }
@@ -388,6 +343,13 @@ QWidget* PackagesActivityView::item_row(const pkg::Job& job, int index) {
         progress->addWidget(bar);
     } else {
         bar->hide();
+    }
+    if (item.state == State::Failed) {
+        if (const QString hint = pkg::reason_hint(item, service_.user_name()); !hint.isEmpty()) {
+            auto* note = pk_label(hint, "PkJobNote");
+            note->setWordWrap(true);
+            progress->addWidget(note);
+        }
     }
     if (!meta.isEmpty()) {
         auto* meta_label = pk_label(meta, "PkJobMeta");
@@ -427,7 +389,9 @@ QWidget* PackagesActivityView::item_row(const pkg::Job& job, int index) {
                                                              : QStringLiteral("Installing")));
         break;
     case State::Done:
-        end->addWidget(StatusPill::make(StatusPill::State::Done, QStringLiteral("Done")));
+        end->addWidget(StatusPill::make(StatusPill::State::Done,
+                                        item.nothing_to_do() ? QStringLiteral("Nothing to do")
+                                                             : QStringLiteral("Done")));
         break;
     case State::Cancelled:
         end->addWidget(StatusPill::make(StatusPill::State::Pending, QStringLiteral("Cancelled")));

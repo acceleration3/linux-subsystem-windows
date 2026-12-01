@@ -68,7 +68,15 @@ json job_json(const std::string& id) {
                                    {{"id", "Logitech.GHUB"},
                                     {"name", "Logitech G HUB"},
                                     {"action", "install"},
-                                    {"state", "done"}}})}};
+                                    {"state", "done"},
+                                    {"version", "2024.9"},
+                                    {"started_at", "2026-12-01T14:02:00Z"},
+                                    {"finished_at", "2026-12-01T14:02:52Z"}},
+                                   {{"id", "Microsoft.Teams"},
+                                    {"name", "Microsoft Teams"},
+                                    {"action", "install"},
+                                    {"state", "failed"},
+                                    {"reason", "in_use"}}})}};
 }
 
 void serve_packages(FakeAgent& agent) {
@@ -319,6 +327,14 @@ void cli_tests() {
     r = run(guest, config.path(), {"install", "Logitech.GHUB"});
     check(r.code == ExitCode::Failed && r.out.contains("Spotify.Spotify"),
           "install follows the job, and a failed package is exit 1");
+    check(r.out.contains("Installed 2024.9 in 52 s") &&
+              r.out.contains("Close Microsoft Teams in Windows and retry."),
+          "its summary has the durations and the reasons' hints");
+    r = run(guest, config.path(), {"jobs", "j1", "--json"});
+    const auto job_doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(job_doc.is_object() && job_doc["items"][1]["seconds"] == 52 &&
+              job_doc["items"][2]["reason"] == "in_use" && job_doc["items"][2]["hint"].is_string(),
+          "jobs --json carries seconds, reason and hint");
     r = run(guest, config.path(), {"upgrade", "--all", "--detach"});
     check(r.code == ExitCode::Done && last(agent, "pkg_start")["ops"][0]["id"] == "*",
           "upgrade --all");
@@ -346,7 +362,7 @@ void cli_tests() {
     check(r.code == ExitCode::Done && last(agent, "pkg_cancel")["item"] == 1, "cancel <item>");
     r = run(guest, config.path(), {"retry", "j1", "--scope", "user", "--detach"});
     start = last(agent, "pkg_start");
-    check(r.code == ExitCode::Done && start["scope"] == "user" && start["ops"].size() == 1,
+    check(r.code == ExitCode::Done && start["scope"] == "user" && start["ops"].size() == 2,
           "retry --scope user");
     r = run(guest, config.path(), {"bootstrap", "--detach"});
     check(r.code == ExitCode::Done && agent.count("pkg_bootstrap") == 1, "bootstrap");
@@ -466,6 +482,9 @@ void mcp_tests() {
     check(ok(r) && body(r)["next_offset"] == 33, "pkg_job_log");
     r = call_tool(tool("pkg_cancel"), {{"job", "j1"}, {"item", 1}});
     check(ok(r) && last(agent, "pkg_cancel")["item"] == 1, "pkg_cancel");
+    r = call_tool(tool("pkg_jobs"), {{"job", "j1"}});
+    check(ok(r) && body(r)["items"][2]["hint"] == "Close Microsoft Teams in Windows and retry.",
+          "pkg_jobs gives the same hint");
     r = call_tool(tool("pkg_retry"), {{"job", "j1"}, {"scope", "user"}});
     check(ok(r) && last(agent, "pkg_start")["scope"] == "user", "pkg_retry");
     r = call_tool(tool("pkg_bootstrap"), json::object());

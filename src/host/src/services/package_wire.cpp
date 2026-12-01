@@ -1,5 +1,6 @@
 #include "lsw/host/services/package_wire.hpp"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -325,8 +326,23 @@ bool Item::active() const {
 }
 
 bool Item::refused_elevation() const {
+    if (!reason.isEmpty()) {
+        return reason == QLatin1String(reason::kRefusesElevation);
+    }
     return state == ItemState::Failed &&
            message.contains(QLatin1String("elevat"), Qt::CaseInsensitive);
+}
+
+bool Item::nothing_to_do() const {
+    return state == ItemState::Done && (reason == QLatin1String(reason::kUpToDate) ||
+                                        reason == QLatin1String(reason::kAlreadyInstalled));
+}
+
+std::optional<qint64> Item::seconds() const {
+    if (!started_at.isValid() || !finished_at.isValid()) {
+        return std::nullopt;
+    }
+    return std::max<qint64>(0, started_at.secsTo(finished_at));
 }
 
 Item Item::from_json(const json& body) {
@@ -343,6 +359,10 @@ Item Item::from_json(const json& body) {
         out.exit_code = static_cast<int>(*code);
     }
     out.hresult = text(body, "hresult");
+    out.reason = text(body, "reason");
+    out.started_at = when(body, "started_at");
+    out.finished_at = when(body, "finished_at");
+    out.bytes_per_second = integer(body, "bytes_per_second");
     return out;
 }
 
@@ -356,7 +376,14 @@ json Item::to_json() const {
             {"total_bytes", optional_number(total_bytes)},
             {"message", string_or_null(message)},
             {"exit_code", optional_number(exit_code)},
-            {"hresult", string_or_null(hresult)}};
+            {"hresult", string_or_null(hresult)},
+            {"reason", string_or_null(reason)},
+            {"started_at", time_or_null(started_at)},
+            {"finished_at", time_or_null(finished_at)},
+            {"bytes_per_second", optional_number(bytes_per_second)},
+            {"seconds", optional_number(seconds())},
+            {"status", item_status(*this).toStdString()},
+            {"hint", string_or_null(reason_hint(*this))}};
 }
 
 int Job::count(ItemState state) const {
@@ -440,6 +467,171 @@ QString exit_note(const Item& item) {
         return QStringLiteral("The installer ended with exit code %1.").arg(*item.exit_code);
     }
     return QStringLiteral("It failed without a reason.");
+}
+
+QString format_duration(qint64 seconds) {
+    if (seconds < 60) {
+        return QStringLiteral("%1 s").arg(seconds);
+    }
+    if (seconds < 3600) {
+        const qint64 rest = seconds % 60;
+        return rest == 0 ? QStringLiteral("%1 min").arg(seconds / 60)
+                         : QStringLiteral("%1 min %2 s").arg(seconds / 60).arg(rest);
+    }
+    return QStringLiteral("%1 h %2 min").arg(seconds / 3600).arg((seconds % 3600) / 60);
+}
+
+QString format_speed(qint64 bytes_per_second) {
+    const double mb = static_cast<double>(bytes_per_second) / 1e6;
+    if (mb >= 1.0) {
+        return QStringLiteral("%1 MB/s").arg(mb, 0, 'f', mb < 10 ? 1 : 0);
+    }
+    return QStringLiteral("%1 kB/s").arg(static_cast<double>(bytes_per_second) / 1e3, 0, 'f', 0);
+}
+
+namespace {
+
+QString megabytes(qint64 bytes) {
+    const double mb = static_cast<double>(bytes) / 1e6;
+    return QString::number(mb, 'f', mb < 10 ? 1 : 0);
+}
+
+QString done_verb(Action action) {
+    switch (action) {
+    case Action::Upgrade:
+        return QStringLiteral("Updated");
+    case Action::Uninstall:
+        return QStringLiteral("Uninstalled");
+    case Action::Install:
+        break;
+    }
+    return QStringLiteral("Installed");
+}
+
+QString sentence(QString text) {
+    if (!text.isEmpty()) {
+        text[0] = text[0].toUpper();
+    }
+    return text;
+}
+
+}  // namespace
+
+QString item_status(const Item& item) {
+    switch (item.state) {
+    case ItemState::Queued:
+        return QStringLiteral("Queued");
+    case ItemState::Downloading:
+        return QStringLiteral("Downloading %1").arg(item.version).trimmed();
+    case ItemState::Installing:
+        if (!item.message.isEmpty()) {
+            return sentence(item.message);
+        }
+        return item.action == Action::Uninstall
+                   ? QStringLiteral("Uninstalling")
+                   : QStringLiteral("Installing %1").arg(item.version).trimmed();
+    case ItemState::Done: {
+        if (item.reason == QLatin1String(reason::kUpToDate)) {
+            return QStringLiteral("Already up to date");
+        }
+        if (item.reason == QLatin1String(reason::kAlreadyInstalled)) {
+            return QStringLiteral("Already installed");
+        }
+        QString out = QStringLiteral("%1 %2").arg(done_verb(item.action), item.version).trimmed();
+        if (const auto took = item.seconds()) {
+            out += QStringLiteral(" in ") + format_duration(*took);
+        }
+        return out;
+    }
+    case ItemState::Failed:
+    case ItemState::RestartNeeded:
+        return sentence(exit_note(item));
+    case ItemState::Cancelled:
+        return QStringLiteral("Cancelled");
+    }
+    return {};
+}
+
+QString item_progress(const Item& item) {
+    if (item.state != ItemState::Downloading) {
+        return {};
+    }
+    QStringList parts;
+    if (item.bytes && item.total_bytes && *item.total_bytes > 0) {
+        parts << QStringLiteral("%1 of %2 MB")
+                     .arg(megabytes(*item.bytes), megabytes(*item.total_bytes));
+    } else if (item.bytes) {
+        parts << QStringLiteral("%1 MB").arg(megabytes(*item.bytes));
+    }
+    if (item.bytes_per_second && *item.bytes_per_second > 0) {
+        parts << format_speed(*item.bytes_per_second);
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString reason_hint(const Item& item, const QString& user) {
+    const QString& r = item.reason;
+    const QString name = item.name.isEmpty() ? item.id : item.name;
+    const QString who = user.isEmpty() ? QStringLiteral("the user") : user;
+    const auto is = [&r](const char* word) { return r == QLatin1String(word); };
+    if (item.state == ItemState::Failed && item.refused_elevation()) {
+        return QStringLiteral("It refuses to install as administrator: retry it as %1.").arg(who);
+    }
+    if (is(reason::kRestartNeeded)) {
+        return QStringLiteral("Restart Windows to finish.");
+    }
+    if (is(reason::kNotFound)) {
+        return QStringLiteral(
+            "winget has no such package; lsw pkg search --all finds the right id.");
+    }
+    if (is(reason::kAgentRestarted)) {
+        return QStringLiteral("LSW's agent in Windows restarted during the job; retry it.");
+    }
+    if (is(reason::kSelfGuard)) {
+        return QStringLiteral("LSW keeps this one current itself.");
+    }
+    if (is(reason::kNoApplicableInstaller)) {
+        return QStringLiteral("winget has no installer of it for this Windows; try the other scope "
+                              "(one user or all users).");
+    }
+    if (is(reason::kDownloadFailed)) {
+        return QStringLiteral("The download failed; check that Windows reaches the internet, then "
+                              "retry.");
+    }
+    if (is(reason::kHashMismatch)) {
+        return QStringLiteral("The download does not match its manifest; retry later, once the "
+                              "publisher or winget-pkgs fixes it.");
+    }
+    if (is(reason::kInUse)) {
+        return QStringLiteral("Close %1 in Windows and retry.").arg(name);
+    }
+    if (is(reason::kPinned)) {
+        return QStringLiteral("It is pinned: unpin it first.");
+    }
+    if (is(reason::kNoNetwork)) {
+        return QStringLiteral("Windows has no network; check the Network page, then retry.");
+    }
+    if (is(reason::kDiskFull)) {
+        return QStringLiteral("Windows' disk is full; free space in Windows or grow the disk in "
+                              "Settings, then retry.");
+    }
+    if (is(reason::kBlockedByPolicy)) {
+        return QStringLiteral("A Windows policy blocks this install.");
+    }
+    if (is(reason::kInstallerFailed) || is(reason::kWingetFailed)) {
+        return QStringLiteral("Its log says why: the log pane, or lsw pkg log.");
+    }
+    if (is(reason::kWingetMissing)) {
+        return QStringLiteral("winget is missing in Windows: install App Installer (lsw pkg "
+                              "bootstrap).");
+    }
+    if (is(reason::kNoUser)) {
+        return QStringLiteral("Nobody is logged on to Windows; log on, then retry.");
+    }
+    if (is(reason::kStartFailed)) {
+        return QStringLiteral("The installer did not start; retry.");
+    }
+    return {};
 }
 
 }  // namespace lsw::host::services::pkg

@@ -100,36 +100,24 @@ QString age(const QDateTime& when) {
     return QStringLiteral("%1 days ago").arg(seconds / 86400);
 }
 
-QString mb(qint64 bytes) {
-    return QString::number(static_cast<double>(bytes) / 1e6, 'f', 0);
+QString item_line(const pkg::Item& item) {
+    QString line = pkg::item_status(item);
+    if (item.state == pkg::ItemState::Downloading && item.bytes && item.total_bytes &&
+        *item.total_bytes > 0) {
+        line += QStringLiteral("  %1%").arg(*item.bytes * 100 / *item.total_bytes);
+    }
+    if (const QString progress = pkg::item_progress(item); !progress.isEmpty()) {
+        line += QStringLiteral("  ") + progress;
+    }
+    return line;
 }
 
-QString item_line(const pkg::Item& item) {
-    switch (item.state) {
-    case pkg::ItemState::Queued:
-        return QStringLiteral("queued");
-    case pkg::ItemState::Downloading:
-        if (item.bytes && item.total_bytes && *item.total_bytes > 0) {
-            return QStringLiteral("downloading %1%  %2 of %3 MB")
-                .arg(*item.bytes * 100 / *item.total_bytes)
-                .arg(mb(*item.bytes), mb(*item.total_bytes));
-        }
-        return QStringLiteral("downloading");
-    case pkg::ItemState::Installing:
-        return item.action == pkg::Action::Uninstall ? QStringLiteral("uninstalling")
-                                                     : QStringLiteral("installing");
-    case pkg::ItemState::Done:
-        return item.action == pkg::Action::Uninstall ? QStringLiteral("uninstalled")
-               : item.action == pkg::Action::Upgrade ? QStringLiteral("updated")
-                                                     : QStringLiteral("installed");
-    case pkg::ItemState::Failed:
-        return QStringLiteral("failed: ") + pkg::exit_note(item);
-    case pkg::ItemState::Cancelled:
-        return QStringLiteral("cancelled");
-    case pkg::ItemState::RestartNeeded:
-        return QStringLiteral("installed; ") + pkg::exit_note(item);
+QString item_note(const pkg::Item& item, const QString& user) {
+    QString note = pkg::item_status(item);
+    if (const QString hint = pkg::reason_hint(item, user); !hint.isEmpty()) {
+        note += QStringLiteral(" · ") + hint;
     }
-    return {};
+    return note;
 }
 
 QString job_state(const pkg::Job& job) {
@@ -587,7 +575,7 @@ ExitCode Session::follow(const QString& id) {
                 out_.note(QStringLiteral(" %1 %2 %3 %4")
                               .arg(out_.paint(mark, tone, out_.err_is_tty()),
                                    item.id.leftJustified(28), item.version.leftJustified(12),
-                                   item_line(item)));
+                                   item_note(item, ctx_.guest_user)));
             } else if (item.active()) {
                 out_.progress(QStringLiteral(" ▸ %1 %2 %3")
                                   .arg(item.id.leftJustified(28), item.version.leftJustified(12),
@@ -618,7 +606,7 @@ ExitCode Session::follow(const QString& id) {
     QVector<QStringList> rows;
     for (const auto& item : last->items) {
         rows.push_back({item.id, pkg::action_word(item.action), pkg::state_word(item.state),
-                        pkg::exit_note(item)});
+                        item_note(item, ctx_.guest_user)});
     }
     out_.table({QStringLiteral("ID"), QStringLiteral("ACTION"), QStringLiteral("STATE"),
                 QStringLiteral("NOTE")},
@@ -653,6 +641,9 @@ ExitCode Session::jobs() {
             const auto& item = reply.value.items[i];
             rows.push_back(
                 {QString::number(i), item.id, pkg::action_word(item.action), item_line(item)});
+            if (const QString hint = pkg::reason_hint(item, ctx_.guest_user); !hint.isEmpty()) {
+                rows.last().last() += QStringLiteral(" · ") + hint;
+            }
         }
         out_.table({QStringLiteral("ITEM"), QStringLiteral("ID"), QStringLiteral("ACTION"),
                     QStringLiteral("STATE")},

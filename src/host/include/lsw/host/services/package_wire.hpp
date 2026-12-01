@@ -141,10 +141,17 @@ struct Item {
     QString message;
     std::optional<int> exit_code;
     QString hresult;
+    QString reason;
+    QDateTime started_at;
+    QDateTime finished_at;
+    std::optional<qint64> bytes_per_second;
 
     [[nodiscard]] bool finished() const;
     [[nodiscard]] bool active() const;
     [[nodiscard]] bool refused_elevation() const;
+    // Done because nothing had to change: already installed, or already up to date.
+    [[nodiscard]] bool nothing_to_do() const;
+    [[nodiscard]] std::optional<qint64> seconds() const;
 
     [[nodiscard]] static Item from_json(const nlohmann::json& body);
     [[nodiscard]] nlohmann::json to_json() const;
@@ -179,6 +186,39 @@ struct LogChunk {
     [[nodiscard]] static LogChunk from_json(const nlohmann::json& body);
 };
 
+namespace reason {
+inline constexpr const char* kRefusesElevation = "refuses_elevation";
+inline constexpr const char* kRestartNeeded = "restart_needed";
+inline constexpr const char* kNotFound = "not_found";
+inline constexpr const char* kAgentRestarted = "agent_restarted";
+inline constexpr const char* kCancelled = "cancelled";
+inline constexpr const char* kSelfGuard = "self_guard";
+inline constexpr const char* kUpToDate = "up_to_date";
+inline constexpr const char* kAlreadyInstalled = "already_installed";
+inline constexpr const char* kNoApplicableInstaller = "no_applicable_installer";
+inline constexpr const char* kDownloadFailed = "download_failed";
+inline constexpr const char* kHashMismatch = "hash_mismatch";
+inline constexpr const char* kInUse = "in_use";
+inline constexpr const char* kPinned = "pinned";
+inline constexpr const char* kNoNetwork = "no_network";
+inline constexpr const char* kDiskFull = "disk_full";
+inline constexpr const char* kBlockedByPolicy = "blocked_by_policy";
+inline constexpr const char* kInstallerFailed = "installer_failed";
+inline constexpr const char* kWingetFailed = "winget_failed";
+inline constexpr const char* kWingetMissing = "winget_missing";
+inline constexpr const char* kNoUser = "no_user";
+inline constexpr const char* kStartFailed = "start_failed";
+}  // namespace reason
+
+// What happened to an item, as the Activity page, `lsw pkg` and the MCP tools all say it.
 [[nodiscard]] QString exit_note(const Item& item);
+// One line for an item: "Installed 2024.9 in 52 s", "Downloading 6.4.0.361", "Already up to date".
+[[nodiscard]] QString item_status(const Item& item);
+// Its progress: "291 of 469 MB · 24 MB/s", empty when there is none.
+[[nodiscard]] QString item_progress(const Item& item);
+// What to do about its reason, empty when nothing: "Close Spotify in Windows and retry."
+[[nodiscard]] QString reason_hint(const Item& item, const QString& user = {});
+[[nodiscard]] QString format_duration(qint64 seconds);
+[[nodiscard]] QString format_speed(qint64 bytes_per_second);
 
 }  // namespace lsw::host::services::pkg
