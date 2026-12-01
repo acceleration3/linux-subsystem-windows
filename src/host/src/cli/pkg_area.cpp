@@ -105,6 +105,19 @@ QString age(const QDateTime& when) {
     return QStringLiteral("%1 days ago").arg(seconds / 86400);
 }
 
+QStringList source_row(const pkg::Source& source) {
+    const QString name = source.name + QStringLiteral(" in Windows");
+    if (source.refreshed_at.isValid()) {
+        return {name, source.refreshed_at.toLocalTime().toString(Qt::ISODate),
+                age(source.refreshed_at)};
+    }
+    // The Store is a REST source: winget asks it each time and keeps no copy to date.
+    if (source.name.compare(QLatin1String("msstore"), Qt::CaseInsensitive) == 0) {
+        return {name, QStringLiteral("—"), QStringLiteral("asked live, no copy kept")};
+    }
+    return {name, QStringLiteral("never"), QStringLiteral("not refreshed yet")};
+}
+
 QString item_line(const pkg::Item& item) {
     QString line = pkg::item_status(item);
     if (item.state == pkg::ItemState::Downloading && item.bytes && item.total_bytes &&
@@ -366,11 +379,7 @@ ExitCode Session::sources() {
         }
         doc["sources"] = reply.value.to_json()["sources"];
         for (const auto& source : reply.value.sources) {
-            rows.push_back({source.name + QStringLiteral(" in Windows"),
-                            source.refreshed_at.isValid()
-                                ? source.refreshed_at.toLocalTime().toString(Qt::ISODate)
-                                : QStringLiteral("never"),
-                            age(source.refreshed_at)});
+            rows.push_back(source_row(source));
         }
     }
     out_.document(doc);

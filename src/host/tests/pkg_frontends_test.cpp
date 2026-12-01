@@ -86,9 +86,11 @@ json job_json(const std::string& id) {
 void serve_packages(FakeAgent& agent) {
     agent.on("system_info", [](const json&) { return json{{"agent_version", "0.4.0"}}; });
     agent.on("pkg_status", [](const json&) {
-        return json{{"available", true},
-                    {"winget_version", "1.9.25200"},
-                    {"sources", json::array({{{"name", "winget"}, {"refreshed_at", nullptr}}})}};
+        return json{
+            {"available", true},
+            {"winget_version", "1.9.25200"},
+            {"sources", json::array({{{"name", "winget"}, {"refreshed_at", "2026-11-30T10:00:00Z"}},
+                                     {{"name", "msstore"}, {"refreshed_at", nullptr}}})}};
     });
     agent.on("pkg_list", [](const json&) {
         return json{{"packages", json::array({
@@ -319,6 +321,9 @@ void cli_tests() {
     r = run(guest, config.path(), {"sources", "--refresh"});
     check(r.code == ExitCode::Done && last(agent, "pkg_status").value("refresh", false),
           "sources --refresh");
+    check(!r.out.contains(QStringLiteral("never never")) &&
+              r.out.contains(QStringLiteral("asked live")),
+          "sources says the Store is asked live, not never never");
     r = run(guest, config.path(), {"show", "Adobe.CreativeCloud", "--versions"});
     check(r.code == ExitCode::Done && last(agent, "pkg_show")["versions"] == true,
           "show --versions");
