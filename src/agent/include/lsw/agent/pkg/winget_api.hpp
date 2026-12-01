@@ -133,6 +133,25 @@ public:
                                                             const std::optional<std::string>& source,
                                                             bool versions);
     [[nodiscard]] static std::vector<std::string> list_args(bool upgrades_only);
+    // One package's installed record, of any scope or of one ("user", "machine").
+    [[nodiscard]] static std::vector<std::string> list_id_args(std::string_view id,
+                                                               const std::optional<std::string>& scope);
+
+    // The scope a job item runs in: the job's when it names one, else the op's, else, for an
+    // upgrade or an uninstall of one package, the scope it is installed in (installed() asks,
+    // only then): a package installed for one user is changed as that user, unelevated, since
+    // winget refuses to touch it from an administrator's context (0x8A15007D). Nothing known
+    // keeps the default, elevated.
+    [[nodiscard]] static std::optional<std::string>
+    run_scope(const std::optional<std::string>& job_scope, const PackageItem& item,
+              const std::function<std::optional<std::string>()>& installed);
+
+    // The scope a listing of one package says it is installed in: the record's own, else
+    // listed_as when the listing was asked for that scope and has the package; nullopt when
+    // it does not say.
+    [[nodiscard]] static std::optional<std::string>
+    installed_scope(const std::vector<ApiPackage>& listed, std::string_view id,
+                    const std::optional<std::string>& listed_as = std::nullopt);
 
     // Whether a job item's run says nothing about the package, so winget.exe should do it: the
     // API is not there (3) or did not understand (2), or it stopped before it touched anything.

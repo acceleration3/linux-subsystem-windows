@@ -83,6 +83,10 @@ private:
                                     const win::RunAs& as, const CancelSignal& cancel,
                                     const std::wstring& exe);
     [[nodiscard]] static bool pinned(const std::string& id, const win::RunAs& as);
+    // The scope id is installed in for the user as (unelevated): winget's COM API's record of
+    // it, else whether a user-scope listing (the API's, else winget.exe's) has it.
+    [[nodiscard]] static std::optional<std::string> installed_scope(const std::string& id,
+                                                                    const win::RunAs& as);
     [[nodiscard]] static nlohmann::json show_from_api(const ApiPackage& package, const win::RunAs& as,
                                                       const std::string& winget,
                                                       const std::optional<std::string>& source,

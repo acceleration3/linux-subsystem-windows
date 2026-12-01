@@ -1,5 +1,7 @@
 #include "lsw/agent/pkg/winget_api.hpp"
 
+#include "lsw/agent/pkg/winget_table.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <charconv>
@@ -262,6 +264,48 @@ std::vector<std::string> WingetApi::list_args(bool upgrades_only) {
         args.emplace_back("--upgrades");
     }
     return args;
+}
+
+std::vector<std::string> WingetApi::list_id_args(std::string_view id, const std::optional<std::string>& scope) {
+    std::vector<std::string> args{"list", "--id", std::string{id}};
+    if (scope) {
+        args.insert(args.end(), {"--scope", *scope});
+    }
+    return args;
+}
+
+std::optional<std::string> WingetApi::run_scope(const std::optional<std::string>& job_scope, const PackageItem& item,
+                                                const std::function<std::optional<std::string>()>& installed) {
+    if (job_scope) {
+        return job_scope;
+    }
+    if (item.scope) {
+        return item.scope;
+    }
+    if (item.kind != "winget" || item.id == "*" || item.action == Action::Install || !installed) {
+        return std::nullopt;
+    }
+    auto found = installed();
+    if (found && *found != "user" && *found != "machine") {
+        return std::nullopt;
+    }
+    return found;
+}
+
+std::optional<std::string> WingetApi::installed_scope(const std::vector<ApiPackage>& listed, std::string_view id,
+                                                      const std::optional<std::string>& listed_as) {
+    for (const auto& p : listed) {
+        if (!WingetTable::iequals(p.id, id)) {
+            continue;
+        }
+        if (p.scope == "user" || p.scope == "machine") {
+            return p.scope;
+        }
+        if (listed_as) {
+            return listed_as;
+        }
+    }
+    return std::nullopt;
 }
 
 bool WingetApi::item_falls_back(bool ran, int exit_code, const WingetApiReader& reader) {

@@ -55,6 +55,10 @@ std::vector<PackageOp> JobBook::parse_ops(const nlohmann::json& ops) {
         }
         parsed.version = optional_string(op, "version");
         parsed.source = optional_string(op, "source");
+        parsed.scope = optional_string(op, "scope");
+        if (parsed.scope && *parsed.scope != "user" && *parsed.scope != "machine") {
+            throw std::invalid_argument("pkg_start: an op's scope must be user or machine");
+        }
         if (parsed.source && *parsed.source != "winget" && *parsed.source != "msstore") {
             throw std::invalid_argument("pkg_start: source must be winget or msstore");
         }
@@ -112,6 +116,7 @@ std::string JobBook::add(const std::vector<PackageOp>& ops, std::optional<std::s
         item.action = op.action;
         item.version = op.version;
         item.source = op.source;
+        item.scope = op.scope;
         item.kind = kind;
         job.items.push_back(std::move(item));
     }

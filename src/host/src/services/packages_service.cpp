@@ -706,6 +706,7 @@ QVector<pkg::Op> PackagesService::ops_for(const pkg::Request& request, QString* 
         if (request.verb == Verb::Install) {
             if (have != nullptr && have->has_update() && ref.version.isEmpty()) {
                 op.action = pkg::Action::Upgrade;
+                op.scope = have->scope;
             }
         } else if (request.verb == Verb::Upgrade) {
             if (have == nullptr) {
@@ -713,6 +714,7 @@ QVector<pkg::Op> PackagesService::ops_for(const pkg::Request& request, QString* 
                 continue;
             }
             op.action = pkg::Action::Upgrade;
+            op.scope = have->scope;
         } else {
             if (have == nullptr) {
                 absent << ref.id;
@@ -726,6 +728,7 @@ QVector<pkg::Op> PackagesService::ops_for(const pkg::Request& request, QString* 
             op.action = pkg::Action::Uninstall;
             op.id = have->id;
             op.version.clear();
+            op.scope = have->scope;
         }
         ops.push_back(op);
     }

@@ -404,6 +404,30 @@ bool PackageService::pinned(const std::string& id, const win::RunAs& as) {
     return false;
 }
 
+std::optional<std::string> PackageService::installed_scope(const std::string& id, const win::RunAs& as) {
+    if (const auto any = api_read(as, WingetApi::list_id_args(id, std::nullopt))) {
+        if (auto scope = WingetApi::installed_scope(*any, id)) {
+            return scope;
+        }
+        if (const auto mine = api_read(as, WingetApi::list_id_args(id, std::string{"user"}))) {
+            return WingetApi::installed_scope(*mine, id, std::string{"user"});
+        }
+    }
+    const auto exe = WingetRunner::locate(as);
+    if (!exe) {
+        return std::nullopt;
+    }
+    const auto r = WingetRunner::capture(
+        as, wide(WingetCommand::command_line(util::TextEncoding::to_utf8(*exe),
+                                             WingetCommand::list(id, false, std::string{"user"}))));
+    for (const auto& e : WingetOutput::installed(r.output)) {
+        if (WingetTable::iequals(e.id, id)) {
+            return std::string{"user"};
+        }
+    }
+    return std::nullopt;
+}
+
 void PackageService::load() {
     const std::wstring dir = root();
     ensure_dir(dir);
@@ -591,6 +615,9 @@ void PackageService::expand_upgrades(const std::string& job, std::size_t item,
             one.name = p.name;
             one.action = Action::Upgrade;
             one.source = p.source;
+            if (p.scope == "user" || p.scope == "machine") {
+                one.scope = p.scope;
+            }
             items.push_back(std::move(one));
         }
     }
@@ -645,6 +672,22 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
         running_ = Running{job, index, cancel};
     }
     const bool bootstrap = item.kind == "bootstrap";
+    if (!bootstrap) {
+        const auto job_scope = scope;
+        scope = WingetApi::run_scope(scope, item, [&]() -> std::optional<std::string> {
+            try {
+                return installed_scope(item.id, user(false));
+            } catch (const std::exception& e) {
+                LSW_AGENT_DEBUG("pkg: no unelevated user to find {}'s scope: {}", item.id, e.what());
+                return std::nullopt;
+            }
+        });
+        if (!job_scope && scope && !item.scope) {
+            LSW_AGENT_INFO("pkg: job {} item {}: {} is installed in {} scope; {} runs there", job, index,
+                           item.id, *scope, action_name(item.action));
+            change(job, index, [&](PackageItem& i) { i.scope = scope; });
+        }
+    }
     const bool elevated = !bootstrap && scope != std::optional<std::string>{"user"};
     const auto give_up = [&](const std::string& message, const char* why) {
         change(job, index, [&](PackageItem& i) {
@@ -1250,13 +1293,18 @@ nlohmann::json PackageService::list(const nlohmann::json& params) {
                 continue;
             }
             const bool newer = p.update_available && !p.latest_version.empty();
-            packages.push_back({{"id", p.id},
-                                {"name", p.name},
-                                {"installed", p.installed_version},
-                                {"available", newer ? nlohmann::json(p.latest_version) : nlohmann::json(nullptr)},
-                                {"source", managed ? nlohmann::json(p.source) : nlohmann::json(nullptr)},
-                                {"pinned", pin_json(pin_list, p.id)},
-                                {"managed", managed}});
+            nlohmann::json one = {{"id", p.id},
+                                  {"name", p.name},
+                                  {"installed", p.installed_version},
+                                  {"available", newer ? nlohmann::json(p.latest_version) : nlohmann::json(nullptr)},
+                                  {"source", managed ? nlohmann::json(p.source) : nlohmann::json(nullptr)},
+                                  {"pinned", pin_json(pin_list, p.id)},
+                                  {"managed", managed}};
+            // Only the API knows it; a job's op passes it back so the item runs in it.
+            if (p.scope == "user" || p.scope == "machine") {
+                one["scope"] = p.scope;
+            }
+            packages.push_back(std::move(one));
         }
         return {{"packages", std::move(packages)}};
     }

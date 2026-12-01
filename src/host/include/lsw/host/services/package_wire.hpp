@@ -129,6 +129,8 @@ struct Installed {
     QString source;
     Pin pin;
     bool managed = true;
+    // "user" or "machine" when Windows says (an agent that reads winget's COM API), else empty.
+    QString scope;
 
     [[nodiscard]] bool has_update() const { return managed && !available.isEmpty() && !pin.pinned; }
 
@@ -143,6 +145,9 @@ struct Op {
     QString id;
     QString version;
     QString source;
+    // The scope the package is installed in, for an upgrade or uninstall of a job without a
+    // scope: the agent changes it there (an agent before this ignores it and looks it up).
+    QString scope;
 
     [[nodiscard]] nlohmann::json to_json() const;
 };

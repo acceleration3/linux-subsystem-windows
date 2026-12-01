@@ -61,6 +61,9 @@ struct PackageItem {
     std::optional<std::string> started_at;
     std::optional<std::string> finished_at;
     std::optional<std::uint64_t> bytes_per_second;
+    // The scope it runs in when the job names none: the op's, else the one it was found
+    // installed in. On the wire only once known.
+    std::optional<std::string> scope;
     // Not on the wire: how the item runs.
     std::string kind = "winget";
 

@@ -86,7 +86,7 @@ std::optional<Action> action_from_name(std::string_view name) {
 }
 
 nlohmann::json PackageItem::to_json() const {
-    return {
+    nlohmann::json j = {
         {"id", id},
         {"name", name},
         {"action", action_name(action)},
@@ -102,6 +102,10 @@ nlohmann::json PackageItem::to_json() const {
         {"finished_at", optional_json(finished_at)},
         {"bytes_per_second", optional_json(bytes_per_second)},
     };
+    if (scope) {
+        j["scope"] = *scope;
+    }
+    return j;
 }
 
 PackageItem PackageItem::from_json(const nlohmann::json& j) {
@@ -120,6 +124,7 @@ PackageItem PackageItem::from_json(const nlohmann::json& j) {
     item.reason = optional_from<std::string>(j, "reason");
     item.started_at = optional_from<std::string>(j, "started_at");
     item.finished_at = optional_from<std::string>(j, "finished_at");
+    item.scope = optional_from<std::string>(j, "scope");
     item.kind = j.value("kind", std::string{"winget"});
     return item;
 }

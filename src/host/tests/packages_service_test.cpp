@@ -198,6 +198,32 @@ void item_tests() {
     check(refused.refused_elevation(), "reason refuses_elevation decides, whatever the language");
     check(pkg::reason_hint(refused, QStringLiteral("lsw")).contains("retry it as lsw"),
           "with a hint naming the user");
+    check(pkg::reason_hint(refused, QStringLiteral("lsw")).contains("install"),
+          "an install's hint says install");
+    {
+        json removal = item;
+        removal["action"] = "uninstall";
+        const QString hint = pkg::reason_hint(pkg::Item::from_json(removal), QStringLiteral("lsw"));
+        check(hint.contains("uninstall") && !hint.contains("to install") &&
+                  hint.contains("retry it as lsw"),
+              "an uninstall's hint says uninstall");
+        removal["action"] = "upgrade";
+        check(pkg::reason_hint(pkg::Item::from_json(removal)).contains("upgrade"),
+              "an upgrade's hint says upgrade");
+    }
+    {
+        const auto mine = pkg::Installed::from_json(
+            {{"id", "jqlang.jq"}, {"installed", "1.7"}, {"source", "winget"}, {"scope", "user"}});
+        const auto odd = pkg::Installed::from_json({{"id", "x"}, {"scope", "everyone"}});
+        check(mine.scope == QStringLiteral("user") && odd.scope.isEmpty() &&
+                  mine.to_json().value("scope", "") == "user" && !odd.to_json().contains("scope"),
+              "an installed package's scope reads when Windows gives it");
+        pkg::Op op{
+            pkg::Action::Uninstall, QStringLiteral("jqlang.jq"), {}, {}, QStringLiteral("user")};
+        check(op.to_json().value("scope", "") == "user", "an uninstall op carries it");
+        op.action = pkg::Action::Install;
+        check(!op.to_json().contains("scope"), "an install op does not");
+    }
     item["reason"] = "in_use";
     check(!pkg::Item::from_json(item).refused_elevation(),
           "another reason is not elevation, even if the text mentions it");

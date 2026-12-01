@@ -322,7 +322,13 @@ ExitVerdict WingetExit::classify(int exit_code, std::string_view output, Action 
     v.state = code == kCancelledByUser ? ItemState::Cancelled : ItemState::Failed;
     if (refuses_elevation(exit_code, output)) {
         const std::string who = account.empty() ? std::string{"the user"} : std::string{account};
-        v.message = "the installer refuses to run as administrator; retry as " + who;
+        if (code == kAdminContextProhibited) {
+            v.message = std::string{"it is installed for one user, and winget does not "} +
+                        std::string{action_name(action)} + " it as administrator; retry as " + who;
+        } else {
+            v.message = std::string{action == Action::Uninstall ? "the uninstaller" : "the installer"} +
+                        " refuses to run as administrator; retry as " + who;
+        }
         v.reason = reason::kRefusesElevation;
         return v;
     }

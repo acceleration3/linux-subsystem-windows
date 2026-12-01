@@ -17,6 +17,9 @@ struct PackageOp {
     std::string id;
     std::optional<std::string> version;
     std::optional<std::string> source;
+    // The scope the package is installed in, when the caller knows it (the host does, from
+    // pkg_list): an upgrade or uninstall of a job without a scope runs in it.
+    std::optional<std::string> scope;
 };
 
 // Every package job the agent knows, in the order they were started: their items' state

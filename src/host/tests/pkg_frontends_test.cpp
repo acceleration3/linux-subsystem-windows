@@ -102,6 +102,7 @@ void serve_packages(FakeAgent& agent) {
                                       {"name", "Microsoft Teams"},
                                       {"installed", "24335"},
                                       {"source", "winget"},
+                                      {"scope", "user"},
                                       {"managed", true}},
                                      {{"id", "ARP\\Machine\\X64\\Foo"},
                                       {"name", "Foo"},
@@ -352,6 +353,9 @@ void cli_tests() {
     r = run(guest, config.path(), {"uninstall", "Microsoft.Teams", "--yes", "--detach"});
     check(r.code == ExitCode::Done && last(agent, "pkg_start")["ops"][0]["action"] == "uninstall",
           "uninstall");
+    check(last(agent, "pkg_start")["ops"][0].value("scope", "") == "user" &&
+              !last(agent, "pkg_start").contains("scope"),
+          "an uninstall passes the scope Windows listed it in, the job keeps the default");
     r = run(guest, config.path(), {"uninstall", "Apple.iTunes", "--yes"});
     check(r.code == ExitCode::NoMatch && r.err.contains("not installed"),
           "uninstalling what is not installed is exit 3");

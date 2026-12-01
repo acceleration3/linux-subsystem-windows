@@ -320,17 +320,25 @@ Installed Installed::from_json(const json& body) {
         out.pin = Pin::from_json(*it);
     }
     out.managed = flag(body, "managed", true);
+    out.scope = text(body, "scope");
+    if (out.scope != QLatin1String("user") && out.scope != QLatin1String("machine")) {
+        out.scope.clear();
+    }
     return out;
 }
 
 json Installed::to_json() const {
-    return {{"id", id.toStdString()},
-            {"name", name.toStdString()},
-            {"installed", installed.toStdString()},
-            {"available", string_or_null(available)},
-            {"source", string_or_null(source)},
-            {"pinned", pin.to_json()},
-            {"managed", managed}};
+    json out = {{"id", id.toStdString()},
+                {"name", name.toStdString()},
+                {"installed", installed.toStdString()},
+                {"available", string_or_null(available)},
+                {"source", string_or_null(source)},
+                {"pinned", pin.to_json()},
+                {"managed", managed}};
+    if (!scope.isEmpty()) {
+        out["scope"] = scope.toStdString();
+    }
+    return out;
 }
 
 json Op::to_json() const {
@@ -340,6 +348,9 @@ json Op::to_json() const {
     }
     if (!source.isEmpty()) {
         out["source"] = source.toStdString();
+    }
+    if (!scope.isEmpty() && action != Action::Install) {
+        out["scope"] = scope.toStdString();
     }
     return out;
 }
@@ -603,6 +614,18 @@ QString reason_hint(const Item& item, const QString& user) {
     const QString who = user.isEmpty() ? QStringLiteral("the user") : user;
     const auto is = [&r](const char* word) { return r == QLatin1String(word); };
     if (item.state == ItemState::Failed && item.refused_elevation()) {
+        switch (item.action) {
+        case Action::Uninstall:
+            return QStringLiteral("It does not uninstall as administrator: retry it as %1 "
+                                  "(scope: one user).")
+                .arg(who);
+        case Action::Upgrade:
+            return QStringLiteral("It does not upgrade as administrator: retry it as %1 "
+                                  "(scope: one user).")
+                .arg(who);
+        case Action::Install:
+            break;
+        }
         return QStringLiteral("It refuses to install as administrator: retry it as %1.").arg(who);
     }
     if (is(reason::kRestartNeeded)) {

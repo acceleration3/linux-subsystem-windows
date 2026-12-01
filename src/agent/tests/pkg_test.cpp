@@ -544,6 +544,18 @@ void test_exit_reasons() {
     check(reason_of(static_cast<int>(0x8A150056U)) == "refuses_elevation", "refuses elevation");
     check(reason_of(static_cast<int>(0x8A15002BU)) == "up_to_date", "up to date");
     check(reason_of(static_cast<int>(0x8A15010CU)) == "cancelled", "the user cancelled");
+    const auto user_scope = WingetExit::classify(static_cast<int>(0x8A15007DU), "", Action::Uninstall, "lsw");
+    check(user_scope.reason == std::optional<std::string>{"refuses_elevation"} && user_scope.message &&
+              user_scope.message->find("does not uninstall it as administrator; retry as lsw") !=
+                  std::string::npos &&
+              user_scope.message->find("installer") == std::string::npos,
+          "a user-scope package elevated says uninstall, not install");
+    const auto up_scope = WingetExit::classify(static_cast<int>(0x8A15007DU), "", Action::Upgrade, "lsw");
+    check(up_scope.message && up_scope.message->find("does not upgrade it") != std::string::npos,
+          "and upgrade for an upgrade");
+    const auto refuses = WingetExit::classify(static_cast<int>(0x8A150056U), "", Action::Uninstall, "lsw");
+    check(refuses.message && refuses.message->rfind("the uninstaller refuses", 0) == 0,
+          "an uninstaller that refuses elevation is the uninstaller");
     check(reason_of(static_cast<int>(0x8A150101U)) == "in_use", "in use");
     check(reason_of(static_cast<int>(0x8A150068U)) == "pinned", "pinned");
     check(reason_of(static_cast<int>(0x8A150049U)) == "installer_failed", "an MSI failure");
@@ -678,6 +690,80 @@ void test_api_route() {
               std::vector<std::string>({"show", "--id", "Git.Git", "--versions"}),
           "show arguments");
     check(WingetApi::list_args(true) == std::vector<std::string>({"list", "--upgrades"}), "list arguments");
+}
+
+void test_run_scope() {
+    PackageItem rm;
+    rm.id = "jqlang.jq";
+    rm.action = Action::Uninstall;
+    int asked = 0;
+    const auto found = [&asked](std::optional<std::string> scope) {
+        return [&asked, scope]() -> std::optional<std::string> {
+            ++asked;
+            return scope;
+        };
+    };
+    const std::optional<std::string> user{"user"};
+    const std::optional<std::string> machine{"machine"};
+    check(WingetApi::run_scope(machine, rm, found(user)) == machine && asked == 0,
+          "the job's scope wins and nothing is looked up");
+    PackageItem with_op = rm;
+    with_op.scope = user;
+    check(WingetApi::run_scope(std::nullopt, with_op, found(machine)) == user && asked == 0,
+          "then the op's scope, from the host's installed list");
+    check(WingetApi::run_scope(std::nullopt, rm, found(user)) == user && asked == 1,
+          "an uninstall without a scope runs in the scope it is installed in");
+    check(WingetApi::run_scope(std::nullopt, rm, found(std::nullopt)) == std::nullopt,
+          "unknown keeps the default");
+    check(WingetApi::run_scope(std::nullopt, rm, found(std::string{"any"})) == std::nullopt,
+          "a scope that is not user or machine keeps the default");
+    PackageItem up = rm;
+    up.action = Action::Upgrade;
+    check(WingetApi::run_scope(std::nullopt, up, found(user)) == user, "an upgrade too");
+    asked = 0;
+    PackageItem in = rm;
+    in.action = Action::Install;
+    check(WingetApi::run_scope(std::nullopt, in, found(user)) == std::nullopt && asked == 0,
+          "an install is not looked up");
+    PackageItem all = up;
+    all.id = "*";
+    check(WingetApi::run_scope(std::nullopt, all, found(user)) == std::nullopt && asked == 0,
+          "upgrade everything is not looked up");
+    PackageItem boot = rm;
+    boot.kind = "bootstrap";
+    check(WingetApi::run_scope(std::nullopt, boot, found(user)) == std::nullopt && asked == 0,
+          "the bootstrap is not looked up");
+    check(WingetApi::route(rm, WingetApi::run_scope(std::nullopt, rm, found(user)), true, false).api,
+          "a user-scope uninstall found so goes through the API, unelevated");
+
+    ApiPackage jq;
+    jq.id = "jqlang.jq";
+    jq.scope = "user";
+    ApiPackage other;
+    other.id = "Git.Git";
+    check(WingetApi::installed_scope({other, jq}, "JQLANG.JQ") == user, "the record's own scope");
+    check(WingetApi::installed_scope({other}, "Git.Git") == std::nullopt, "a record without a scope says nothing");
+    check(WingetApi::installed_scope({other}, "Git.Git", user) == user, "unless the listing was of that scope");
+    check(WingetApi::installed_scope({other}, "jqlang.jq", user) == std::nullopt,
+          "a listing without it says nothing");
+    check(WingetApi::list_id_args("jqlang.jq", user) ==
+              std::vector<std::string>({"list", "--id", "jqlang.jq", "--scope", "user"}),
+          "a scoped listing of one package");
+
+    const auto ops = JobBook::parse_ops(
+        R"([{"action":"uninstall","id":"a","scope":"user"},{"action":"upgrade","id":"b"}])"_json);
+    check(ops[0].scope == user && !ops[1].scope, "an op's scope parses");
+    check(throws([] { (void)JobBook::parse_ops(R"([{"action":"uninstall","id":"a","scope":"all"}])"_json); }),
+          "an op's bad scope");
+    JobBook book{fixed_clock};
+    const std::string id = book.add(ops, std::nullopt, false, "manager");
+    const PackageJob* job = book.find(id);
+    check(job && job->items[0].scope == user && job->items[0].to_json().value("scope", "") == "user" &&
+              !job->items[1].to_json().contains("scope"),
+          "an item carries its op's scope, on the wire only when known");
+    JobBook again{fixed_clock};
+    again.load(book.save());
+    check(again.find(id) && again.find(id)->items[0].scope == user, "and keeps it on disk");
 }
 
 void test_api_fallback() {
@@ -971,6 +1057,7 @@ int main() {
     test_exit_reasons();
     test_api_reader();
     test_api_route();
+    test_run_scope();
     test_api_fallback();
     test_api_verdicts();
     test_byte_rate();
