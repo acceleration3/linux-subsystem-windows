@@ -160,33 +160,48 @@ void PackageDetailsView::render() {
     bar->setObjectName(QStringLiteral("PkCrumbBar"));
     bar->setAttribute(Qt::WA_StyledBackground);
     auto* bar_row = new QHBoxLayout(bar);
-    bar_row->setContentsMargins(14, 9, 14, 9);
-    QString crumbs = QStringLiteral(
-        "<a href=\"discover\" style=\"color:#9aa3b4;text-decoration:none\">Discover</a>");
+    bar_row->setContentsMargins(10, 8, 14, 8);
+    bar_row->setSpacing(2);
+    // Each step a button of its own, big enough to hit; the last one is where you are.
+    const auto step = [bar_row](const QString& text) {
+        auto* button = new QPushButton(text);
+        button->setObjectName(QStringLiteral("PkCrumbStep"));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFlat(true);
+        bar_row->addWidget(button);
+        return button;
+    };
+    const auto separator = [bar_row] {
+        auto* mark = new QLabel(QStringLiteral("›"));
+        mark->setObjectName(QStringLiteral("PkCrumbSep"));
+        bar_row->addWidget(mark);
+    };
+    auto* back = step(QStringLiteral("‹  Back"));
+    back->setObjectName(QStringLiteral("PkCrumbBack"));
+    back->setToolTip(QStringLiteral("Back to where you were"));
+    connect(back, &QPushButton::clicked, this, &PackageDetailsView::back_requested);
+    auto* rule = new QFrame;
+    rule->setObjectName(QStringLiteral("PkCrumbRule"));
+    rule->setFrameShape(QFrame::VLine);
+    bar_row->addSpacing(6);
+    bar_row->addWidget(rule);
+    bar_row->addSpacing(6);
+    auto* discover = step(QStringLiteral("Discover"));
+    connect(discover, &QPushButton::clicked, this,
+            [this] { Q_EMIT category_requested(QString{}); });
     if (entry != nullptr) {
-        crumbs +=
-            QStringLiteral(
-                "  ›  <a href=\"category\" style=\"color:#9aa3b4;text-decoration:none\">%1</a>")
-                .arg(entry->category.toHtmlEscaped());
+        separator();
+        const QString category = entry->category;
+        auto* in = step(category);
+        connect(in, &QPushButton::clicked, this,
+                [this, category] { Q_EMIT category_requested(category); });
     }
-    crumbs +=
-        QStringLiteral("  ›  <span style=\"color:#e4e8f0\">%1</span>").arg(name.toHtmlEscaped());
-    crumb_ = new QLabel(crumbs);
+    separator();
+    crumb_ = new QLabel(name);
     crumb_->setObjectName(QStringLiteral("PkCrumb"));
-    crumb_->setTextFormat(Qt::RichText);
-    const QString category = entry != nullptr ? entry->category : QString{};
-    connect(crumb_, &QLabel::linkActivated, this, [this, category](const QString& target) {
-        if (target == QLatin1String("category")) {
-            Q_EMIT category_requested(category);
-        } else {
-            Q_EMIT category_requested(QString{});
-        }
-    });
+    crumb_->setTextFormat(Qt::PlainText);
     bar_row->addWidget(crumb_);
     bar_row->addStretch(1);
-    auto* back = Widgets::button(QStringLiteral("Back"), Theme::Role::kQuiet);
-    connect(back, &QPushButton::clicked, this, &PackageDetailsView::back_requested);
-    bar_row->addWidget(back);
     column->addWidget(bar);
 
     auto* scroll = new QScrollArea;

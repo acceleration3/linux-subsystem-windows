@@ -1132,10 +1132,45 @@ QLabel#PkStateText {
 QWidget#PkCrumbBar {
     background-color: #151922;
     border-bottom: 1px solid #272d3a;
+    min-height: 40px;
+}
+QPushButton#PkCrumbStep,
+QPushButton#PkCrumbBack {
+    font-size: 15px;
+    color: #9aa3b4;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+QPushButton#PkCrumbBack {
+    color: #e4e8f0;
+}
+QPushButton#PkCrumbStep:hover,
+QPushButton#PkCrumbBack:hover {
+    color: #e4e8f0;
+    background-color: #1f2430;
+    border-color: #2f3646;
+}
+QPushButton#PkCrumbStep:focus,
+QPushButton#PkCrumbBack:focus {
+    border-color: #f59e42;
+}
+QLabel#PkCrumbSep {
+    font-size: 15px;
+    color: #5c6577;
+    padding: 0 2px;
+}
+QFrame#PkCrumbRule {
+    color: #2f3646;
+    max-width: 1px;
+    min-height: 22px;
 }
 QLabel#PkCrumb {
-    font-size: 12px;
-    color: #9aa3b4;
+    font-size: 15px;
+    font-weight: 600;
+    color: #e4e8f0;
+    padding: 6px 4px;
 }
 QWidget#PkHero {
     border-bottom: 1px solid #272d3a;
