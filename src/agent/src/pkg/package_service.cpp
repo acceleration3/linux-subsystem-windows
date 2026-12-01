@@ -493,10 +493,7 @@ std::optional<std::string> PackageService::refusal(const PackageItem& item, cons
             }
         }
     }
-    if (SelfGuard::is_own(item.id, name, publisher)) {
-        return std::string{"LSW's own agent and drivers are not uninstalled from Packages"};
-    }
-    return std::nullopt;
+    return SelfGuard::refusal(item.id, name, publisher);
 }
 
 void PackageService::expand_upgrades(const std::string& job, std::size_t item,

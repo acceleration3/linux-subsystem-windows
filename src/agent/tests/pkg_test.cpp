@@ -331,14 +331,39 @@ void test_command_lines() {
           "a query that looks like an option goes behind --query");
 }
 
+bool refused(std::string_view id, std::string_view name, std::string_view publisher,
+             std::string_view because) {
+    const auto why = SelfGuard::refusal(id, name, publisher);
+    return why && why->find(because) != std::string::npos;
+}
+
 void test_self_guard() {
-    check(SelfGuard::is_own("ARP\\Machine\\X64\\LSW Guest Agent", "", ""), "LSW in the id");
-    check(SelfGuard::is_own("x", "Windows Driver Package - accel-virt (Display)", ""),
+    check(refused("ARP\\Machine\\X64\\LSW Guest Agent", "", "", "LSW's own"), "LSW in the id");
+    check(refused("x", "Windows Driver Package - accel-virt (Display)", "", "LSW's own"),
           "an accel-virt driver");
-    check(SelfGuard::is_own("x", "Something", "LSW"), "LSW as publisher");
-    check(!SelfGuard::is_own("Microsoft.VCLibs.14", "Microsoft Visual C++", "Microsoft"),
-          "others are not ours");
-    check(!SelfGuard::is_own("Foo.Lswatch", "Lswatch", "Foo"), "lsw only as a word");
+    check(refused("x", "Something", "LSW", "LSW's own"), "LSW as publisher");
+    check(!SelfGuard::refusal("Foo.Lswatch", "Lswatch", "Foo"), "lsw only as a word");
+
+    check(refused("WinFsp.WinFsp", "WinFsp 2025", "", "shared folders need WinFsp"),
+          "WinFsp by its winget id");
+    check(refused("ARP\\Machine\\X86\\{7E2C4A38-0000-0000-0000-000000000000}", "WinFsp 2025",
+                  "Navimatics LLC", "WinFsp"),
+          "WinFsp by its ARP name");
+    check(refused("x", "Something", "Navimatics LLC", "WinFsp"), "WinFsp by its publisher");
+    check(refused("WinFsp.Something", "Other", "Other", "WinFsp"), "a WinFsp.* id");
+
+    check(refused("RedHat.VirtIO", "Virtio-win-driver-installer", "Red Hat, Inc.", "virtio-win"),
+          "the virtio-win driver installer");
+    check(refused("ARP\\Machine\\X64\\Virtio-win-guest-tools", "Virtio-win-guest-tools", "", "virtio-win"),
+          "the virtio-win guest tools");
+    check(refused("x", "Windows Driver Package - Red Hat, Inc. (netkvm) Net  (04/14/2025 100.101.104.27100)",
+                  "Red Hat, Inc.", "virtio-win"),
+          "a virtio driver package");
+    check(refused("x", "Red Hat VirtIO SCSI controller", "", "virtio-win"), "a VirtIO device driver");
+    check(!SelfGuard::refusal("RedHat.Podman", "Podman", "Red Hat, Inc."),
+          "other Red Hat software may go");
+    check(!SelfGuard::refusal("Microsoft.VCLibs.14", "Microsoft Visual C++", "Microsoft"),
+          "others are not guarded");
 }
 
 std::string fixed_clock() {
