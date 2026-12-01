@@ -6,7 +6,6 @@
     <file>sort-up.png</file>
     <file>sort-down.png</file>
     <file>package-catalog.json</file>
-    <file>package-packs.json</file>
     <file alias="lsw-manager.svg">../../../packaging/lsw-manager.svg</file>
   </qresource>
 </RCC>

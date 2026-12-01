@@ -190,7 +190,6 @@ private:
     services::PackagesService& service_;
     QLabel* yours_count_ = nullptr;
     CardGrid* yours_ = nullptr;
-    CardGrid* starters_ = nullptr;
 };
 
 }  // namespace lsw::host::manager

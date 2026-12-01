@@ -27,26 +27,6 @@ void fail(QString* error, const QString& why) {
     }
 }
 
-QVector<Pack> load_starters() {
-    QVector<Pack> out;
-    QFile file(QStringLiteral(":/lsw/package-packs.json"));
-    if (!file.open(QIODevice::ReadOnly)) {
-        return out;
-    }
-    const QByteArray data = file.readAll();
-    const auto doc = json::parse(data.constData(), data.constData() + data.size(), nullptr, false);
-    if (!doc.is_object() || !doc.contains("packs") || !doc["packs"].is_array()) {
-        return out;
-    }
-    for (const auto& entry : doc["packs"]) {
-        if (auto pack = Pack::from_json(entry)) {
-            pack->starter = true;
-            out.push_back(std::move(*pack));
-        }
-    }
-    return out;
-}
-
 std::optional<Pack> from_winget_export(const json& doc, const QString& name) {
     const auto sources = doc.find("Sources");
     if (sources == doc.end() || !sources->is_array()) {
@@ -172,7 +152,7 @@ std::optional<Pack> Pack::from_json(const json& body) {
     return pack;
 }
 
-PackStore::PackStore(QString dir) : dir_(std::move(dir)), starters_(load_starters()) {}
+PackStore::PackStore(QString dir) : dir_(std::move(dir)) {}
 
 QString PackStore::file_stem(const QString& name) {
     QString stem = name.trimmed().toLower();
@@ -224,9 +204,7 @@ QVector<Pack> PackStore::user() const {
 }
 
 QVector<Pack> PackStore::all() const {
-    QVector<Pack> out = user();
-    out += starters_;
-    return out;
+    return user();
 }
 
 std::optional<Pack> PackStore::find(const QString& name) const {
@@ -242,13 +220,6 @@ bool PackStore::save(const Pack& pack, QString* error) {
     if (pack.name.trimmed().isEmpty()) {
         fail(error, QStringLiteral("a pack needs a name"));
         return false;
-    }
-    for (const auto& starter : starters_) {
-        if (starter.name.compare(pack.name, Qt::CaseInsensitive) == 0) {
-            fail(error, QStringLiteral("%1 is a starter pack; save it under another name")
-                            .arg(starter.name));
-            return false;
-        }
     }
     if (!QDir().mkpath(dir_)) {
         fail(error, QStringLiteral("could not create %1").arg(dir_));

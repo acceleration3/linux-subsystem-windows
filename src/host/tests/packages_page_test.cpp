@@ -354,8 +354,7 @@ void page_tests(const QString& shots) {
         lsw::host::services::pkg::Pack work{
             QStringLiteral("Work laptop"),
             QStringLiteral("Everything the work Windows had on 1 Dec, saved from Installed."),
-            {},
-            false};
+            {}};
         for (const char* id : {"Microsoft.Office", "Microsoft.Teams", "Adobe.Acrobat.Reader.64-bit",
                                "Microsoft.PowerBI", "Microsoft.OneDrive", "Notion.Notion",
                                "voidtools.Everything", "ShareX.ShareX", "RARLab.WinRAR"}) {
@@ -368,8 +367,7 @@ void page_tests(const QString& shots) {
              {{QStringLiteral("Logitech.GHUB"), {}, {}},
               {QStringLiteral("Elgato.StreamDeck"), {}, {}},
               {QStringLiteral("Elgato.WaveLink"), {}, {}},
-              {QStringLiteral("Corsair.iCUE.5"), {}, {}}},
-             false});
+              {QStringLiteral("Corsair.iCUE.5"), {}, {}}}});
     }
 
     Frame frame;

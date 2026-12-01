@@ -23,7 +23,6 @@ struct Pack {
     QString name;
     QString description;
     QVector<PackRef> packages;
-    bool starter = false;
 
     [[nodiscard]] bool contains(const QString& id) const;
     [[nodiscard]] nlohmann::json to_json() const;
@@ -38,8 +37,7 @@ public:
 
     [[nodiscard]] QVector<Pack> user() const;
 
-    [[nodiscard]] const QVector<Pack>& starters() const noexcept { return starters_; }
-
+    // Your packs; LSW ships none of its own.
     [[nodiscard]] QVector<Pack> all() const;
 
     [[nodiscard]] std::optional<Pack> find(const QString& name) const;
@@ -59,7 +57,6 @@ public:
 
 private:
     QString dir_;
-    QVector<Pack> starters_;
 };
 
 }  // namespace lsw::host::services::pkg

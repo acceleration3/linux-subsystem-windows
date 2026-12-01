@@ -98,9 +98,8 @@ void catalog_tests() {
 void pack_tests() {
     QTemporaryDir dir;
     pkg::PackStore store(dir.path());
-    check(store.starters().size() == 4, "four starter packs ship embedded");
-    check(store.find(QStringLiteral("rgb and peripherals"))->packages.size() == 10,
-          "the RGB starter pack has ten packages");
+    check(store.all().isEmpty() && !store.find(QStringLiteral("rgb and peripherals")),
+          "LSW ships no packs of its own");
 
     const QByteArray winget_export = R"({
         "$schema": "https://aka.ms/winget-packages.schema.2.0.json",
@@ -135,7 +134,7 @@ void pack_tests() {
     check(store.save(*from_export, &error), "a pack saves");
     check(QFile::exists(QDir(dir.path()).filePath(QStringLiteral("desk.json"))),
           "it lands in <dir>/<name>.json");
-    check(store.user().size() == 1 && store.all().size() == 5, "user packs list before starters");
+    check(store.user().size() == 1 && store.all().size() == 1, "your packs are all the packs");
     {
         QFile saved(QDir(dir.path()).filePath(QStringLiteral("desk.json")));
         check(saved.open(QIODevice::ReadOnly) && saved.readAll().contains("\"version\": 1"),
@@ -145,9 +144,26 @@ void pack_tests() {
         R"({"version": 7, "name": "F", "packages": [{"id": "A.B", "extra": true}], "more": {}})",
         QStringLiteral("x"));
     check(future && future->packages.size() == 1, "unknown fields are ignored");
-    check(!store.save({QStringLiteral("Creative"), {}, {{QStringLiteral("A.B"), {}, {}}}, false},
-                      &error),
-          "a starter's name is refused");
+    check(store.save({QStringLiteral("Creative"), {}, {{QStringLiteral("A.B"), {}, {}}}}, &error) &&
+              store.remove(QStringLiteral("Creative"), &error),
+          "the old starter packs' names are free for your packs");
+    {
+        // A pack file written by the first Packages build: its fields keep their meaning.
+        QFile old(QDir(dir.path()).filePath(QStringLiteral("old.json")));
+        check(old.open(QIODevice::WriteOnly) &&
+                  old.write(R"({"version": 1, "name": "Old", "description": "kept",
+                             "starter": true,
+                             "packages": [{"id": "Logitech.GHUB", "version": "2024.9"},
+                                          {"id": "9NKSQGP7F2NH", "source": "msstore"}]})") > 0,
+              "an older pack file is written");
+        old.close();
+        const auto read = store.find(QStringLiteral("old"));
+        check(read && read->description == QStringLiteral("kept") && read->packages.size() == 2 &&
+                  read->packages[0].version == QStringLiteral("2024.9") &&
+                  read->packages[1].source == QStringLiteral("msstore"),
+              "an older pack file reads as before");
+        check(store.remove(QStringLiteral("Old"), &error), "and deletes");
+    }
     check(store.rename(QStringLiteral("desk"), QStringLiteral("Desk setup"), &error) &&
               store.find(QStringLiteral("Desk setup")).has_value() &&
               !store.find(QStringLiteral("desk")).has_value(),

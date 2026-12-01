@@ -75,8 +75,7 @@ protected:
 
 class PackDialog final : public QDialog {
 public:
-    PackDialog(const pkg::Pack& pack, bool read_only, const QString& title, QWidget* parent)
-        : QDialog(parent) {
+    PackDialog(const pkg::Pack& pack, const QString& title, QWidget* parent) : QDialog(parent) {
         setWindowTitle(title);
         resize(520, 460);
         auto* column = new QVBoxLayout(this);
@@ -85,18 +84,14 @@ public:
         auto* form = new QFormLayout;
         form->setSpacing(8);
         name_ = new QLineEdit(pack.name);
-        name_->setReadOnly(read_only);
         description_ = new QLineEdit(pack.description);
-        description_->setReadOnly(read_only);
         form->addRow(QStringLiteral("Name"), name_);
         form->addRow(QStringLiteral("Description"), description_);
         column->addLayout(form);
-        column->addWidget(Widgets::meta(read_only ? QStringLiteral("Its packages:")
-                                                  : QStringLiteral("One package id per line, "
-                                                                   "id@version to pin a version:"),
+        column->addWidget(Widgets::meta(QStringLiteral("One package id per line, id@version to pin "
+                                                       "a version:"),
                                         true));
         ids_ = new QPlainTextEdit;
-        ids_->setReadOnly(read_only);
         QStringList lines;
         for (const auto& ref : pack.packages) {
             lines << ref.word() +
@@ -105,7 +100,7 @@ public:
         ids_->setPlainText(lines.join(QLatin1Char('\n')));
         column->addWidget(ids_, 1);
         auto* buttons = new QHBoxLayout;
-        if (!read_only && !pack.name.isEmpty()) {
+        if (!pack.name.isEmpty()) {
             auto* remove = Widgets::button(QStringLiteral("Delete the pack"), Theme::Role::kQuiet);
             Widgets::set_flag(remove, "tone", QStringLiteral("bad"));
             connect(remove, &QPushButton::clicked, this, [this] {
@@ -115,13 +110,10 @@ public:
             buttons->addWidget(remove);
         }
         buttons->addStretch(1);
-        auto* cancel = Widgets::button(
-            read_only ? QStringLiteral("Close") : QStringLiteral("Cancel"), Theme::Role::kQuiet);
+        auto* cancel = Widgets::button(QStringLiteral("Cancel"), Theme::Role::kQuiet);
         connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
         buttons->addWidget(cancel);
-        auto* ok =
-            Widgets::button(read_only ? QStringLiteral("Add to the queue") : QStringLiteral("Save"),
-                            Theme::Role::kPrimary);
+        auto* ok = Widgets::button(QStringLiteral("Save"), Theme::Role::kPrimary);
         connect(ok, &QPushButton::clicked, this, &QDialog::accept);
         buttons->addWidget(ok);
         column->addLayout(buttons);
@@ -192,16 +184,13 @@ PackagesPacksView::PackagesPacksView(PackagesService& service, QWidget* parent)
     yours_ = new CardGrid(yours_box, kPackWidth, 10);
     column->addWidget(yours_box);
 
-    auto* starter_head = new QHBoxLayout;
-    starter_head->setSpacing(9);
-    starter_head->setContentsMargins(0, 8, 0, 0);
-    starter_head->addWidget(pk_label(QStringLiteral("Starter packs"), "PkSectionName"));
-    starter_head->addWidget(Widgets::meta(QStringLiteral("come with LSW · all Windows-only")));
-    starter_head->addStretch(1);
-    column->addLayout(starter_head);
-    auto* starters_box = new QWidget;
-    starters_ = new CardGrid(starters_box, kPackWidth, 10);
-    column->addWidget(starters_box);
+    auto* about = pk_label(QStringLiteral("LSW ships no packs of its own: a pack is yours, made "
+                                          "from the queue (Save as pack), from Installed (Export "
+                                          "as pack), by New pack, or imported from a file someone "
+                                          "gave you."),
+                           "PkIntro");
+    about->setWordWrap(true);
+    column->addWidget(about);
     column->addStretch(1);
     scroll->setWidget(content);
     root->addWidget(scroll);
@@ -276,21 +265,14 @@ QWidget* PackagesPacksView::card(const pkg::Pack& pack) {
     buttons->setSpacing(6);
     buttons->addStretch(1);
     const QString name = pack.name;
-    if (!pack.starter) {
-        auto* exporter = Widgets::button(QStringLiteral("Export"), Theme::Role::kQuiet);
-        Widgets::compact(exporter);
-        connect(exporter, &QPushButton::clicked, this, [this, name] { export_pack(name); });
-        buttons->addWidget(exporter);
-        auto* edit = Widgets::button(QStringLiteral("Edit"));
-        Widgets::compact(edit);
-        connect(edit, &QPushButton::clicked, this, [this, name] { edit_pack(name); });
-        buttons->addWidget(edit);
-    } else {
-        auto* view = Widgets::button(QStringLiteral("View"));
-        Widgets::compact(view);
-        connect(view, &QPushButton::clicked, this, [this, name] { edit_pack(name); });
-        buttons->addWidget(view);
-    }
+    auto* exporter = Widgets::button(QStringLiteral("Export"), Theme::Role::kQuiet);
+    Widgets::compact(exporter);
+    connect(exporter, &QPushButton::clicked, this, [this, name] { export_pack(name); });
+    buttons->addWidget(exporter);
+    auto* edit = Widgets::button(QStringLiteral("Edit"));
+    Widgets::compact(edit);
+    connect(edit, &QPushButton::clicked, this, [this, name] { edit_pack(name); });
+    buttons->addWidget(edit);
     const int missing = known ? static_cast<int>(state.missing.size()) : state.total;
     auto* install = Widgets::button(missing == 0 ? QStringLiteral("All installed")
                                                  : QStringLiteral("Install %1").arg(missing),
@@ -306,7 +288,6 @@ QWidget* PackagesPacksView::card(const pkg::Pack& pack) {
 
 void PackagesPacksView::rebuild() {
     yours_->clear();
-    starters_->clear();
     const auto user = service_.packs().user();
     yours_count_->setText(QString::number(user.size()));
     for (const auto& pack : user) {
@@ -315,9 +296,6 @@ void PackagesPacksView::rebuild() {
     auto* drop = new DropCard;
     connect(drop, &QPushButton::clicked, this, [this] { import_pack(); });
     yours_->addWidget(drop);
-    for (const auto& pack : service_.packs().starters()) {
-        starters_->addWidget(card(pack));
-    }
 }
 
 void PackagesPacksView::install(const pkg::Pack& pack) {
@@ -371,7 +349,7 @@ void PackagesPacksView::export_pack(const QString& name) {
 }
 
 void PackagesPacksView::new_pack(const QVector<pkg::PackRef>& refs) {
-    PackDialog dialog({{}, {}, refs, false}, false, QStringLiteral("New pack"), this);
+    PackDialog dialog({{}, {}, refs}, QStringLiteral("New pack"), this);
     for (;;) {
         if (dialog.exec() != QDialog::Accepted) {
             return;
@@ -393,19 +371,9 @@ void PackagesPacksView::edit_pack(const QString& name) {
     if (!pack) {
         return;
     }
-    PackDialog dialog(*pack, pack->starter,
-                      pack->starter ? pack->name : QStringLiteral("Edit %1").arg(name), this);
+    PackDialog dialog(*pack, QStringLiteral("Edit %1").arg(name), this);
     for (;;) {
         if (dialog.exec() != QDialog::Accepted) {
-            return;
-        }
-        if (pack->starter) {
-            for (const auto& ref : pack->packages) {
-                if (service_.installed_entry(ref.id) == nullptr) {
-                    service_.add_to_queue(ref);
-                }
-            }
-            Q_EMIT discover_requested();
             return;
         }
         if (dialog.deleted()) {

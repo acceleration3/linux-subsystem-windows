@@ -424,7 +424,6 @@ nlohmann::json PackagesService::packs_json(const QVector<pkg::Pack>& packs) {
     for (const auto& pack : packs) {
         json row = pack.to_json();
         row.erase("version");
-        row["starter"] = pack.starter;
         out.push_back(std::move(row));
     }
     return out;
@@ -853,7 +852,7 @@ PackagesService::Reply<pkg::Pack> PackagesService::create_pack(const pkg::Pack& 
 PackagesService::Reply<pkg::Pack> PackagesService::add_to_pack(const QString& name,
                                                                const QVector<pkg::PackRef>& refs) {
     auto pack = packs_.find(name);
-    if (!pack || pack->starter) {
+    if (!pack) {
         return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
     }
     for (const auto& ref : refs) {
@@ -879,7 +878,7 @@ PackagesService::Reply<pkg::Pack> PackagesService::add_to_pack(const QString& na
 PackagesService::Reply<pkg::Pack> PackagesService::remove_from_pack(const QString& name,
                                                                     const QStringList& ids) {
     auto pack = packs_.find(name);
-    if (!pack || pack->starter) {
+    if (!pack) {
         return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
     }
     QStringList missing;
@@ -923,7 +922,7 @@ PackagesService::Reply<pkg::Pack> PackagesService::rename_pack(const QString& fr
 PackagesService::Reply<pkg::Pack> PackagesService::update_pack(const QString& name,
                                                                const pkg::Pack& pack) {
     const auto current = packs_.find(name);
-    if (!current || current->starter) {
+    if (!current) {
         return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
     }
     if (pack.name.trimmed().isEmpty()) {
@@ -941,7 +940,6 @@ PackagesService::Reply<pkg::Pack> PackagesService::update_pack(const QString& na
         }
     }
     pkg::Pack saved = pack;
-    saved.starter = false;
     if (!packs_.save(saved, &error)) {
         return {Failure::Invalid, error, {}};
     }
@@ -952,7 +950,7 @@ PackagesService::Reply<pkg::Pack> PackagesService::update_pack(const QString& na
 PackagesService::Reply<pkg::Pack> PackagesService::describe_pack(const QString& name,
                                                                  const QString& description) {
     auto pack = packs_.find(name);
-    if (!pack || pack->starter) {
+    if (!pack) {
         return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
     }
     pack->description = description;
@@ -1012,7 +1010,7 @@ PackagesService::Reply<pkg::Pack> PackagesService::save_queue_as_pack(const QStr
     if (queue_.isEmpty()) {
         return {Failure::Invalid, QStringLiteral("the queue is empty"), {}};
     }
-    return create_pack({name, description, queue_, false});
+    return create_pack({name, description, queue_});
 }
 
 void PackagesService::save_installed_as_pack(const QString& name, const QString& description,
@@ -1027,7 +1025,7 @@ void PackagesService::save_installed_as_pack(const QString& name, const QString&
             }
             return;
         }
-        pkg::Pack pack{name, description, {}, false};
+        pkg::Pack pack{name, description, {}};
         for (const auto& entry : reply.value) {
             if (!entry.managed || lsw_own(entry)) {
                 continue;

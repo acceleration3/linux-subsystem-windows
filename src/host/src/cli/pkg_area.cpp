@@ -786,13 +786,15 @@ ExitCode Session::pack_list() {
     out_.document(PackagesService::packs_json(packs));
     QVector<QStringList> rows;
     for (const auto& pack : packs) {
-        rows.push_back({pack.name, QString::number(pack.packages.size()),
-                        pack.starter ? QStringLiteral("starter") : QStringLiteral("yours"),
-                        pack.description});
+        rows.push_back({pack.name, QString::number(pack.packages.size()), pack.description});
     }
-    out_.table({QStringLiteral("PACK"), QStringLiteral("PACKAGES"), QStringLiteral("KIND"),
-                QStringLiteral("DESCRIPTION")},
-               rows, QStringLiteral("yours are in %1").arg(service_.packs().dir()));
+    out_.table({QStringLiteral("PACK"), QStringLiteral("PACKAGES"), QStringLiteral("DESCRIPTION")},
+               rows,
+               packs.isEmpty()
+                   ? QStringLiteral("no packs yet: lsw pkg pack new, pack import, or pack export "
+                                    "--installed makes one; they live in %1")
+                         .arg(service_.packs().dir())
+                   : QStringLiteral("in %1").arg(service_.packs().dir()));
     return ExitCode::Done;
 }
 
@@ -890,7 +892,7 @@ ExitCode Session::pack_import() {
 }
 
 ExitCode Session::pack_new() {
-    pkg::Pack pack{inv_.args.first(), inv_.value(QStringLiteral("description")), {}, false};
+    pkg::Pack pack{inv_.args.first(), inv_.value(QStringLiteral("description")), {}};
     for (const auto& word : inv_.args.mid(1)) {
         const auto ref = pkg::PackRef::parse(word);
         if (!ref) {
@@ -1084,12 +1086,7 @@ QVector<CommandSpec> PkgArea::commands() const {
          {opt("refresh", "", "Refresh them first.")},
          0,
          0},
-        {QStringLiteral("pack list"),
-         {},
-         QStringLiteral("Your packs and the starter packs."),
-         {},
-         0,
-         0},
+        {QStringLiteral("pack list"), {}, QStringLiteral("Your packs."), {}, 0, 0},
         {QStringLiteral("pack show"),
          QStringLiteral("<name>"),
          QStringLiteral("A pack's packages."),

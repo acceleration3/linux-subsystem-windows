@@ -317,7 +317,7 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
         JsonSchema::no_args(), [](PackagesService& s, const json&, Answer answer) {
             s.bootstrap(job_answer(std::move(answer)));
         });
-    add("pkg_packs", "Your packs and the starter packs (lsw pkg pack list).", JsonSchema::no_args(),
+    add("pkg_packs", "Your packs (lsw pkg pack list).", JsonSchema::no_args(),
         [](PackagesService& s, const json&, Answer answer) {
             answer(ToolResult::json_body(PackagesService::packs_json(s.packs().all())));
         });

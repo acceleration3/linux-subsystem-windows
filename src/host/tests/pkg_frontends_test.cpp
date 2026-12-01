@@ -386,7 +386,8 @@ void cli_tests() {
     r = run(guest, config.path(), {"pack", "show", "Desk"});
     check(r.code == ExitCode::Done && r.out.contains("Elgato.StreamDeck"), "pack show");
     r = run(guest, config.path(), {"pack", "list", "--json"});
-    check(json::parse(r.out.toStdString(), nullptr, false).size() == 5, "pack list");
+    check(json::parse(r.out.toStdString(), nullptr, false).size() == 1,
+          "pack list lists your packs and no built-in ones");
     const int starts = agent.count("pkg_start");
     r = run(guest, config.path(), {"pack", "apply", "Desk", "--detach"});
     check(r.code == ExitCode::Done && agent.count("pkg_start") == starts + 1 &&
@@ -489,9 +490,21 @@ void mcp_tests() {
     check(ok(r) && last(agent, "pkg_start")["scope"] == "user", "pkg_retry");
     r = call_tool(tool("pkg_bootstrap"), json::object());
     check(ok(r) && body(r)["job"] == "boot", "pkg_bootstrap");
+    check(service
+              .create_pack({QStringLiteral("Mine"),
+                            {},
+                            {{QStringLiteral("A.One"), {}, {}},
+                             {QStringLiteral("B.Two"), {}, {}},
+                             {QStringLiteral("C.Three"), {}, {}},
+                             {QStringLiteral("D.Four"), {}, {}}}})
+              .ok(),
+          "a pack for the tools");
     r = call_tool(tool("pkg_packs"), json::object());
-    check(ok(r) && body(r).size() == 4, "pkg_packs");
-    r = call_tool(tool("pkg_pack_apply"), {{"name", "Creative"}});
+    check(ok(r) && body(r).size() == service.packs().all().size() &&
+              body(r).dump().find("\"Mine\"") != std::string::npos &&
+              body(r).dump().find("starter") == std::string::npos,
+          "pkg_packs lists your packs");
+    r = call_tool(tool("pkg_pack_apply"), {{"name", "Mine"}});
     check(ok(r) && last(agent, "pkg_start")["ops"].size() == 4,
           "pkg_pack_apply installs the four missing");
 
