@@ -51,7 +51,8 @@ add_executable(lsw_agent_pkg_test
     ../src/pkg/winget_command.cpp
     ../src/pkg/package_job.cpp
     ../src/pkg/job_book.cpp
-    ../src/pkg/self_guard.cpp)
+    ../src/pkg/self_guard.cpp
+    ../src/pkg/byte_rate.cpp)
 target_include_directories(lsw_agent_pkg_test PRIVATE ../include)
 target_compile_definitions(lsw_agent_pkg_test PRIVATE
     LSW_PKG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/pkg-fixtures")

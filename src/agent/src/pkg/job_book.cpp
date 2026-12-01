@@ -142,6 +142,18 @@ std::optional<std::pair<std::string, std::size_t>> JobBook::next_item() const {
     return std::nullopt;
 }
 
+void JobBook::stamp(PackageItem& item) {
+    if (item.state != ItemState::Queued && !finished(item.state) && !item.started_at) {
+        item.started_at = now_();
+    }
+    if (finished(item.state) && !item.finished_at) {
+        item.finished_at = now_();
+    }
+    if (item.state != ItemState::Downloading) {
+        item.bytes_per_second.reset();
+    }
+}
+
 void JobBook::stamp_if_finished(PackageJob& job) {
     if (job.done() && !job.finished_at) {
         job.finished_at = now_();
@@ -159,6 +171,7 @@ bool JobBook::update(const std::string& job, std::size_t item,
         return false;
     }
     change(target);
+    stamp(target);
     stamp_if_finished(*j);
     return true;
 }
@@ -193,6 +206,8 @@ std::vector<std::size_t> JobBook::cancel(const std::string& job, std::optional<s
         if (it.state == ItemState::Queued) {
             it.state = ItemState::Cancelled;
             it.message = "cancelled before it started";
+            it.reason = reason::kCancelled;
+            stamp(it);
         } else if (!finished(it.state)) {
             running.push_back(i);
         }
@@ -209,6 +224,8 @@ std::vector<std::string> JobBook::recover() {
             if (!finished(item.state)) {
                 item.state = ItemState::Failed;
                 item.message = kRestarted;
+                item.reason = reason::kAgentRestarted;
+                stamp(item);
                 touched = true;
             }
         }

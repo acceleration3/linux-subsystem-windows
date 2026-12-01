@@ -43,7 +43,7 @@ public:
     void start(Identity identity);
     void stop();
 
-    [[nodiscard]] nlohmann::json status();
+    [[nodiscard]] nlohmann::json status(const nlohmann::json& params);
     [[nodiscard]] nlohmann::json search(const nlohmann::json& params);
     [[nodiscard]] nlohmann::json show(const nlohmann::json& params);
     [[nodiscard]] nlohmann::json list(const nlohmann::json& params);

@@ -11,6 +11,7 @@ struct ExitVerdict {
     ItemState state = ItemState::Failed;
     std::optional<std::string> message;
     std::optional<std::string> hresult;
+    std::optional<std::string> reason;
 };
 
 // What winget's exit code (an APPINSTALLER_CLI_ERROR HRESULT, or an installer's own code passed

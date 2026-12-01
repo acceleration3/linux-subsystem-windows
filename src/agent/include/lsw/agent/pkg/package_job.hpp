@@ -19,6 +19,31 @@ enum class Action { Install, Upgrade, Uninstall };
 [[nodiscard]] std::string_view action_name(Action action);
 [[nodiscard]] std::optional<Action> action_from_name(std::string_view name);
 
+// The reason strings an item carries next to its message.
+namespace reason {
+inline constexpr const char* kRefusesElevation = "refuses_elevation";
+inline constexpr const char* kRestartNeeded = "restart_needed";
+inline constexpr const char* kNotFound = "not_found";
+inline constexpr const char* kAgentRestarted = "agent_restarted";
+inline constexpr const char* kCancelled = "cancelled";
+inline constexpr const char* kSelfGuard = "self_guard";
+inline constexpr const char* kUpToDate = "up_to_date";
+inline constexpr const char* kAlreadyInstalled = "already_installed";
+inline constexpr const char* kNoApplicableInstaller = "no_applicable_installer";
+inline constexpr const char* kDownloadFailed = "download_failed";
+inline constexpr const char* kHashMismatch = "hash_mismatch";
+inline constexpr const char* kInUse = "in_use";
+inline constexpr const char* kPinned = "pinned";
+inline constexpr const char* kNoNetwork = "no_network";
+inline constexpr const char* kDiskFull = "disk_full";
+inline constexpr const char* kBlockedByPolicy = "blocked_by_policy";
+inline constexpr const char* kInstallerFailed = "installer_failed";
+inline constexpr const char* kWingetFailed = "winget_failed";
+inline constexpr const char* kWingetMissing = "winget_missing";
+inline constexpr const char* kNoUser = "no_user";
+inline constexpr const char* kStartFailed = "start_failed";
+}
+
 struct PackageItem {
     std::string id;
     std::string name;
@@ -29,8 +54,13 @@ struct PackageItem {
     std::optional<std::uint64_t> bytes;
     std::optional<std::uint64_t> total_bytes;
     std::optional<std::string> message;
+    // Machine-readable next to message: see Reason.
+    std::optional<std::string> reason;
     std::optional<int> exit_code;
     std::optional<std::string> hresult;
+    std::optional<std::string> started_at;
+    std::optional<std::string> finished_at;
+    std::optional<std::uint64_t> bytes_per_second;
     // Not on the wire: how the item runs.
     std::string kind = "winget";
 

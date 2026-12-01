@@ -21,6 +21,7 @@ public:
     [[nodiscard]] static Args version();
     [[nodiscard]] static Args sources();
     [[nodiscard]] static Args source(std::string_view name);
+    [[nodiscard]] static Args source_update();
     [[nodiscard]] static Args search(std::string_view query, const std::optional<std::string>& source,
                                      bool exact, int count);
     [[nodiscard]] static Args show(std::string_view id, const std::optional<std::string>& source,

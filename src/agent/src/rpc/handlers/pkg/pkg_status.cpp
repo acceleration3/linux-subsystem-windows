@@ -8,8 +8,8 @@
 
 namespace lsw::agent::rpc::handlers {
 struct PkgStatusHandler : RpcHandler {
-    nlohmann::json handle(const nlohmann::json& , RpcContext& ctx) override {
-        return ctx.services.packages().status();
+    nlohmann::json handle(const nlohmann::json& params, RpcContext& ctx) override {
+        return ctx.services.packages().status(params);
     }
 
     [[nodiscard]] Placement placement() const override { return Placement::Worker; }

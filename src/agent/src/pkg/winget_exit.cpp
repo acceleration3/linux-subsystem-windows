@@ -213,6 +213,46 @@ std::string sentence(std::string_view text) {
     return out;
 }
 
+std::string reason_of(int exit_code) {
+    switch (static_cast<unsigned int>(exit_code)) {
+    case 0x8A150014U:
+    case 0x8A150017U:
+        return reason::kNotFound;
+    case 0x8A150010U:
+    case 0x8A150113U:
+        return reason::kNoApplicableInstaller;
+    case 0x8A150008U:
+    case 0x8A15002EU:
+    case 0x8A150086U:
+        return reason::kDownloadFailed;
+    case 0x8A150011U:
+        return reason::kHashMismatch;
+    case 0x8A150101U:
+    case 0x8A150103U:
+    case 0x8A150111U:
+    case 0x8A150102U:
+        return reason::kInUse;
+    case 0x8A150068U:
+        return reason::kPinned;
+    case 0x8A150107U:
+        return reason::kNoNetwork;
+    case 0x8A150105U:
+        return reason::kDiskFull;
+    case 0x8A15003AU:
+    case 0x8A15010FU:
+    case 0x8A15001BU:
+    case 0x8A15001CU:
+        return reason::kBlockedByPolicy;
+    default:
+        break;
+    }
+    if (exit_code > 0 || (static_cast<unsigned int>(exit_code) & 0xFFFFFF00U) == 0x8A150100U ||
+        static_cast<unsigned int>(exit_code) == 0x8A150049U) {
+        return reason::kInstallerFailed;
+    }
+    return reason::kWingetFailed;
+}
+
 bool restart_code(int code) {
     return code == kRestartRequired || code == kRestartInitiated ||
            static_cast<unsigned int>(code) == kRebootToFinish ||
@@ -263,23 +303,27 @@ ExitVerdict WingetExit::classify(int exit_code, std::string_view output, Action 
     if (restart_code(exit_code) || (installer && restart_code(*installer))) {
         v.state = ItemState::RestartNeeded;
         v.message = "Windows needs a restart to finish";
+        v.reason = reason::kRestartNeeded;
         return v;
     }
     if (code == kUpdateNotApplicable && action != Action::Uninstall) {
         v.state = ItemState::Done;
         v.message = action == Action::Upgrade ? "already up to date"
                                               : "already installed and up to date";
+        v.reason = reason::kUpToDate;
         return v;
     }
     if (code == kPackageAlreadyInstalled && action == Action::Install) {
         v.state = ItemState::Done;
         v.message = "already installed";
+        v.reason = reason::kAlreadyInstalled;
         return v;
     }
     v.state = code == kCancelledByUser ? ItemState::Cancelled : ItemState::Failed;
     if (refuses_elevation(exit_code, output)) {
         const std::string who = account.empty() ? std::string{"the user"} : std::string{account};
         v.message = "the installer refuses to run as administrator; retry as " + who;
+        v.reason = reason::kRefusesElevation;
         return v;
     }
     std::string message;
@@ -294,6 +338,8 @@ ExitVerdict WingetExit::classify(int exit_code, std::string_view output, Action 
         message += " (installer exit code " + std::to_string(*installer) + ")";
     }
     v.message = std::move(message);
+    v.reason = v.state == ItemState::Cancelled ? std::string{reason::kCancelled}
+                                               : reason_of(exit_code);
     return v;
 }
 

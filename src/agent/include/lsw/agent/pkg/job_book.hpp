@@ -68,6 +68,7 @@ public:
 
 private:
     void stamp_if_finished(PackageJob& job);
+    void stamp(PackageItem& item);
 
     Clock now_;
     std::vector<PackageJob> jobs_;

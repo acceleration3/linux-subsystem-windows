@@ -184,6 +184,7 @@ set(_lsw_agent_pkg_sources
     src/pkg/winget_exit.cpp
     src/pkg/winget_command.cpp
     src/pkg/winget_runner.cpp
+    src/pkg/byte_rate.cpp
     src/pkg/package_job.cpp
     src/pkg/job_book.cpp
     src/pkg/self_guard.cpp

@@ -4,6 +4,7 @@
 #include "lsw/agent/install/directory_maker.hpp"
 #include "lsw/agent/log.hpp"
 #include "lsw/agent/pkg/bootstrap_script.hpp"
+#include "lsw/agent/pkg/byte_rate.hpp"
 #include "lsw/agent/pkg/self_guard.hpp"
 #include "lsw/agent/pkg/winget_command.hpp"
 #include "lsw/agent/pkg/winget_exit.hpp"
@@ -467,6 +468,7 @@ void PackageService::run() {
             change(next.first, next.second, [&](PackageItem& i) {
                 i.state = ItemState::Failed;
                 i.message = e.what();
+                i.reason = reason::kStartFailed;
             });
         }
         const std::lock_guard lock(mu_);
@@ -522,6 +524,7 @@ void PackageService::expand_upgrades(const std::string& job, std::size_t item,
         (void)book_.update(job, item, [](PackageItem& i) {
             i.state = ItemState::Done;
             i.message = "everything is up to date";
+            i.reason = reason::kUpToDate;
         });
     } else {
         LSW_AGENT_INFO("pkg: job {} upgrades {} package(s)", job, items.size());
@@ -550,7 +553,26 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     }
     const bool bootstrap = item.kind == "bootstrap";
     const bool elevated = !bootstrap && scope != std::optional<std::string>{"user"};
-    const win::RunAs as = user(elevated);
+    const auto give_up = [&](const std::string& message, const char* why) {
+        change(job, index, [&](PackageItem& i) {
+            i.state = ItemState::Failed;
+            i.message = message;
+            i.reason = why;
+        });
+    };
+    std::optional<win::RunAs> who;
+    try {
+        who = user(elevated);
+    } catch (const std::exception& e) {
+        give_up(e.what(), reason::kNoUser);
+        return;
+    }
+    const win::RunAs& as = *who;
+    if (!bootstrap && !WingetRunner::locate(as)) {
+        give_up("winget is not installed for " + as.account() + " (App Installer is missing)",
+                reason::kWingetMissing);
+        return;
+    }
 
     if (item.id == "*" && item.action == Action::Upgrade) {
         expand_upgrades(job, index, as);
@@ -560,6 +582,7 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
         change(job, index, [&](PackageItem& i) {
             i.state = ItemState::Failed;
             i.message = *refused;
+            i.reason = reason::kSelfGuard;
         });
         return;
     }
@@ -587,6 +610,8 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     });
 
     WingetStream stream{item.id};
+    ByteRate rate;
+    const auto started_ms = ::GetTickCount64();
     std::string all_output;
     std::mutex stream_mu;
     // At trace level the pseudo console's bytes are kept as they came, for when winget's
@@ -617,6 +642,10 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
                 if (stream.bytes()) {
                     i.bytes = stream.bytes();
                     i.total_bytes = stream.total_bytes();
+                    rate.sample(::GetTickCount64() - started_ms, *stream.bytes());
+                    if (i.state == ItemState::Downloading) {
+                        i.bytes_per_second = rate.per_second();
+                    }
                 }
                 if (phase_change && i.state != ItemState::Installing) {
                     i.state = ItemState::Installing;
@@ -644,6 +673,7 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
         change(job, index, [&](PackageItem& i) {
             i.state = ItemState::Failed;
             i.message = r.error;
+            i.reason = reason::kStartFailed;
         });
         return;
     }
@@ -651,6 +681,7 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     if (r.cancelled) {
         verdict.state = ItemState::Cancelled;
         verdict.message = "cancelled";
+        verdict.reason = reason::kCancelled;
     }
     append_file(log, "> exit code " + std::to_string(r.exit_code) +
                          (verdict.hresult ? " (" + *verdict.hresult + ")" : std::string{}) + ": " +
@@ -661,6 +692,7 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     change(job, index, [&](PackageItem& i) {
         i.state = verdict.state;
         i.message = verdict.message;
+        i.reason = verdict.reason;
         i.exit_code = r.exit_code;
         i.hresult = verdict.hresult;
         if (!stream.name().empty()) {
@@ -669,7 +701,7 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     });
 }
 
-nlohmann::json PackageService::status() {
+nlohmann::json PackageService::status(const nlohmann::json& params) {
     nlohmann::json out = {{"available", false},
                           {"winget_version", nullptr},
                           {"sources", nlohmann::json::array()},
@@ -702,6 +734,14 @@ nlohmann::json PackageService::status() {
                         std::to_string(kLeastMajor) + "." + std::to_string(kLeastMinor) +
                         " or newer";
         return out;
+    }
+    if (bool_param(params, "refresh")) {
+        const auto updated = WingetRunner::capture(
+            *as, wide(WingetCommand::command_line(winget, WingetCommand::source_update())));
+        if (!updated.ran || updated.exit_code != 0) {
+            fail("pkg_status: winget source update", updated);
+        }
+        LSW_AGENT_INFO("pkg: sources refreshed");
     }
     const auto listed = WingetRunner::capture(
         *as, wide(WingetCommand::command_line(winget, WingetCommand::sources())));
@@ -917,7 +957,7 @@ nlohmann::json PackageService::start_job(const nlohmann::json& params) {
 }
 
 nlohmann::json PackageService::bootstrap() {
-    const auto s = status();
+    const auto s = status(nlohmann::json::object());
     if (s.value("available", false)) {
         throw std::runtime_error("pkg_bootstrap: winget " +
                                  s.value("winget_version", std::string{}) + " is already installed");

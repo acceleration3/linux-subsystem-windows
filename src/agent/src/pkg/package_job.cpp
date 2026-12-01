@@ -95,8 +95,12 @@ nlohmann::json PackageItem::to_json() const {
         {"bytes", optional_json(bytes)},
         {"total_bytes", optional_json(total_bytes)},
         {"message", optional_json(message)},
+        {"reason", optional_json(reason)},
         {"exit_code", optional_json(exit_code)},
         {"hresult", optional_json(hresult)},
+        {"started_at", optional_json(started_at)},
+        {"finished_at", optional_json(finished_at)},
+        {"bytes_per_second", optional_json(bytes_per_second)},
     };
 }
 
@@ -113,6 +117,9 @@ PackageItem PackageItem::from_json(const nlohmann::json& j) {
     item.message = optional_from<std::string>(j, "message");
     item.exit_code = optional_from<int>(j, "exit_code");
     item.hresult = optional_from<std::string>(j, "hresult");
+    item.reason = optional_from<std::string>(j, "reason");
+    item.started_at = optional_from<std::string>(j, "started_at");
+    item.finished_at = optional_from<std::string>(j, "finished_at");
     item.kind = j.value("kind", std::string{"winget"});
     return item;
 }

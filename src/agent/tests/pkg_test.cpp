@@ -1,3 +1,4 @@
+#include "lsw/agent/pkg/byte_rate.hpp"
 #include "lsw/agent/pkg/job_book.hpp"
 #include "lsw/agent/pkg/package_job.hpp"
 #include "lsw/agent/pkg/self_guard.hpp"
@@ -324,6 +325,9 @@ void test_command_lines() {
     check(un == "winget.exe uninstall --id voidtools.Everything --exact --interactive "
                 "--accept-source-agreements",
           "an interactive uninstall has no package agreements and allows prompts");
+    check(WingetCommand::command_line("winget", WingetCommand::source_update()) ==
+              "winget source update --disable-interactivity",
+          "a source refresh");
     const auto search = WingetCommand::command_line(
         "winget", WingetCommand::search("-x y", std::string{"msstore"}, true, 50));
     check(search == "winget search --query \"-x y\" --source msstore --exact --count 50 "
@@ -368,6 +372,94 @@ void test_self_guard() {
 
 std::string fixed_clock() {
     return "2026-12-01T14:07:35Z";
+}
+
+int g_tick = 0;
+std::string ticking_clock() {
+    return "2026-12-01T14:07:" + std::to_string(10 + g_tick++) + "Z";
+}
+
+void test_item_times_and_reasons() {
+    g_tick = 0;
+    JobBook book{ticking_clock};
+    const std::string id = book.add(JobBook::parse_ops(
+        R"([{"action":"install","id":"a"},{"action":"install","id":"b"}])"_json),
+        std::nullopt, false, "manager");
+    const auto fresh = book.find(id)->to_json()["items"][0];
+    check(fresh.contains("started_at") && fresh["started_at"].is_null() &&
+              fresh["finished_at"].is_null() && fresh["bytes_per_second"].is_null() &&
+              fresh["reason"].is_null(),
+          "a queued item has the new fields, all null");
+    (void)book.update(id, 0, [](PackageItem& i) {
+        i.state = ItemState::Downloading;
+        i.bytes_per_second = 1000;
+    });
+    const PackageItem& a = book.find(id)->items[0];
+    check(a.started_at.has_value() && !a.finished_at, "started when it leaves the queue");
+    const auto started = *a.started_at;
+    check(a.bytes_per_second == std::optional<std::uint64_t>{1000}, "a speed while downloading");
+    (void)book.update(id, 0, [](PackageItem& i) { i.state = ItemState::Installing; });
+    check(!a.bytes_per_second && a.started_at == started,
+          "no speed once installing, the start time stays");
+    (void)book.update(id, 0, [](PackageItem& i) {
+        i.state = ItemState::Done;
+    });
+    check(a.finished_at.has_value() && *a.finished_at != started, "finished when it ends");
+    (void)book.cancel(id, std::nullopt);
+    const PackageItem& b = book.find(id)->items[1];
+    check(b.reason == std::optional<std::string>{"cancelled"} && b.finished_at && !b.started_at,
+          "a queued item cancelled: reason, end time, never started");
+    const auto j = book.find(id)->to_json()["items"][0];
+    check(j["started_at"] == started && j["finished_at"].is_string(), "times on the wire");
+
+    JobBook again{ticking_clock};
+    again.load(book.save());
+    check(again.find(id)->items[0].started_at == started &&
+              again.find(id)->items[1].reason == std::optional<std::string>{"cancelled"},
+          "times and reasons survive a restart");
+
+    JobBook running{ticking_clock};
+    const std::string r = running.add(JobBook::parse_ops(R"([{"action":"install","id":"a"}])"_json),
+                                      std::nullopt, false, "cli");
+    (void)running.update(r, 0, [](PackageItem& i) { i.state = ItemState::Installing; });
+    JobBook restarted{ticking_clock};
+    restarted.load(running.save());
+    (void)restarted.recover();
+    const PackageItem& x = restarted.find(r)->items[0];
+    check(x.reason == std::optional<std::string>{"agent_restarted"} && x.finished_at,
+          "the restart has its reason and end time");
+}
+
+void test_exit_reasons() {
+    const auto reason_of = [](int code, std::string_view output = {}) {
+        return WingetExit::classify(code, output, Action::Install, "lsw").reason.value_or("");
+    };
+    check(WingetExit::classify(0, "", Action::Install, "lsw").reason == std::nullopt,
+          "success has no reason");
+    check(reason_of(-1978335212) == "not_found", "not found");
+    check(reason_of(3010) == "restart_needed", "restart");
+    check(reason_of(static_cast<int>(0x8A150056U)) == "refuses_elevation", "refuses elevation");
+    check(reason_of(static_cast<int>(0x8A15002BU)) == "up_to_date", "up to date");
+    check(reason_of(static_cast<int>(0x8A15010CU)) == "cancelled", "the user cancelled");
+    check(reason_of(static_cast<int>(0x8A150101U)) == "in_use", "in use");
+    check(reason_of(static_cast<int>(0x8A150068U)) == "pinned", "pinned");
+    check(reason_of(static_cast<int>(0x8A150049U)) == "installer_failed", "an MSI failure");
+    check(reason_of(1603) == "installer_failed", "an installer's own code");
+    check(reason_of(static_cast<int>(0x8A150003U)) == "winget_failed", "winget itself failed");
+}
+
+void test_byte_rate() {
+    ByteRate r;
+    r.sample(0, 0);
+    check(!r.per_second(), "no speed from one sample");
+    r.sample(100, 50'000);
+    check(!r.per_second(), "samples too close together wait");
+    r.sample(1000, 1'000'000);
+    check(r.per_second() == std::optional<std::uint64_t>{1'000'000}, "a million bytes in a second");
+    r.sample(2000, 4'000'000);
+    check(r.per_second() == std::optional<std::uint64_t>{2'000'000}, "averaged with the last speed");
+    r.sample(2500, 100);
+    check(r.per_second() == std::optional<std::uint64_t>{2'000'000}, "a restarted count starts over");
 }
 
 void test_job_book_ops() {
@@ -525,6 +617,9 @@ int main() {
     test_job_book_expand();
     test_job_book_persistence();
     test_job_book_prune_and_list();
+    test_item_times_and_reasons();
+    test_exit_reasons();
+    test_byte_rate();
     std::printf("lsw_agent_pkg_test: %d checks passed\n", g_checks);
     return 0;
 }

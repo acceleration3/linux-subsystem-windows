@@ -65,6 +65,10 @@ WingetCommand::Args WingetCommand::source(std::string_view name) {
     return {"source", "list", "--name", std::string{name}, kNoPrompts};
 }
 
+WingetCommand::Args WingetCommand::source_update() {
+    return {"source", "update", kNoPrompts};
+}
+
 WingetCommand::Args WingetCommand::search(std::string_view query,
                                           const std::optional<std::string>& source, bool exact,
                                           int count) {
