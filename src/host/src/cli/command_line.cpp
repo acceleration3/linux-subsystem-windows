@@ -280,7 +280,8 @@ CommandLine::Parsed CommandLine::parse(const QStringList& argv) const {
 
 ExitCode CommandLine::run(const QStringList& argv) {
     LocalGuestAccess guest;
-    return run(argv, {guest, stdout, stderr, guest.config_dir(), guest.guest_user()});
+    return run(argv, {guest, stdout, stderr, guest.config_dir(), guest.guest_user(),
+                      guest.cache_dir(), nullptr});
 }
 
 ExitCode CommandLine::run(const QStringList& argv, const Environment& environment) {
@@ -296,7 +297,12 @@ ExitCode CommandLine::run(const QStringList& argv, const Environment& environmen
         return ExitCode::Usage;
     }
     Output out(environment.out, environment.err, parsed.invocation->json);
-    Context context{out, environment.guest, environment.config_dir, environment.guest_user};
+    Context context{out,
+                    environment.guest,
+                    environment.config_dir,
+                    environment.guest_user,
+                    environment.cache_dir,
+                    environment.web};
     InProcessRunner runner;
     return runner.run(*parsed.area, *parsed.invocation, context);
 }

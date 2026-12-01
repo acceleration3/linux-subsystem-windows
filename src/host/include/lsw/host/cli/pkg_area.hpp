@@ -18,6 +18,14 @@ namespace lsw::host::cli {
 // Parity: manager action | CLI command | MCP tool
 //   Discover: search the catalog           | pkg search <q> [--category C]        | pkg_search
 //   Discover: Search all of winget         | pkg search <q> --all                 | pkg_search all
+//   Discover: Search the Microsoft Store   | pkg search <q> --all --source msstore | pkg_search source
+//   Browse: a category, tag, A–Z, sort, page | pkg browse [<cat>] [--tag --letter --sort --page] | pkg_browse
+//   Browse: a publisher                    | pkg browse --publisher P             | pkg_browse publisher
+//   Browse: the category chips             | pkg categories                       | pkg_categories
+//   Browse: Publishers                     | pkg publishers [<filter>]            | pkg_publishers
+//   Browse: the tag chips                  | pkg tags [<category>]                | pkg_tags
+//   A card's or a details page's logo      | pkg logo <id> [<file>]               | pkg_logo
+//   Browse: the logos switch               | pkg logos [on|off]                   | pkg_logos
 //   Details (Show all versions)            | pkg show <id> [--versions]           | pkg_show
 //   Queue: Install (Install n, update m)   | pkg install <id>[@v]... [--scope machine] [--interactive] | pkg_install
 //   Details: Install <version>             | pkg install <id>@<version>           | pkg_install
@@ -32,7 +40,7 @@ namespace lsw::host::cli {
 //   Activity: the live log                 | pkg log <job> [<item>] [--follow]    | pkg_job_log
 //   Activity: Cancel the rest, remove one  | pkg cancel <job> [<item>]            | pkg_cancel
 //   Activity: Retry, Retry as <user>       | pkg retry <job> [<item>...] [--scope user] | pkg_retry
-//   Header: refresh the sources            | pkg sources --refresh                | pkg_status refresh
+//   Header: refresh the sources and index  | pkg sources --refresh                | pkg_status refresh, pkg_catalog refresh
 //   winget missing: Install App Installer  | pkg bootstrap                        | pkg_bootstrap
 //   Header and status line                 | pkg status                           | pkg_status
 //   Packs: the cards, View                 | pkg pack list, pkg pack show <name>  | pkg_packs

@@ -52,6 +52,8 @@ public:
         std::FILE* err;
         QString config_dir;
         QString guest_user;
+        QString cache_dir;
+        std::shared_ptr<services::winget::WebFetcher> web;
     };
 
     [[nodiscard]] ExitCode run(const QStringList& argv, const Environment& environment);

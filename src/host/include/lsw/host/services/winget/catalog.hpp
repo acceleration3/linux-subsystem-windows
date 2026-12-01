@@ -56,6 +56,10 @@ public:
 
     void set_max_age(std::chrono::seconds age) { max_age_ = age; }
 
+    // A short-lived process (the CLI) waits for a stale index's refresh instead of going on with
+    // the old one and leaving the download to die with it.
+    void set_wait_for_refresh(bool wait) { wait_for_refresh_ = wait; }
+
     // Loads the index (from disk, or the CDN when it is missing or a day old) unless it is
     // loaded, then calls then once it is Ready or Failed. A loaded index past its age is
     // refreshed behind the call, which goes on with the one it has.
@@ -104,6 +108,7 @@ private:
     std::shared_ptr<const Index> index_;
     QDateTime fetched_at_;
     std::chrono::seconds max_age_{std::chrono::hours(24)};
+    bool wait_for_refresh_ = false;
     std::vector<std::function<void()>> waiters_;
     QHash<QString, Manifest> manifests_;
     QHash<QString, std::vector<VersionsDone>> versions_pending_;

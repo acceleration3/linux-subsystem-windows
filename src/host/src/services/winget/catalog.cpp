@@ -206,9 +206,15 @@ void WingetCatalog::load_from_disk(bool then_refresh) {
                     return;
                 }
                 fetched_at_ = info.fetched_at;
-                adopt(result.index, {});
                 const bool stale = fetched_at_.secsTo(QDateTime::currentDateTimeUtc()) >
                                    static_cast<qint64>(max_age_.count());
+                if (then_refresh && stale && wait_for_refresh_ && !fetching_) {
+                    // Kept for a failed or 304 answer; the waiters run when the fetch ends.
+                    index_ = result.index;
+                    fetch_index();
+                    return;
+                }
+                adopt(result.index, {});
                 if (then_refresh && stale && !fetching_) {
                     fetch_index();
                 }

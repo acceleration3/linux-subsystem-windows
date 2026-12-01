@@ -1,4 +1,5 @@
 #include "fake_agent.hpp"
+#include "fake_fetcher.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/manager/nav_rail.hpp"
 #include "lsw/host/manager/package_views.hpp"
@@ -348,7 +349,10 @@ void page_tests(const QString& shots) {
     FakeAgent agent;
     serve(agent);
     AgentRpcClient rpc;
-    PackagesService service(rpc, QDir(config.path()).filePath(QStringLiteral("packs")));
+    PackagesService service(
+        rpc, QDir(config.path()).filePath(QStringLiteral("packs")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-packs")),
+                                     std::make_shared<FakeFetcher>()});
     service.set_user_name(QStringLiteral("lsw"));
     {
         lsw::host::services::pkg::Pack work{
@@ -513,7 +517,10 @@ void page_tests(const QString& shots) {
     FakeAgent old;
     AgentRpcClient old_rpc;
     old_rpc.set_target(1, old.port());
-    PackagesService old_service(old_rpc, QDir(config.path()).filePath(QStringLiteral("old")));
+    PackagesService old_service(
+        old_rpc, QDir(config.path()).filePath(QStringLiteral("old")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-old")),
+                                     std::make_shared<FakeFetcher>()});
     Frame old_frame;
     frame_page(old_frame, old_service);
     old_service.set_online(true);
@@ -539,7 +546,10 @@ void page_tests(const QString& shots) {
     bare.on("pkg_jobs", [](const json&) { return json{{"jobs", json::array()}}; });
     AgentRpcClient bare_rpc;
     bare_rpc.set_target(1, bare.port());
-    PackagesService bare_service(bare_rpc, QDir(config.path()).filePath(QStringLiteral("bare")));
+    PackagesService bare_service(
+        bare_rpc, QDir(config.path()).filePath(QStringLiteral("bare")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-bare")),
+                                     std::make_shared<FakeFetcher>()});
     Frame bare_frame;
     frame_page(bare_frame, bare_service);
     bare_service.set_online(true);

@@ -44,6 +44,15 @@ QString LocalGuestAccess::config_dir() const {
     return parts_->settings.config_dir();
 }
 
+QString LocalGuestAccess::cache_dir() const {
+    return parts_->settings.cache_dir();
+}
+
+bool LocalGuestAccess::answers_now() {
+    using namespace std::chrono_literals;
+    return parts_->vms.primary() != nullptr && answers(2s);
+}
+
 QString LocalGuestAccess::guest_user() const {
     return parts_->manager_settings.string_value(config::ManagerSettings::Key::kGuestUser);
 }

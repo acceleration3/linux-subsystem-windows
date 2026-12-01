@@ -1,4 +1,5 @@
 #include "fake_agent.hpp"
+#include "fake_fetcher.hpp"
 #include "lsw/host/app/cli_parser.hpp"
 #include "lsw/host/cli/command_line.hpp"
 #include "lsw/host/cli/guest_access.hpp"
@@ -28,6 +29,9 @@ using nlohmann::json;
 namespace {
 
 int g_failures = 0;
+
+// What the CLI fetches winget's catalog through: offline unless a test gives it answers.
+std::shared_ptr<FakeFetcher> g_web = std::make_shared<FakeFetcher>();
 
 void check(bool ok, const std::string& label) {
     std::printf("%s %s\n", ok ? "ok  " : "FAIL", label.c_str());
@@ -180,7 +184,8 @@ Ran run(GuestAccess& guest, const QString& config, QStringList words) {
     std::FILE* out = std::tmpfile();
     std::FILE* err = std::tmpfile();
     auto line = CommandLine::standard();
-    const ExitCode code = line.run(words, {guest, out, err, config, QStringLiteral("lsw")});
+    const ExitCode code = line.run(words, {guest, out, err, config, QStringLiteral("lsw"),
+                                           QDir(config).filePath(QStringLiteral("cache")), g_web});
     return {code, read_back(out), read_back(err)};
 }
 
@@ -440,7 +445,10 @@ void mcp_tests() {
     serve_packages(agent);
     AgentRpcClient rpc;
     rpc.set_target(1, agent.port());
-    PackagesService service(rpc, QDir(config.path()).filePath(QStringLiteral("packs")));
+    PackagesService service(
+        rpc, QDir(config.path()).filePath(QStringLiteral("packs")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-packs")),
+                                     std::make_shared<FakeFetcher>()});
     service.set_online(true, false);
     auto tools = lsw::host::mcp::PackageTool::all(service);
     const auto tool = [&](const std::string& name) -> lsw::host::mcp::PackageTool& {
@@ -511,7 +519,10 @@ void mcp_tests() {
     FakeAgent old;
     AgentRpcClient old_rpc;
     old_rpc.set_target(1, old.port());
-    PackagesService old_service(old_rpc, QDir(config.path()).filePath(QStringLiteral("p2")));
+    PackagesService old_service(
+        old_rpc, QDir(config.path()).filePath(QStringLiteral("p2")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-p2")),
+                                     std::make_shared<FakeFetcher>()});
     old_service.set_online(true, false);
     auto old_tools = lsw::host::mcp::PackageTool::all(old_service);
     r = call_tool(*old_tools.front(), json::object());
@@ -520,13 +531,153 @@ void mcp_tests() {
 
 }  // namespace
 
+QString fixture(const QString& name) {
+    return QDir(QStringLiteral(LSW_WINGET_FIXTURES)).filePath(name);
+}
+
+QByteArray tiny_png() {
+    return QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ"
+                                  "DwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+}
+
+std::shared_ptr<FakeFetcher> fixture_cdn() {
+    auto web = std::make_shared<FakeFetcher>();
+    const QString cdn = QStringLiteral("https://cdn.winget.microsoft.com/cache/");
+    web->answer_file(cdn + QStringLiteral("source2.msix"), fixture(QStringLiteral("source2.msix")));
+    web->answer_file(
+        cdn + QStringLiteral("packages/voidtools.Everything/c8383de5/versionData.mszyml"),
+        fixture(QStringLiteral("voidtools.Everything.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/v/voidtools/Everything/1.4.1.1032/16cd"),
+                     fixture(QStringLiteral("voidtools.Everything.manifest.yaml")));
+    lsw::host::services::winget::WebFetcher::Response icon;
+    icon.status = 200;
+    icon.body = tiny_png();
+    web->answer(
+        lsw::host::services::winget::PackageLogos::favicon_url(QStringLiteral("voidtools.com")),
+        icon);
+    return web;
+}
+
+// Browse, the categories, publishers, tags, logos and show from winget's index on this computer,
+// through lsw pkg and the MCP tools, with Windows off.
+void catalog_frontend_tests() {
+    FakeAgent agent;
+    QTemporaryDir config;
+    FakeGuest off(agent.port(), true);
+    const auto before = g_web;
+    g_web = fixture_cdn();
+
+    auto r = run(off, config.path(), {"categories", "--no-start"});
+    check(r.code == ExitCode::Done && r.out.contains("browsers\tBrowsers\t") &&
+              r.out.split('\n', Qt::SkipEmptyParts).size() == 16 && off.ensures == 0,
+          "pkg categories lists the sixteen with Windows off, never asking for it");
+    r = run(off, config.path(), {"browse", "browsers", "--count", "2", "--json"});
+    auto doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(r.code == ExitCode::Done && doc["packages"].size() == 2 && doc["page"] == 1 &&
+              doc["total"].get<int>() > 2 && doc["title"] == "Browsers",
+          "pkg browse <category> --count --json pages");
+    r = run(off, config.path(), {"browse", "--publisher", "mozilla"});
+    check(r.code == ExitCode::Done && r.out.contains("Mozilla.Firefox\t") &&
+              !r.out.contains("DeveloperEdition.af"),
+          "pkg browse --publisher folds language builds");
+    r = run(off, config.path(), {"browse", "--sort", "popular"});
+    check(r.code == ExitCode::Usage, "there is no popularity to sort by");
+    r = run(off, config.path(), {"browse", "cooking"});
+    check(r.code == ExitCode::Usage && r.err.contains("browsers"),
+          "an unknown category is bad usage");
+    r = run(off, config.path(), {"browse", "--publisher", "Nobody"});
+    check(r.code == ExitCode::NoMatch, "an unknown publisher matches nothing");
+    r = run(off, config.path(), {"publishers", "--count", "2"});
+    check(r.code == ExitCode::Done && r.out.startsWith("Microsoft\t") &&
+              r.out.split('\n', Qt::SkipEmptyParts).size() == 2,
+          "pkg publishers");
+    r = run(off, config.path(), {"tags", "browsers", "--count", "3"});
+    check(r.code == ExitCode::Done && r.out.split('\n', Qt::SkipEmptyParts).size() == 3,
+          "pkg tags");
+    r = run(off, config.path(), {"search", "everything", "--all", "--no-start"});
+    check(r.code == ExitCode::Done &&
+              r.out.contains("voidtools.Everything\tEverything\tvoidtools") &&
+              agent.count("pkg_search") == 0,
+          "pkg search --all searches all of winget with Windows off");
+    r = run(off, config.path(), {"show", "voidtools.Everything", "--no-start", "--json"});
+    doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(r.code == ExitCode::Done && doc["origin"] == "index" && doc["publisher"] == "voidtools" &&
+              doc["installed"].is_null() && agent.count("pkg_show") == 0,
+          "pkg show reads the manifest with Windows off");
+    const QString logo_file = QDir(config.path()).filePath(QStringLiteral("everything.png"));
+    r = run(off, config.path(), {"logo", "voidtools.Everything", logo_file});
+    QFile written(logo_file);
+    check(r.code == ExitCode::Done && written.open(QIODevice::ReadOnly) &&
+              written.readAll() == tiny_png(),
+          "pkg logo writes the logo");
+    r = run(off, config.path(), {"logo", "Not.InTheIndex"});
+    check(r.code == ExitCode::NoMatch, "a package without a logo matches nothing");
+    r = run(off, config.path(), {"logos", "--json"});
+    check(r.code == ExitCode::Done &&
+              json::parse(r.out.toStdString(), nullptr, false)["third_party_logos"] == true,
+          "pkg logos says whether site icons are on");
+    r = run(off, config.path(), {"logos", "maybe"});
+    check(r.code == ExitCode::Usage, "logos takes on or off");
+    r = run(off, config.path(), {"sources", "--no-start", "--json"});
+    doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(r.code == ExitCode::Offline && doc["index"]["state"] == "ready" &&
+              doc["index"]["packages"] == 49,
+          "pkg sources shows the index even with Windows off");
+
+    AgentRpcClient rpc;
+    PackagesService service(
+        rpc, QDir(config.path()).filePath(QStringLiteral("packs")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache-mcp")),
+                                     fixture_cdn()});
+    auto tools = lsw::host::mcp::PackageTool::all(service);
+    const auto tool = [&](const std::string& name) -> lsw::host::mcp::PackageTool& {
+        for (auto& t : tools) {
+            if (t->name() == name) {
+                return *t;
+            }
+        }
+        std::abort();
+    };
+    const auto ok = [](const json& result) { return result.value("isError", true) == false; };
+    const auto body = [](const json& result) {
+        return json::parse(result["content"][0]["text"].get<std::string>(), nullptr, false);
+    };
+    auto t = call_tool(tool("pkg_catalog"), json::object());
+    check(ok(t) && body(t)["state"] == "ready" && body(t)["packages"] == 49, "pkg_catalog");
+    t = call_tool(tool("pkg_categories"), json::object());
+    check(ok(t) && body(t).size() == 16, "pkg_categories");
+    t = call_tool(tool("pkg_browse"), {{"category", "browsers"}, {"count", 2}, {"page", 2}});
+    check(ok(t) && body(t)["packages"].size() == 2 && body(t)["page"] == 2, "pkg_browse");
+    t = call_tool(tool("pkg_browse"), {{"category", "cooking"}});
+    check(!ok(t) && body(t)["failure"] == "invalid", "pkg_browse refuses an unknown category");
+    t = call_tool(tool("pkg_publishers"), {{"filter", "moz"}});
+    check(ok(t) && body(t).size() == 1 && body(t)[0]["name"] == "Mozilla", "pkg_publishers");
+    t = call_tool(tool("pkg_tags"), {{"category", "browsers"}, {"count", 2}});
+    check(ok(t) && body(t).size() == 2, "pkg_tags");
+    t = call_tool(tool("pkg_logo"), {{"id", "voidtools.Everything"}});
+    check(ok(t) && body(t)["data"] == tiny_png().toBase64().toStdString(), "pkg_logo");
+    t = call_tool(tool("pkg_logos"), {{"enabled", false}});
+    check(ok(t) && body(t)["third_party_logos"] == false && !service.third_party_logos(),
+          "pkg_logos turns site icons off");
+    t = call_tool(tool("pkg_show"), {{"id", "voidtools.Everything"}});
+    check(ok(t) && body(t)["origin"] == "index", "pkg_show works with Windows off");
+    t = call_tool(tool("pkg_search"), {{"query", "7zip"}, {"all", true}});
+    check(ok(t) && body(t).dump().find("7zip.7zip") != std::string::npos,
+          "pkg_search all with Windows off");
+    g_web = before;
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("lsw-manager-test"));
+    // lsw pkg logos reads and writes the manager's settings: keep them in a scratch folder.
+    QTemporaryDir settings;
+    qputenv("XDG_CONFIG_HOME", settings.path().toLocal8Bit());
     parse_tests();
     old_forms_tests();
     cli_tests();
     mcp_tests();
+    catalog_frontend_tests();
     std::printf("%s\n", g_failures == 0 ? "PASS" : "FAILED");
     return g_failures == 0 ? 0 : 1;
 }

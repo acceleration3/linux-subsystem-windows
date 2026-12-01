@@ -27,6 +27,10 @@ public:
     // Done when the agent answers. Offline when it does not and may_start is false, when there
     // is no guest, or when it did not answer in time; why says which.
     [[nodiscard]] virtual ExitCode ensure(bool may_start, Output& out, QString* why) = 0;
+
+    // Whether the agent answers right now, without starting or waiting for anything: a command
+    // that works with Windows off asks this to add what only Windows knows.
+    [[nodiscard]] virtual bool answers_now() { return false; }
 };
 
 class LocalGuestAccess final : public GuestAccess {
@@ -36,8 +40,10 @@ public:
 
     [[nodiscard]] link::AgentRpcClient& rpc() override;
     [[nodiscard]] ExitCode ensure(bool may_start, Output& out, QString* why) override;
+    [[nodiscard]] bool answers_now() override;
 
     [[nodiscard]] QString config_dir() const;
+    [[nodiscard]] QString cache_dir() const;
     [[nodiscard]] QString guest_user() const;
 
     void set_wait_limit(std::chrono::seconds limit) { wait_limit_ = limit; }

@@ -58,6 +58,8 @@ const char* failure_word(PackagesService::Failure failure) {
         return "invalid";
     case PackagesService::Failure::Agent:
         return "agent";
+    case PackagesService::Failure::Unavailable:
+        return "catalog_unavailable";
     case PackagesService::Failure::None:
         break;
     }
@@ -165,7 +167,8 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
             flag(args, "refresh") ? s.refresh_sources(done) : s.refresh_status(done);
         });
     add("pkg_search",
-        "Searches LSW's catalog of Windows-only apps; all=true also runs winget search in Windows "
+        "Searches LSW's catalog of Windows-only apps; all=true also searches all of winget in its "
+        "index on this computer, Windows off or not; source=msstore asks Windows for Store apps "
         "(lsw pkg search).",
         schema({{"query", kind("string")},
                 {"category", kind("string")},
@@ -190,7 +193,9 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
                                   return out;
                               }));
         });
-    add("pkg_show", "One package's details from winget (lsw pkg show [--versions]).",
+    add("pkg_show",
+        "One package's details from its winget manifest, read on this computer, with whether it "
+        "is installed when Windows runs (lsw pkg show [--versions]).",
         schema({{"id", kind("string")}, {"source", kind("string")}, {"versions", kind("boolean")}},
                {"id"}),
         [](PackagesService& s, const json& args, Answer answer) {
@@ -330,6 +335,103 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
             s.apply_pack(text(args, "name"),
                          pkg::scope_from(text(args, "scope")).value_or(pkg::Scope::Default),
                          flag(args, "interactive"), job_answer(std::move(answer)));
+        });
+    add("pkg_catalog",
+        "winget's index on this computer, which search, show and browse read with Windows off: "
+        "its state, package count, when it was fetched, its cache folder and the logos switch. "
+        "refresh=true asks the CDN now (lsw pkg sources --refresh).",
+        schema({{"refresh", kind("boolean")}}),
+        [](PackagesService& s, const json& args, Answer answer) {
+            s.load_catalog(flag(args, "refresh"),
+                           answering<PackagesService::CatalogStatus>(
+                               std::move(answer), [](const PackagesService::CatalogStatus& c) {
+                                   return c.to_json();
+                               }));
+        });
+    add("pkg_browse",
+        "Browses all of winget from its index on this computer, a page at a time, by category "
+        "(pkg_categories), tag, publisher (the id before its first dot), first letter (A-Z or #) "
+        "or a search, sorted by name, publisher or released (released reads each manifest and "
+        "takes at most 200 packages) (lsw pkg browse).",
+        schema({{"category", kind("string")},
+                {"tag", kind("string")},
+                {"publisher", kind("string")},
+                {"letter", kind("string")},
+                {"search", kind("string")},
+                {"sort", {{"type", "string"}, {"enum", {"name", "publisher", "released"}}}},
+                {"page", kind("integer")},
+                {"count", kind("integer")},
+                {"variants", kind("boolean")}}),
+        [](PackagesService& s, const json& args, Answer answer) {
+            PackagesService::BrowseQuery query;
+            query.category = text(args, "category");
+            query.tag = text(args, "tag");
+            query.publisher = text(args, "publisher");
+            query.letter = text(args, "letter");
+            query.query = text(args, "search");
+            const QString sort = text(args, "sort");
+            query.sort = sort == QLatin1String("publisher")  ? PackagesService::Sort::Publisher
+                         : sort == QLatin1String("released") ? PackagesService::Sort::Released
+                                                             : PackagesService::Sort::Name;
+            query.page = args.value("page", 1);
+            query.page_size = args.value("count", 60);
+            query.variants = flag(args, "variants");
+            s.browse(query, answering<PackagesService::BrowsePage>(
+                                std::move(answer),
+                                [](const PackagesService::BrowsePage& p) { return p.to_json(); }));
+        });
+    const auto counts = [](const QVector<PackagesService::Count>& list) {
+        json out = json::array();
+        for (const auto& entry : list) {
+            out.push_back(entry.to_json());
+        }
+        return out;
+    };
+    add("pkg_categories",
+        "Browse's categories, made from winget's tags, with their package counts (lsw pkg "
+        "categories).",
+        JsonSchema::no_args(), [counts](PackagesService& s, const json&, Answer answer) {
+            s.categories(answering<QVector<PackagesService::Count>>(std::move(answer), counts));
+        });
+    add("pkg_publishers",
+        "winget's publishers with their package counts, most first, optionally those containing "
+        "filter (lsw pkg publishers).",
+        schema({{"filter", kind("string")}, {"count", kind("integer")}}),
+        [counts](PackagesService& s, const json& args, Answer answer) {
+            s.publishers(text(args, "filter"), args.value("count", 50),
+                         answering<QVector<PackagesService::Count>>(std::move(answer), counts));
+        });
+    add("pkg_tags", "The tags used most in a category, or in all of winget (lsw pkg tags).",
+        schema({{"category", kind("string")}, {"count", kind("integer")}}),
+        [counts](PackagesService& s, const json& args, Answer answer) {
+            s.tags(text(args, "category"), args.value("count", 30),
+                   answering<QVector<PackagesService::Count>>(std::move(answer), counts));
+        });
+    add("pkg_logo",
+        "A package's logo as the manager shows it, base64: the manifest's own icon, else its "
+        "site's icon when third-party logos are on; data is null when it has none (lsw pkg "
+        "logo).",
+        schema({{"id", kind("string")}, {"source", kind("string")}}, {"id"}),
+        [](PackagesService& s, const json& args, Answer answer) {
+            const QString id = text(args, "id");
+            s.logo(id, text(args, "source"),
+                   answering<QByteArray>(std::move(answer), [id](const QByteArray& image) {
+                       return json{{"id", id.toStdString()},
+                                   {"bytes", image.size()},
+                                   {"data", image.isEmpty()
+                                                ? json(nullptr)
+                                                : json(image.toBase64().toStdString())}};
+                   }));
+        });
+    add("pkg_logos",
+        "Whether site icons are fetched from Google's favicon service, which tells Google the "
+        "sites of the packages looked at; enabled sets it (lsw pkg logos on|off).",
+        schema({{"enabled", kind("boolean")}}),
+        [](PackagesService& s, const json& args, Answer answer) {
+            if (const auto it = args.find("enabled"); it != args.end() && it->is_boolean()) {
+                s.set_third_party_logos(it->get<bool>());
+            }
+            answer(ToolResult::json_body({{"third_party_logos", s.third_party_logos()}}));
         });
     return out;
 }

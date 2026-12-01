@@ -1,4 +1,5 @@
 #include "fake_agent.hpp"
+#include "fake_fetcher.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/services/package_catalog.hpp"
 #include "lsw/host/services/package_packs.hpp"
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QThread>
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <optional>
@@ -397,7 +399,10 @@ void service_tests(QTemporaryDir& dir) {
     agent.on("pkg_bootstrap", [](const json&) { return json{{"job", "boot"}}; });
 
     AgentRpcClient rpc;
-    PackagesService service(rpc, QDir(dir.path()).filePath(QStringLiteral("packs")));
+    PackagesService service(
+        rpc, QDir(dir.path()).filePath(QStringLiteral("packs")),
+        PackagesService::HostCatalog{QDir(dir.path()).filePath(QStringLiteral("cache-packs")),
+                                     std::make_shared<FakeFetcher>()});
 
     {
         auto reply = await<pkg::Status>([&](auto done) { service.refresh_status(done); });
@@ -580,7 +585,10 @@ void old_agent_tests(QTemporaryDir& dir) {
     agent.on("system_info", [](const json&) { return json{{"agent_version", "0.3.3"}}; });
     AgentRpcClient rpc;
     rpc.set_target(1, agent.port());
-    PackagesService service(rpc, QDir(dir.path()).filePath(QStringLiteral("old")));
+    PackagesService service(
+        rpc, QDir(dir.path()).filePath(QStringLiteral("old")),
+        PackagesService::HostCatalog{QDir(dir.path()).filePath(QStringLiteral("cache-old")),
+                                     std::make_shared<FakeFetcher>()});
     service.set_online(true);
     check(wait_for([&] { return service.status().too_old; }),
           "an agent that does not know pkg_status is seen as too old");
@@ -606,6 +614,203 @@ void old_agent_tests(QTemporaryDir& dir) {
 
 }  // namespace
 
+QString fixture(const QString& name) {
+    return QDir(QStringLiteral(LSW_WINGET_FIXTURES)).filePath(name);
+}
+
+QByteArray fixture_bytes(const QString& name) {
+    QFile file(fixture(name));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+QByteArray tiny_png() {
+    // An 1x1 PNG: enough for the logo cache, which keeps only what decodes as an image.
+    return QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ"
+                                  "DwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+}
+
+// A CDN that serves the 49-package fixture index, Everything's versionData and manifest, and
+// voidtools.com's site icon.
+std::shared_ptr<FakeFetcher> fixture_cdn() {
+    auto web = std::make_shared<FakeFetcher>();
+    const QString cdn = QStringLiteral("https://cdn.winget.microsoft.com/cache/");
+    web->answer_file(cdn + QStringLiteral("source2.msix"), fixture(QStringLiteral("source2.msix")));
+    web->answer_file(
+        cdn + QStringLiteral("packages/voidtools.Everything/c8383de5/versionData.mszyml"),
+        fixture(QStringLiteral("voidtools.Everything.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/v/voidtools/Everything/1.4.1.1032/16cd"),
+                     fixture(QStringLiteral("voidtools.Everything.manifest.yaml")));
+    lsw::host::services::winget::WebFetcher::Response icon;
+    icon.status = 200;
+    icon.body = tiny_png();
+    web->answer(
+        lsw::host::services::winget::PackageLogos::favicon_url(QStringLiteral("voidtools.com")),
+        icon);
+    return web;
+}
+
+void host_catalog_tests(QTemporaryDir& dir) {
+    FakeAgent agent;
+    agent.on("pkg_status", [](const json&) {
+        return json{{"available", true}, {"winget_version", "1.9"}, {"sources", json::array()}};
+    });
+    agent.on("pkg_list", [](const json&) {
+        return json{{"packages", json::array({{{"id", "voidtools.Everything"},
+                                               {"name", "Everything"},
+                                               {"installed", "1.4.1.1026"},
+                                               {"available", "1.4.1.1032"},
+                                               {"source", "winget"},
+                                               {"pinned", nullptr},
+                                               {"managed", true}}})}};
+    });
+    agent.on("pkg_search", [](const json&) { return json{{"results", json::array()}}; });
+    agent.on("pkg_jobs", [](const json&) { return json{{"jobs", json::array()}}; });
+    agent.on("pkg_show", [](const json& params) {
+        return json{{"id", params.value("id", std::string{})}, {"name", "From Windows"}};
+    });
+    auto web = fixture_cdn();
+    AgentRpcClient rpc;
+    PackagesService service(
+        rpc, QDir(dir.path()).filePath(QStringLiteral("packs-host")),
+        PackagesService::HostCatalog{QDir(dir.path()).filePath(QStringLiteral("cache-host")), web});
+    using Count = PackagesService::Count;
+
+    auto categories = await<QVector<Count>>([&](auto done) { service.categories(done); });
+    check(categories && categories->ok() && categories->value.size() == 16 &&
+              categories->value[0].key == QStringLiteral("browsers") &&
+              categories->value[0].count > 0,
+          "Windows off, the categories come from winget's index on this computer");
+    check(service.catalog_status().state == QStringLiteral("ready") &&
+              service.catalog_status().packages == 49,
+          "the catalog status says ready with its count");
+
+    PackagesService::BrowseQuery query;
+    query.category = QStringLiteral("Browsers");
+    query.page_size = 3;
+    auto page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.rows.size() == 3 && page->value.total > 3 &&
+              page->value.pages == (page->value.total + 2) / 3 &&
+              page->value.title == QStringLiteral("Browsers"),
+          "browse pages a category");
+    bool sorted = page && std::is_sorted(page->value.rows.begin(), page->value.rows.end(),
+                                         [](const auto& a, const auto& b) {
+                                             return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+                                         });
+    check(sorted, "by name");
+    query.page = 99;
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.page == page->value.pages,
+          "a page past the end is the last");
+    query = {};
+    query.publisher = QStringLiteral("MOZILLA");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.total == 3 &&
+              page->value.title == QStringLiteral("Mozilla"),
+          "browse a publisher in any case, its variants folded");
+    query.variants = true;
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.total == 6, "variants when asked");
+    query = {};
+    query.letter = QStringLiteral("#");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.rows.front().id == QStringLiteral("7zip.7zip"),
+          "browse by first letter");
+    query = {};
+    query.category = QStringLiteral("Cooking");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->failure == PackagesService::Failure::Invalid &&
+              page->error.contains(QStringLiteral("browsers")),
+          "an unknown category is refused, naming the real ones");
+    query = {};
+    query.letter = QStringLiteral("ab");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->failure == PackagesService::Failure::Invalid, "a bad letter is refused");
+    query = {};
+    query.sort = PackagesService::Sort::Released;
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok(), "sorting a list of 49 by release date works");
+    check(page && page->ok() &&
+              page->value.rows.front().id == QStringLiteral("voidtools.Everything") &&
+              page->value.rows.front().release_date.size() == 10,
+          "the one with a manifest and its date comes first, the rest after");
+    query = {};
+    query.category = QStringLiteral("browsers");
+    query.query = QStringLiteral("firefox");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.rows.front().id == QStringLiteral("Mozilla.Firefox"),
+          "a search within a category, best first");
+
+    auto publishers = await<QVector<Count>>([&](auto done) { service.publishers({}, 3, done); });
+    check(publishers && publishers->ok() && publishers->value.size() == 3 &&
+              publishers->value[0].name == QStringLiteral("Microsoft"),
+          "publishers, most first, as many as asked");
+    auto tags = await<QVector<Count>>(
+        [&](auto done) { service.tags(QStringLiteral("browsers"), 5, done); });
+    check(tags && tags->ok() && !tags->value.isEmpty() && tags->value.size() <= 5,
+          "a category's tags");
+
+    PackagesService::FindQuery find;
+    find.query = QStringLiteral("everything");
+    find.live = true;
+    auto found =
+        await<QVector<PackagesService::Found>>([&](auto done) { service.find(find, done); });
+    const bool has = found && found->ok() &&
+                     std::any_of(found->value.begin(), found->value.end(), [](const auto& f) {
+                         return f.id == QStringLiteral("voidtools.Everything") &&
+                                f.publisher == QStringLiteral("voidtools") &&
+                                f.version == QStringLiteral("1.4.1.1032");
+                     });
+    check(has && agent.count("pkg_search") == 0,
+          "Search all of winget answers from the index with Windows off");
+
+    auto details = await<pkg::Details>(
+        [&](auto done) { service.show(QStringLiteral("voidtools.everything"), {}, true, done); });
+    check(details && details->ok() && details->value.origin == QStringLiteral("index") &&
+              details->value.publisher == QStringLiteral("voidtools") &&
+              details->value.versions.size() > 1 && !details->value.installed &&
+              agent.count("pkg_show") == 0,
+          "show reads the manifest with Windows off, with every version");
+    details = await<pkg::Details>(
+        [&](auto done) { service.show(QStringLiteral("Not.InTheIndex"), {}, false, done); });
+    check(details && details->failure == PackagesService::Failure::Offline,
+          "an id the index lacks needs Windows");
+
+    auto logo = await<QByteArray>(
+        [&](auto done) { service.logo(QStringLiteral("voidtools.Everything"), {}, done); });
+    check(logo && logo->ok() && logo->value == tiny_png(), "a logo from the site in the manifest");
+    service.set_third_party_logos(false);
+    web->clear_asked();
+    logo = await<QByteArray>(
+        [&](auto done) { service.logo(QStringLiteral("voidtools.Everything"), {}, done); });
+    check(logo && logo->ok() && logo->value.isEmpty() && web->count(QStringLiteral("google")) == 0,
+          "with third-party logos off, none, and Google is not asked");
+    service.set_third_party_logos(true);
+    logo = await<QByteArray>([&](auto done) {
+        service.logo(QStringLiteral("9NKSQGP7F2NH"), QStringLiteral("msstore"), done);
+    });
+    check(logo && logo->ok() && logo->value.isEmpty(), "a Store app has no logo yet");
+
+    rpc.set_target(1, agent.port());
+    service.set_online(true);
+    wait_for([&] { return service.installed_loaded(); });
+    details = await<pkg::Details>(
+        [&](auto done) { service.show(QStringLiteral("voidtools.Everything"), {}, false, done); });
+    check(details && details->ok() && details->value.installed &&
+              details->value.installed->version == QStringLiteral("1.4.1.1026") &&
+              agent.count("pkg_show") == 0,
+          "with Windows on, the index's details carry what Windows has installed");
+    details = await<pkg::Details>(
+        [&](auto done) { service.show(QStringLiteral("Not.InTheIndex"), {}, false, done); });
+    check(details && details->ok() && details->value.name == QStringLiteral("From Windows") &&
+              details->value.origin == QStringLiteral("windows"),
+          "an id the index lacks is asked of Windows");
+    PackagesService::SearchQuery store;
+    store.query = QStringLiteral("whatsapp");
+    store.source = QStringLiteral("msstore");
+    (void)await<QVector<pkg::SearchHit>>([&](auto done) { service.search(store, done); });
+    check(agent.count("pkg_search") == 1, "the Microsoft Store is searched in Windows");
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     catalog_tests();
@@ -615,6 +820,7 @@ int main(int argc, char** argv) {
     QTemporaryDir dir;
     service_tests(dir);
     old_agent_tests(dir);
+    host_catalog_tests(dir);
     std::printf("%s\n", g_failures == 0 ? "PASS" : "FAILED");
     return g_failures == 0 ? 0 : 1;
 }

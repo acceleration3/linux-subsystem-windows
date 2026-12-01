@@ -1,14 +1,18 @@
 #include "lsw/host/services/packages_service.hpp"
 
 #include "lsw/base/log.hpp"
+#include "lsw/host/config/manager_settings.hpp"
 #include "lsw/host/link/agent_reply.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/linkproto/commands.hpp"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSet>
+#include <QStandardPaths>
 #include <QTimer>
 #include <algorithm>
 #include <nlohmann/json.hpp>
@@ -43,10 +47,34 @@ bool same_id(const QString& a, const QString& b) {
     return a.compare(b, Qt::CaseInsensitive) == 0;
 }
 
+std::shared_ptr<winget::WebFetcher> web_or_network(std::shared_ptr<winget::WebFetcher> web) {
+    return web ? std::move(web) : std::make_shared<winget::NetworkFetcher>();
+}
+
+QString cache_or_default(const QString& root) {
+    return !root.isEmpty()
+               ? root
+               : QDir(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation))
+                     .filePath(QStringLiteral("lsw"));
+}
+
+QString unavailable_text(const winget::WingetCatalog& catalog) {
+    return QStringLiteral("winget's catalog is not on this computer yet and could not be fetched "
+                          "(%1); start Windows to ask winget there")
+        .arg(catalog.error().isEmpty() ? QStringLiteral("no network") : catalog.error());
+}
+
 }  // namespace
 
 PackagesService::PackagesService(link::AgentRpcClient& rpc, QString packs_dir, QObject* parent)
-    : QObject(parent), rpc_(rpc), packs_(std::move(packs_dir)) {
+    : PackagesService(rpc, std::move(packs_dir), HostCatalog{}, parent) {}
+
+PackagesService::PackagesService(link::AgentRpcClient& rpc, QString packs_dir, HostCatalog host,
+                                 QObject* parent)
+    : QObject(parent), rpc_(rpc), web_(web_or_network(std::move(host.web))),
+      winget_(cache_or_default(host.cache_root), web_),
+      logos_(cache_or_default(host.cache_root), web_), packs_(std::move(packs_dir)) {
+    connect(&winget_, &winget::WingetCatalog::changed, this, &PackagesService::catalog_changed);
     QPointer<PackagesService> self(this);
     job_sub_ = rpc_.subscribe(linkproto::topic::kPkgJob, [self](const json& frame) {
         auto job = pkg::Job::from_event(frame);
@@ -278,6 +306,8 @@ void PackagesService::refresh_status(Done<pkg::Status> done) {
 }
 
 void PackagesService::refresh_sources(Done<pkg::Status> done) {
+    // winget's index on this computer refreshes too, Windows on or off.
+    winget_.refresh();
     if (refuse_offline(done, true)) {
         return;
     }
@@ -295,6 +325,20 @@ void PackagesService::refresh_sources(Done<pkg::Status> done) {
 }
 
 void PackagesService::search(const SearchQuery& query, Done<QVector<pkg::SearchHit>> done) {
+    if (query.source == QLatin1String("msstore")) {
+        search_windows(query, std::move(done));
+        return;
+    }
+    with_index([this, query, done](const std::shared_ptr<const winget::Index>& index) {
+        if (index) {
+            finish(done, index_search(*index, query));
+            return;
+        }
+        search_windows(query, done);
+    });
+}
+
+void PackagesService::search_windows(const SearchQuery& query, Done<QVector<pkg::SearchHit>> done) {
     if (refuse_offline(done)) {
         return;
     }
@@ -373,13 +417,12 @@ void PackagesService::find(const FindQuery& query, Done<QVector<Found>> done) {
                        continue;
                    }
                    const pkg::CatalogEntry* entry = catalog_.find(hit.id);
-                   found.push_back({hit.id,
-                                    hit.name,
-                                    {},
-                                    entry != nullptr ? entry->category : QString{},
-                                    hit.version,
-                                    hit.source,
-                                    false});
+                   const auto index = winget_.index();
+                   const winget::IndexEntry* indexed = index ? index->find(hit.id) : nullptr;
+                   found.push_back({hit.id, hit.name,
+                                    indexed != nullptr ? indexed->publisher : QString{},
+                                    entry != nullptr ? entry->category : QString{}, hit.version,
+                                    hit.source, false});
                }
                const bool none = found.isEmpty();
                if (done) {
@@ -431,6 +474,66 @@ nlohmann::json PackagesService::packs_json(const QVector<pkg::Pack>& packs) {
 
 void PackagesService::show(const QString& id, const QString& source, bool versions,
                            Done<pkg::Details> done) {
+    if (source == QLatin1String("msstore")) {
+        show_windows(id, source, versions, std::move(done));
+        return;
+    }
+    with_index(
+        [this, id, source, versions, done](const std::shared_ptr<const winget::Index>& index) {
+            if (!index || index->find(id) == nullptr) {
+                show_windows(id, source, versions, done);
+                return;
+            }
+            winget_.manifest(id, {},
+                             [this, id, source, versions,
+                              done](const winget::WingetCatalog::Result<winget::Manifest>& got) {
+                                 if (!got.value) {
+                                     LSW_WARN("packages: {}'s manifest: {}", id.toStdString(),
+                                              got.error.toStdString());
+                                     if (online_) {
+                                         show_windows(id, source, versions, done);
+                                     } else if (done) {
+                                         // Windows may still answer: the CLI starts it and asks
+                                         // again.
+                                         done(Reply<pkg::Details>{Failure::Offline, got.error, {}});
+                                     }
+                                     return;
+                                 }
+                                 auto details = std::make_shared<pkg::Details>(got.value->details);
+                                 const auto answer = [this, details, done] {
+                                     fill_installed(*details);
+                                     if (done) {
+                                         done(Reply<pkg::Details>{Failure::None, {}, *details});
+                                     }
+                                 };
+                                 const auto then = [this, details, versions, id, answer] {
+                                     if (!versions) {
+                                         answer();
+                                         return;
+                                     }
+                                     winget_.versions(id, [details, answer](const auto& list) {
+                                         if (list.value) {
+                                             for (const auto& ref : *list.value) {
+                                                 details->versions << ref.version;
+                                             }
+                                         }
+                                         answer();
+                                     });
+                                 };
+                                 // Installed and pinned come from Windows when it runs; with it off
+                                 // they stay unknown.
+                                 if (online_ && !status_.too_old &&
+                                     (!status_.known || status_.available)) {
+                                     with_installed(then);
+                                 } else {
+                                     then();
+                                 }
+                             });
+        });
+}
+
+void PackagesService::show_windows(const QString& id, const QString& source, bool versions,
+                                   Done<pkg::Details> done) {
     if (refuse_offline(done)) {
         return;
     }
@@ -1079,6 +1182,395 @@ void PackagesService::apply_pack(const QString& name, pkg::Scope scope, bool int
         request.scope = scope;
         request.interactive = interactive;
         run(request, done);
+    });
+}
+
+nlohmann::json PackagesService::BrowseRow::to_json() const {
+    json categories_json = json::array();
+    for (const auto& key : categories) {
+        categories_json.push_back(key.toStdString());
+    }
+    json tags_json = json::array();
+    for (const auto& tag : tags) {
+        tags_json.push_back(tag.toStdString());
+    }
+    return {
+        {"id", id.toStdString()},
+        {"name", name.toStdString()},
+        {"publisher", publisher.toStdString()},
+        {"version", version.toStdString()},
+        {"categories", categories_json},
+        {"tags", tags_json},
+        {"release_date", release_date.isEmpty() ? json(nullptr) : json(release_date.toStdString())},
+        {"short_description", short_description.toStdString()}};
+}
+
+nlohmann::json PackagesService::BrowsePage::to_json() const {
+    json rows_json = json::array();
+    for (const auto& row : rows) {
+        rows_json.push_back(row.to_json());
+    }
+    return {{"title", title.toStdString()},
+            {"total", total},
+            {"page", page},
+            {"pages", pages},
+            {"packages", rows_json}};
+}
+
+nlohmann::json PackagesService::Count::to_json() const {
+    json out = {{"name", name.toStdString()}, {"count", count}};
+    if (!key.isEmpty() && key != name) {
+        out["key"] = key.toStdString();
+    }
+    return out;
+}
+
+nlohmann::json PackagesService::CatalogStatus::to_json() const {
+    return {
+        {"state", state.toStdString()},
+        {"packages", packages},
+        {"fetched_at", fetched_at.isValid()
+                           ? json(fetched_at.toUTC().toString(Qt::ISODate).toStdString())
+                           : json(nullptr)},
+        {"index_written_at", written_at.isEmpty() ? json(nullptr) : json(written_at.toStdString())},
+        {"error", error.isEmpty() ? json(nullptr) : json(error.toStdString())},
+        {"cache", dir.toStdString()},
+        {"third_party_logos", third_party_logos}};
+}
+
+void PackagesService::use_settings(config::ManagerSettings* settings) {
+    settings_ = settings;
+    if (settings_ != nullptr) {
+        logos_.set_third_party(
+            settings_->bool_value(config::ManagerSettings::Key::kThirdPartyLogos));
+    }
+}
+
+void PackagesService::set_third_party_logos(bool allowed) {
+    if (settings_ != nullptr) {
+        settings_->set_value(config::ManagerSettings::Key::kThirdPartyLogos, allowed);
+    }
+    if (logos_.third_party() == allowed) {
+        return;
+    }
+    logos_.set_third_party(allowed);
+    Q_EMIT logos_changed();
+}
+
+void PackagesService::with_index(std::function<void(std::shared_ptr<const winget::Index>)> then) {
+    winget_.ensure([this, then = std::move(then)] {
+        then(winget_.state() == winget::WingetCatalog::State::Ready ? winget_.index() : nullptr);
+    });
+}
+
+PackagesService::Reply<QVector<pkg::SearchHit>>
+PackagesService::index_search(const winget::Index& index, const SearchQuery& query) const {
+    QVector<pkg::SearchHit> hits;
+    for (const auto& hit :
+         index.search(query.query, query.exact, query.count > 0 ? query.count : 50)) {
+        hits.push_back({hit.entry->id, hit.entry->name, hit.entry->version,
+                        QStringLiteral("winget"), hit.match});
+    }
+    const bool none = hits.isEmpty();
+    return {none ? Failure::NoMatch : Failure::None,
+            none ? QStringLiteral("winget found nothing") : QString{}, hits};
+}
+
+void PackagesService::fill_installed(pkg::Details& details) const {
+    if (const pkg::Installed* have = installed_entry(details.id)) {
+        details.installed = pkg::InstalledRef{have->installed, {}, have->source};
+        details.pin = have->pin;
+    }
+    for (auto& dependency : details.dependencies) {
+        dependency.installed = installed_entry(dependency.id) != nullptr;
+    }
+}
+
+PackagesService::BrowseRow PackagesService::row_of(const winget::Index& index,
+                                                   const winget::IndexEntry& entry) const {
+    BrowseRow row{entry.id,
+                  entry.name,
+                  entry.publisher,
+                  entry.version,
+                  winget::Categories::keys_of(entry.categories),
+                  index.tag_names(entry),
+                  {},
+                  {}};
+    if (const winget::Manifest* manifest = winget_.known_manifest(entry.id)) {
+        row.release_date = manifest->details.release_date;
+        row.short_description = manifest->details.short_description;
+        if (!manifest->details.publisher.isEmpty()) {
+            row.publisher = manifest->details.publisher;
+        }
+    }
+    return row;
+}
+
+QString PackagesService::category_key(const QString& word) {
+    const int index = winget::Categories::find(word);
+    return index < 0 ? QString{} : winget::Categories::all()[index].key;
+}
+
+PackagesService::CatalogStatus PackagesService::catalog_status() const {
+    CatalogStatus status;
+    switch (winget_.state()) {
+    case winget::WingetCatalog::State::Idle:
+        status.state = QStringLiteral("not_loaded");
+        break;
+    case winget::WingetCatalog::State::Loading:
+        status.state = QStringLiteral("loading");
+        break;
+    case winget::WingetCatalog::State::Ready:
+        status.state = QStringLiteral("ready");
+        break;
+    case winget::WingetCatalog::State::Failed:
+        status.state = QStringLiteral("unavailable");
+        break;
+    }
+    if (const auto index = winget_.index()) {
+        status.packages = index->size();
+        status.written_at = index->written_at();
+        status.fetched_at = winget_.fetched_at();
+    }
+    status.error = winget_.error();
+    status.dir = winget_.dir();
+    status.third_party_logos = logos_.third_party();
+    return status;
+}
+
+void PackagesService::load_catalog(bool refresh, Done<CatalogStatus> done) {
+    auto then = [this, done] {
+        const CatalogStatus status = catalog_status();
+        if (done) {
+            const bool ready = winget_.state() == winget::WingetCatalog::State::Ready;
+            done(Reply<CatalogStatus>{ready ? Failure::None : Failure::Unavailable,
+                                      ready ? QString{} : unavailable_text(winget_), status});
+        }
+    };
+    if (refresh) {
+        winget_.refresh(std::move(then));
+    } else {
+        winget_.ensure(std::move(then));
+    }
+}
+
+void PackagesService::browse(const BrowseQuery& query, Done<BrowsePage> done) {
+    with_index([this, query, done](const std::shared_ptr<const winget::Index>& index) {
+        using R = Reply<BrowsePage>;
+        if (!index) {
+            finish(done, R{Failure::Unavailable, unavailable_text(winget_), {}});
+            return;
+        }
+        winget::Index::Filter filter;
+        filter.variants = query.variants;
+        QStringList title;
+        if (!query.category.isEmpty()) {
+            filter.category = winget::Categories::find(query.category);
+            if (filter.category < 0) {
+                QStringList keys;
+                for (const auto& category : winget::Categories::all()) {
+                    keys << category.key;
+                }
+                finish(done, R{Failure::Invalid,
+                               QStringLiteral("no category is named %1; there are %2")
+                                   .arg(query.category, keys.join(QStringLiteral(", "))),
+                               {}});
+                return;
+            }
+            title << winget::Categories::all()[filter.category].label;
+        }
+        if (!query.publisher.isEmpty()) {
+            filter.publisher = index->publisher_named(query.publisher);
+            if (filter.publisher.isEmpty()) {
+                finish(done, R{Failure::NoMatch,
+                               QStringLiteral("winget has no publisher %1").arg(query.publisher),
+                               {}});
+                return;
+            }
+            title << (title.isEmpty() ? filter.publisher
+                                      : QStringLiteral("from %1").arg(filter.publisher));
+        }
+        if (!query.letter.isEmpty()) {
+            const QString letter = query.letter.toUpper();
+            if (letter.size() != 1 ||
+                !(letter == QLatin1String("#") ||
+                  (letter[0] >= QLatin1Char('A') && letter[0] <= QLatin1Char('Z')))) {
+                finish(done,
+                       R{Failure::Invalid,
+                         QStringLiteral("--letter takes A to Z or #, not %1").arg(query.letter),
+                         {}});
+                return;
+            }
+            filter.letter = letter;
+            title << QStringLiteral("starting with %1").arg(letter);
+        }
+        if (!query.tag.isEmpty()) {
+            filter.tag = winget::Categories::normalize_tag(query.tag);
+            title << QStringLiteral("tagged %1").arg(filter.tag);
+        }
+        QVector<const winget::IndexEntry*> list = index->filter(filter);
+        if (!query.query.trimmed().isEmpty()) {
+            QSet<const winget::IndexEntry*> allowed(list.begin(), list.end());
+            list.clear();
+            for (const auto& hit : index->search(query.query, false, 0)) {
+                if (allowed.contains(hit.entry)) {
+                    list.push_back(hit.entry);
+                }
+            }
+            title << QStringLiteral("matching “%1”").arg(query.query.trimmed());
+        }
+        if (query.sort == Sort::Publisher) {
+            std::stable_sort(list.begin(), list.end(), [](const auto* a, const auto* b) {
+                return a->publisher.compare(b->publisher, Qt::CaseInsensitive) < 0;
+            });
+        }
+        if (!title.isEmpty()) {
+            title.first()[0] = title.first()[0].toUpper();
+        }
+        auto page = std::make_shared<BrowsePage>();
+        page->title =
+            title.isEmpty() ? QStringLiteral("All of winget") : title.join(QLatin1Char(' '));
+        page->total = static_cast<int>(list.size());
+        const int size = std::clamp(query.page_size, 1, 500);
+        page->pages = std::max(1, (page->total + size - 1) / size);
+        page->page = std::clamp(query.page, 1, page->pages);
+        auto rows = std::make_shared<QVector<const winget::IndexEntry*>>(std::move(list));
+        const auto answer = [this, index, rows, page, size, done] {
+            for (int i = (page->page - 1) * size; i < std::min(page->total, page->page * size);
+                 ++i) {
+                page->rows.push_back(row_of(*index, *(*rows)[i]));
+            }
+            const bool none = page->total == 0;
+            if (done) {
+                done(R{none ? Failure::NoMatch : Failure::None,
+                       none ? QStringLiteral("nothing in winget matches") : QString{}, *page});
+            }
+        };
+        if (query.sort != Sort::Released || rows->isEmpty()) {
+            QTimer::singleShot(0, this, answer);
+            return;
+        }
+        if (rows->size() > kReleasedLimit) {
+            finish(done, R{Failure::Invalid,
+                           QStringLiteral("sorting by release date reads each package's manifest, "
+                                          "so it takes at most %1 packages and this list has %2: "
+                                          "narrow it with a tag, a publisher or a letter")
+                               .arg(kReleasedLimit)
+                               .arg(rows->size()),
+                           {}});
+            return;
+        }
+        auto left = std::make_shared<int>(static_cast<int>(rows->size()));
+        for (const auto* entry : *rows) {
+            winget_.manifest(entry->id, {}, [this, left, index, rows, answer](const auto&) {
+                if (--*left > 0) {
+                    return;
+                }
+                // Newest first; a package whose manifest gave no date goes last.
+                const auto date = [this](const winget::IndexEntry* e) {
+                    const auto* m = winget_.known_manifest(e->id);
+                    return m != nullptr ? m->details.release_date : QString{};
+                };
+                std::stable_sort(rows->begin(), rows->end(),
+                                 [&](const auto* a, const auto* b) { return date(a) > date(b); });
+                answer();
+            });
+        }
+    });
+}
+
+void PackagesService::categories(Done<QVector<Count>> done) {
+    with_index([this, done](const std::shared_ptr<const winget::Index>& index) {
+        if (!index) {
+            finish(done,
+                   Reply<QVector<Count>>{Failure::Unavailable, unavailable_text(winget_), {}});
+            return;
+        }
+        QVector<Count> out;
+        const auto counts = index->category_counts();
+        for (int i = 0; i < counts.size(); ++i) {
+            const auto& category = winget::Categories::all()[i];
+            out.push_back({category.key, category.label, counts[i]});
+        }
+        finish(done, Reply<QVector<Count>>{Failure::None, {}, out});
+    });
+}
+
+void PackagesService::publishers(const QString& filter, int limit, Done<QVector<Count>> done) {
+    with_index([this, filter, limit, done](const std::shared_ptr<const winget::Index>& index) {
+        if (!index) {
+            finish(done,
+                   Reply<QVector<Count>>{Failure::Unavailable, unavailable_text(winget_), {}});
+            return;
+        }
+        QVector<Count> out;
+        for (const auto& publisher : index->publishers(filter.trimmed())) {
+            if (limit > 0 && out.size() >= limit) {
+                break;
+            }
+            out.push_back({publisher.name, publisher.name, publisher.count});
+        }
+        const bool none = out.isEmpty();
+        finish(done,
+               Reply<QVector<Count>>{
+                   none ? Failure::NoMatch : Failure::None,
+                   none ? QStringLiteral("no publisher matches %1").arg(filter) : QString{}, out});
+    });
+}
+
+void PackagesService::tags(const QString& category, int limit, Done<QVector<Count>> done) {
+    with_index([this, category, limit, done](const std::shared_ptr<const winget::Index>& index) {
+        using R = Reply<QVector<Count>>;
+        if (!index) {
+            finish(done, R{Failure::Unavailable, unavailable_text(winget_), {}});
+            return;
+        }
+        winget::Index::Filter filter;
+        if (!category.isEmpty()) {
+            filter.category = winget::Categories::find(category);
+            if (filter.category < 0) {
+                finish(done, R{Failure::Invalid,
+                               QStringLiteral("no category is named %1").arg(category),
+                               {}});
+                return;
+            }
+        }
+        QVector<Count> out;
+        for (const auto& tag : index->top_tags(filter, limit)) {
+            out.push_back({tag.name, tag.name, tag.count});
+        }
+        finish(done, R{Failure::None, {}, out});
+    });
+}
+
+void PackagesService::logo(const QString& id, const QString& source, Done<QByteArray> done) {
+    using R = Reply<QByteArray>;
+    if (source == QLatin1String("msstore")) {
+        // Store apps and apps installed outside winget have no manifest to name a site. Their
+        // own icons could come from Windows (a future agent call); until then they keep their
+        // initials.
+        finish(done, R{Failure::None, {}, {}});
+        return;
+    }
+    with_index([this, id, done](const std::shared_ptr<const winget::Index>& index) {
+        if (!index || index->find(id) == nullptr) {
+            finish(done, R{Failure::None, {}, {}});
+            return;
+        }
+        winget_.manifest(id, {}, [this, done](const auto& got) {
+            if (!got.value) {
+                if (done) {
+                    done(R{Failure::None, {}, {}});
+                }
+                return;
+            }
+            logos_.fetch(got.value->icon_url, got.value->logo_domain(),
+                         [done](const QByteArray& image) {
+                             if (done) {
+                                 done(R{Failure::None, {}, image});
+                             }
+                         });
+        });
     });
 }
 

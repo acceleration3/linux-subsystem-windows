@@ -69,7 +69,8 @@ HostServices::HostServices(QObject* parent)
           [this] { return status_.vm().running(); }, this),
       mirrors_(rpc_, this), app_launcher_(rpc_, mirrors_, this),
       one_to_one_(manager_settings_, guest_display(), this),
-      packages_(rpc_, QDir(settings_.config_dir()).filePath(QStringLiteral("packs")), this), vm_scope_(QStringLiteral("lsw-vm")),
+      packages_(rpc_, QDir(settings_.config_dir()).filePath(QStringLiteral("packs")),
+                PackagesService::HostCatalog{settings_.cache_dir(), {}}, this), vm_scope_(QStringLiteral("lsw-vm")),
       mirror_scope_(QStringLiteral("lsw-mirror")),
       priority_(
           manager_settings_, vm_scope_, mirror_scope_, process_threads_,
@@ -110,6 +111,7 @@ HostServices::HostServices(QObject* parent)
         }
     });
     packages_.set_user_name(manager_settings_.string_value(K::kGuestUser));
+    packages_.use_settings(&manager_settings_);
     connect(&manager_settings_, &config::ManagerSettings::changed, this, [this](const QString& key) {
         if (key == K::kGuestUser) {
             packages_.set_user_name(manager_settings_.string_value(K::kGuestUser));

@@ -6,6 +6,11 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <memory>
+
+namespace lsw::host::services::winget {
+class WebFetcher;
+}
 
 namespace lsw::host::cli {
 
@@ -51,6 +56,10 @@ struct Context {
     GuestAccess& guest;
     QString config_dir;
     QString guest_user;
+    // Where winget's catalog and the logos are kept (~/.cache/lsw), and how they are fetched:
+    // null for the network.
+    QString cache_dir;
+    std::shared_ptr<services::winget::WebFetcher> web;
 };
 
 // An area of the manager on the command line (`pkg`, later others). It lists its commands for

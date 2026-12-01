@@ -1,13 +1,17 @@
 #include "lsw/host/cli/pkg_area.hpp"
 
 #include "lsw/host/cli/guest_access.hpp"
+#include "lsw/host/config/manager_settings.hpp"
 #include "lsw/host/services/packages_service.hpp"
 
+#include <QBuffer>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QHash>
+#include <QImageReader>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextStream>
 #include <QTimer>
 #include <cstdio>
@@ -47,6 +51,7 @@ ExitCode code_of(Failure failure) {
         return ExitCode::Done;
     case Failure::Offline:
     case Failure::TooOld:
+    case Failure::Unavailable:
         return ExitCode::Offline;
     case Failure::NoMatch:
         return ExitCode::NoMatch;
@@ -164,6 +169,11 @@ public:
 
 private:
     ExitCode connect();
+    // Runs start without Windows first; when only Windows can answer (Offline) and the command
+    // may start it, starts it and runs start again.
+    template<typename T>
+    PackagesService::Reply<T> attempt(const std::function<void(PackagesService::Done<T>)>& start);
+    void peek();
     ExitCode follow(const QString& id);
     ExitCode started(const PackagesService::Reply<QString>& reply);
     std::optional<pkg::Request> request(Verb verb);
@@ -191,6 +201,13 @@ private:
     ExitCode pack_rename();
     ExitCode pack_describe();
     ExitCode pack_done(const PackagesService::Reply<pkg::Pack>& reply, const QString& what);
+    ExitCode browse();
+    ExitCode categories();
+    ExitCode publishers();
+    ExitCode tags();
+    ExitCode logo();
+    ExitCode logos();
+    [[nodiscard]] int count_option(int fallback, bool* ok) const;
 
     const Invocation& inv_;
     Context& ctx_;
@@ -207,6 +224,27 @@ ExitCode Session::connect() {
     }
     service_.set_online(true, false);
     return ExitCode::Done;
+}
+
+template<typename T>
+PackagesService::Reply<T>
+Session::attempt(const std::function<void(PackagesService::Done<T>)>& start) {
+    auto reply = wait<T>(start);
+    if (reply.failure != Failure::Offline || service_.online() || inv_.no_start) {
+        return reply;
+    }
+    QString why;
+    if (ctx_.guest.ensure(true, out_, &why) != ExitCode::Done) {
+        return {Failure::Offline, why, {}};
+    }
+    service_.set_online(true, false);
+    return wait<T>(start);
+}
+
+void Session::peek() {
+    if (!service_.online() && ctx_.guest.answers_now()) {
+        service_.set_online(true, false);
+    }
 }
 
 ExitCode Session::run() {
@@ -233,6 +271,12 @@ ExitCode Session::run() {
         {QStringLiteral("pack delete"), &Session::pack_delete},
         {QStringLiteral("pack rename"), &Session::pack_rename},
         {QStringLiteral("pack describe"), &Session::pack_describe},
+        {QStringLiteral("browse"), &Session::browse},
+        {QStringLiteral("categories"), &Session::categories},
+        {QStringLiteral("publishers"), &Session::publishers},
+        {QStringLiteral("tags"), &Session::tags},
+        {QStringLiteral("logo"), &Session::logo},
+        {QStringLiteral("logos"), &Session::logos},
     };
     static const QHash<QString, Verb> verbs{
         {QStringLiteral("install"), Verb::Install},     {QStringLiteral("upgrade"), Verb::Upgrade},
@@ -274,30 +318,46 @@ ExitCode Session::status() {
 }
 
 ExitCode Session::sources() {
-    if (const ExitCode code = connect(); code != ExitCode::Done) {
-        return code;
-    }
     const bool refresh = inv_.flag(QStringLiteral("refresh"));
-    if (refresh) {
-        out_.progress(QStringLiteral("Refreshing winget's sources in Windows…"));
-    }
-    const auto reply = wait<pkg::Status>([&](auto done) {
-        refresh ? service_.refresh_sources(done) : service_.refresh_status(done);
-    });
-    if (!reply.ok()) {
-        return report(out_, reply);
-    }
-    out_.document(reply.value.to_json()["sources"]);
+    out_.progress(refresh ? QStringLiteral("Refreshing winget's index on this computer…")
+                          : QStringLiteral("Reading winget's index on this computer…"));
+    const auto index = wait<PackagesService::CatalogStatus>(
+        [&](auto done) { service_.load_catalog(refresh, done); });
+    out_.progress_done();
     QVector<QStringList> rows;
-    for (const auto& source : reply.value.sources) {
-        rows.push_back({source.name,
-                        source.refreshed_at.isValid()
-                            ? source.refreshed_at.toLocalTime().toString(Qt::ISODate)
-                            : QStringLiteral("never"),
-                        age(source.refreshed_at)});
+    rows.push_back({QStringLiteral("winget's index on this computer"),
+                    index.value.fetched_at.isValid()
+                        ? index.value.fetched_at.toLocalTime().toString(Qt::ISODate)
+                        : QStringLiteral("never"),
+                    index.ok() ? QStringLiteral("%1 packages · checked %2")
+                                     .arg(index.value.packages)
+                                     .arg(age(index.value.fetched_at))
+                               : index.error});
+    json doc = {{"index", index.value.to_json()}, {"sources", json::array()}};
+    const ExitCode code = connect();
+    if (code == ExitCode::Done) {
+        if (refresh) {
+            out_.progress(QStringLiteral("Refreshing winget's sources in Windows…"));
+        }
+        const auto reply = wait<pkg::Status>([&](auto done) {
+            refresh ? service_.refresh_sources(done) : service_.refresh_status(done);
+        });
+        if (!reply.ok()) {
+            out_.document(doc);
+            return report(out_, reply);
+        }
+        doc["sources"] = reply.value.to_json()["sources"];
+        for (const auto& source : reply.value.sources) {
+            rows.push_back({source.name + QStringLiteral(" in Windows"),
+                            source.refreshed_at.isValid()
+                                ? source.refreshed_at.toLocalTime().toString(Qt::ISODate)
+                                : QStringLiteral("never"),
+                            age(source.refreshed_at)});
+        }
     }
+    out_.document(doc);
     out_.table({QStringLiteral("SOURCE"), QStringLiteral("REFRESHED"), QString{}}, rows);
-    return ExitCode::Done;
+    return code;
 }
 
 ExitCode Session::bootstrap() {
@@ -326,13 +386,13 @@ ExitCode Session::search() {
     const int count = inv_.value(QStringLiteral("count")).toInt(&ok);
     query.count = ok && count > 0 ? count : 50;
     if (query.live) {
-        if (const ExitCode code = connect(); code != ExitCode::Done) {
-            return code;
-        }
-        out_.progress(QStringLiteral("Searching winget in Windows…"));
+        out_.progress(query.source == QLatin1String("msstore")
+                          ? QStringLiteral("Searching the Microsoft Store in Windows…")
+                          : QStringLiteral("Searching all of winget…"));
     }
     const auto reply =
-        wait<QVector<PackagesService::Found>>([&](auto done) { service_.find(query, done); });
+        attempt<QVector<PackagesService::Found>>([&](auto done) { service_.find(query, done); });
+    out_.progress_done();
     if (!reply.ok()) {
         const ExitCode code = report(out_, reply);
         if (reply.failure == Failure::NoMatch && !query.live) {
@@ -347,31 +407,37 @@ ExitCode Session::search() {
     for (const auto& found : reply.value) {
         doc.push_back(found.to_json());
         picks += found.from_catalog ? 1 : 0;
-        rows.push_back({found.id, found.name,
-                        found.version.isEmpty() ? found.publisher : found.version,
-                        found.from_catalog ? found.category : found.source});
+        if (query.live) {
+            rows.push_back({found.id, found.name, found.publisher, found.version,
+                            found.from_catalog ? found.category : found.source});
+        } else {
+            rows.push_back({found.id, found.name, found.publisher, found.category});
+        }
     }
     out_.document(doc);
-    out_.table({QStringLiteral("ID"), QStringLiteral("NAME"),
-                query.live ? QStringLiteral("VERSION") : QStringLiteral("PUBLISHER"),
-                query.live ? QStringLiteral("CATEGORY / SOURCE") : QStringLiteral("CATEGORY")},
+    out_.table(query.live ? QStringList{QStringLiteral("ID"), QStringLiteral("NAME"),
+                                        QStringLiteral("PUBLISHER"), QStringLiteral("VERSION"),
+                                        QStringLiteral("CATEGORY / SOURCE")}
+                          : QStringList{QStringLiteral("ID"), QStringLiteral("NAME"),
+                                        QStringLiteral("PUBLISHER"), QStringLiteral("CATEGORY")},
                rows,
                query.live ? QStringLiteral("%1 from LSW's catalog, %2 more from winget · lsw pkg "
-                                           "show <id> for one")
+                                           "show <id> for one, lsw pkg browse to look around")
                                 .arg(picks)
                                 .arg(reply.value.size() - picks)
                           : QStringLiteral("%1 from LSW's catalog · --all adds the rest of "
-                                           "winget · lsw pkg show <id> for one")
+                                           "winget, Windows off or not · lsw pkg show <id> for "
+                                           "one")
                                 .arg(picks));
     return ExitCode::Done;
 }
 
 ExitCode Session::show() {
-    if (const ExitCode code = connect(); code != ExitCode::Done) {
-        return code;
-    }
+    // The details come from winget's index on this computer; whether it is installed only
+    // Windows knows, so it is asked when it already runs.
+    peek();
     const QString id = inv_.args.first();
-    const auto reply = wait<pkg::Details>([&](auto done) {
+    const auto reply = attempt<pkg::Details>([&](auto done) {
         service_.show(id, inv_.value(QStringLiteral("source")),
                       inv_.flag(QStringLiteral("versions")), done);
     });
@@ -389,9 +455,17 @@ ExitCode Session::show() {
     };
     add(QStringLiteral("Publisher"), d.publisher);
     add(QStringLiteral("Version"), d.version);
-    add(QStringLiteral("Installed"),
-        d.installed ? QStringLiteral("%1 (%2)").arg(d.installed->version, d.installed->scope)
-                    : QStringLiteral("no"));
+    add(QStringLiteral("Released"), d.release_date);
+    if (service_.online()) {
+        add(QStringLiteral("Installed"),
+            d.installed
+                ? (d.installed->scope.isEmpty()
+                       ? d.installed->version
+                       : QStringLiteral("%1 (%2)").arg(d.installed->version, d.installed->scope))
+                : QStringLiteral("no"));
+    } else {
+        add(QStringLiteral("Installed"), QStringLiteral("unknown: Windows is off"));
+    }
     if (d.pin.pinned) {
         add(QStringLiteral("Pinned"),
             d.pin.version.isEmpty() ? QStringLiteral("yes") : d.pin.version);
@@ -412,6 +486,9 @@ ExitCode Session::show() {
     }
     add(QStringLiteral("Depends on"), deps.join(QStringLiteral(", ")));
     add(QStringLiteral("Homepage"), d.homepage);
+    if (d.publisher_url != d.homepage) {
+        add(QStringLiteral("Publisher site"), d.publisher_url);
+    }
     add(QStringLiteral("Release notes"), d.release_notes_url);
     add(QStringLiteral("Tags"), d.tags.join(QStringLiteral(", ")));
     add(QStringLiteral("Versions"), d.versions.join(QStringLiteral(" ")));
@@ -945,6 +1022,213 @@ ExitCode Session::pack_describe() {
                      QStringLiteral("%1 (%2 packages) has its new description."));
 }
 
+int Session::count_option(int fallback, bool* ok) const {
+    *ok = true;
+    const QString word = inv_.value(QStringLiteral("count"));
+    if (word.isEmpty()) {
+        return fallback;
+    }
+    const int count = word.toInt(ok);
+    *ok = *ok && count > 0;
+    return count;
+}
+
+ExitCode Session::browse() {
+    PackagesService::BrowseQuery query;
+    query.category = inv_.args.value(0);
+    query.tag = inv_.value(QStringLiteral("tag"));
+    query.publisher = inv_.value(QStringLiteral("publisher"));
+    query.letter = inv_.value(QStringLiteral("letter"));
+    query.query = inv_.value(QStringLiteral("search"));
+    query.variants = inv_.flag(QStringLiteral("variants"));
+    const QString sort = inv_.value(QStringLiteral("sort"));
+    if (sort.isEmpty() || sort == QLatin1String("name")) {
+        query.sort = PackagesService::Sort::Name;
+    } else if (sort == QLatin1String("publisher")) {
+        query.sort = PackagesService::Sort::Publisher;
+    } else if (sort == QLatin1String("released")) {
+        query.sort = PackagesService::Sort::Released;
+    } else {
+        out_.error(QStringLiteral("--sort takes name, publisher or released, not %1").arg(sort));
+        return ExitCode::Usage;
+    }
+    bool ok = true;
+    if (const QString page = inv_.value(QStringLiteral("page")); !page.isEmpty()) {
+        query.page = page.toInt(&ok);
+        if (!ok || query.page < 1) {
+            out_.error(QStringLiteral("--page takes a number from 1"));
+            return ExitCode::Usage;
+        }
+    }
+    query.page_size = count_option(60, &ok);
+    if (!ok) {
+        out_.error(QStringLiteral("--count takes a number from 1"));
+        return ExitCode::Usage;
+    }
+    if (query.sort == PackagesService::Sort::Released) {
+        out_.progress(QStringLiteral("Reading each package's manifest for its release date…"));
+    }
+    const auto reply =
+        wait<PackagesService::BrowsePage>([&](auto done) { service_.browse(query, done); });
+    out_.progress_done();
+    if (!reply.ok()) {
+        return report(out_, reply);
+    }
+    const auto& page = reply.value;
+    out_.document(page.to_json());
+    QVector<QStringList> rows;
+    for (const auto& row : page.rows) {
+        QStringList cells{row.id, row.name, row.publisher, row.version};
+        if (query.sort == PackagesService::Sort::Released) {
+            cells << (row.release_date.isEmpty() ? QStringLiteral("-") : row.release_date);
+        }
+        rows.push_back(cells);
+    }
+    QStringList headers{QStringLiteral("ID"), QStringLiteral("NAME"), QStringLiteral("PUBLISHER"),
+                        QStringLiteral("VERSION")};
+    if (query.sort == PackagesService::Sort::Released) {
+        headers << QStringLiteral("RELEASED");
+    }
+    QString foot = QStringLiteral("page %1 of %2 · %3 in %4")
+                       .arg(page.page)
+                       .arg(page.pages)
+                       .arg(page.total)
+                       .arg(page.title);
+    if (page.page < page.pages) {
+        foot += QStringLiteral(" · --page %1 for more").arg(page.page + 1);
+    }
+    out_.table(headers, rows, foot);
+    return ExitCode::Done;
+}
+
+ExitCode Session::categories() {
+    const auto reply =
+        wait<QVector<PackagesService::Count>>([&](auto done) { service_.categories(done); });
+    if (!reply.ok()) {
+        return report(out_, reply);
+    }
+    json doc = json::array();
+    QVector<QStringList> rows;
+    for (const auto& category : reply.value) {
+        doc.push_back(category.to_json());
+        rows.push_back({category.key, category.name, QString::number(category.count)});
+    }
+    out_.document(doc);
+    out_.table({QStringLiteral("KEY"), QStringLiteral("CATEGORY"), QStringLiteral("PACKAGES")},
+               rows,
+               QStringLiteral("made from winget's tags; a package can sit in several · lsw pkg "
+                              "browse <key>"));
+    return ExitCode::Done;
+}
+
+ExitCode Session::publishers() {
+    bool ok = true;
+    const int count = count_option(50, &ok);
+    if (!ok) {
+        out_.error(QStringLiteral("--count takes a number from 1"));
+        return ExitCode::Usage;
+    }
+    const auto reply = wait<QVector<PackagesService::Count>>(
+        [&](auto done) { service_.publishers(inv_.args.value(0), count, done); });
+    if (!reply.ok()) {
+        return report(out_, reply);
+    }
+    json doc = json::array();
+    QVector<QStringList> rows;
+    for (const auto& publisher : reply.value) {
+        doc.push_back(publisher.to_json());
+        rows.push_back({publisher.name, QString::number(publisher.count)});
+    }
+    out_.document(doc);
+    out_.table({QStringLiteral("PUBLISHER"), QStringLiteral("PACKAGES")}, rows,
+               QStringLiteral("lsw pkg browse --publisher <name>"));
+    return ExitCode::Done;
+}
+
+ExitCode Session::tags() {
+    bool ok = true;
+    const int count = count_option(30, &ok);
+    if (!ok) {
+        out_.error(QStringLiteral("--count takes a number from 1"));
+        return ExitCode::Usage;
+    }
+    const auto reply = wait<QVector<PackagesService::Count>>(
+        [&](auto done) { service_.tags(inv_.args.value(0), count, done); });
+    if (!reply.ok()) {
+        return report(out_, reply);
+    }
+    json doc = json::array();
+    QVector<QStringList> rows;
+    for (const auto& tag : reply.value) {
+        doc.push_back(tag.to_json());
+        rows.push_back({tag.name, QString::number(tag.count)});
+    }
+    out_.document(doc);
+    out_.table({QStringLiteral("TAG"), QStringLiteral("PACKAGES")}, rows,
+               QStringLiteral("lsw pkg browse [<category>] --tag <tag>"));
+    return ExitCode::Done;
+}
+
+ExitCode Session::logo() {
+    const QString id = inv_.args.first();
+    const auto reply = wait<QByteArray>(
+        [&](auto done) { service_.logo(id, inv_.value(QStringLiteral("source")), done); });
+    if (!reply.ok()) {
+        return report(out_, reply);
+    }
+    if (reply.value.isEmpty()) {
+        out_.error(QStringLiteral("%1 has no logo LSW can show").arg(id),
+                   service_.third_party_logos()
+                       ? QString{}
+                       : QStringLiteral("Site icons are off: lsw pkg logos on."));
+        if (out_.json()) {
+            out_.document({{"id", id.toStdString()}, {"file", nullptr}});
+        }
+        return ExitCode::NoMatch;
+    }
+    QByteArray format;
+    {
+        QBuffer buffer;
+        buffer.setData(reply.value);
+        buffer.open(QIODevice::ReadOnly);
+        format = QImageReader(&buffer).format();
+    }
+    QString file = inv_.args.value(1);
+    if (file.isEmpty()) {
+        file = pkg::PackStore::file_stem(id) + QLatin1Char('.') +
+               (format.isEmpty() ? QStringLiteral("img") : QString::fromLatin1(format));
+    }
+    file = QFileInfo(file).absoluteFilePath();
+    QSaveFile out(file);
+    if (!out.open(QIODevice::WriteOnly) || out.write(reply.value) != reply.value.size() ||
+        !out.commit()) {
+        out_.error(QStringLiteral("could not write %1").arg(file));
+        return ExitCode::Failed;
+    }
+    out_.document({{"id", id.toStdString()},
+                   {"file", file.toStdString()},
+                   {"format", format.toStdString()},
+                   {"bytes", reply.value.size()}});
+    out_.line(QStringLiteral("Wrote %1.").arg(file));
+    return ExitCode::Done;
+}
+
+ExitCode Session::logos() {
+    const QString word = inv_.args.value(0).toLower();
+    if (word == QLatin1String("on") || word == QLatin1String("off")) {
+        service_.set_third_party_logos(word == QLatin1String("on"));
+    } else if (!word.isEmpty()) {
+        out_.error(QStringLiteral("logos takes on or off, not %1").arg(word));
+        return ExitCode::Usage;
+    }
+    const bool on = service_.third_party_logos();
+    out_.document({{"third_party_logos", on}});
+    out_.line(on ? QStringLiteral("Logos: a manifest's own icon, else its site's icon from "
+                                  "Google's favicon service.")
+                 : QStringLiteral("Logos: a manifest's own icon only; Google is not asked."));
+    return ExitCode::Done;
+}
+
 OptionSpec opt(const char* name, const char* value, const char* help) {
     return {QString::fromLatin1(name), QString::fromLatin1(value), QString::fromUtf8(help)};
 }
@@ -954,7 +1238,10 @@ OptionSpec opt(const char* name, const char* value, const char* help) {
 PkgArea::PkgArea()
     : factory_([](Context& context) {
           auto service = std::make_unique<PackagesService>(
-              context.guest.rpc(), QDir(context.config_dir).filePath(QStringLiteral("packs")));
+              context.guest.rpc(), QDir(context.config_dir).filePath(QStringLiteral("packs")),
+              PackagesService::HostCatalog{context.cache_dir, context.web});
+          service->use_settings(new config::ManagerSettings(service.get()));
+          service->winget().set_wait_for_refresh(true);
           service->set_origin(QStringLiteral("cli"));
           service->set_user_name(context.guest_user);
           return service;
@@ -969,7 +1256,8 @@ QString PkgArea::name() const {
 }
 
 QString PkgArea::summary() const {
-    return QStringLiteral("Windows-only apps from winget: search, install, update, packs");
+    return QStringLiteral("Apps from winget: search and browse all of it, install, update, "
+                          "packs");
 }
 
 QVector<CommandSpec> PkgArea::commands() const {
@@ -995,20 +1283,70 @@ QVector<CommandSpec> PkgArea::commands() const {
         {QStringLiteral("search"),
          QStringLiteral("<query>"),
          QStringLiteral("Searches LSW's catalog of Windows-only apps by name, id, publisher and "
-                        "tag; works with Windows off. --all also runs winget search in Windows."),
+                        "tag. --all also searches all of winget in its index on this computer; "
+                        "both work with Windows off. --source msstore asks Windows for Store "
+                        "apps."),
          {opt("category", "C",
-              "Only this category (Office, Creative, Gaming, Hardware, Cloud, Developer, "
-              "Utilities)."),
-          opt("all", "", "Also search all of winget in Windows."),
-          opt("source", "winget|msstore", "With --all, only this source."),
+              "Only this category of LSW's picks (Office, Creative, Gaming, Hardware, Cloud, "
+              "Developer, Utilities)."),
+          opt("all", "", "Also search all of winget."),
+          opt("source", "winget|msstore", "With --all, only this source; msstore asks Windows."),
           opt("exact", "", "With --all, match the query exactly."),
           opt("count", "N", "With --all, at most N results from winget (50).")},
          0,
          -1},
+        {QStringLiteral("browse"),
+         QStringLiteral("[<category>]"),
+         QStringLiteral("All of winget by category, tag, publisher or first letter, a page at a "
+                        "time, from its index on this computer: what the manager's Browse "
+                        "shows."),
+         {opt("tag", "T", "Only packages with this tag."),
+          opt("publisher", "P", "Only this publisher's packages (the id before its first dot)."),
+          opt("letter", "L", "Only names starting with L, A to Z, or # for the rest."),
+          opt("search", "Q", "Only packages matching Q, best matches first."),
+          opt("sort", "name|publisher|released",
+              "The order; released reads each manifest, so it takes at most 200 packages."),
+          opt("page", "N", "Page N (1)."), opt("count", "N", "N packages a page (60)."),
+          opt("variants", "", "Also list every language and packaging build.")},
+         0,
+         1},
+        {QStringLiteral("categories"),
+         {},
+         QStringLiteral("Browse's categories, made from winget's tags, with their counts."),
+         {},
+         0,
+         0},
+        {QStringLiteral("publishers"),
+         QStringLiteral("[<filter>]"),
+         QStringLiteral("winget's publishers with their package counts, most first."),
+         {opt("count", "N", "At most N (50).")},
+         0,
+         1},
+        {QStringLiteral("tags"),
+         QStringLiteral("[<category>]"),
+         QStringLiteral("The tags used most in a category, or in all of winget."),
+         {opt("count", "N", "At most N (30).")},
+         0,
+         1},
+        {QStringLiteral("logo"),
+         QStringLiteral("<id> [<file>]"),
+         QStringLiteral("Writes a package's logo as the manager shows it: the manifest's own "
+                        "icon, or its site's icon when logos are on."),
+         {opt("source", "winget|msstore", "The package's source; Store apps have no logo yet.")},
+         1,
+         2},
+        {QStringLiteral("logos"),
+         QStringLiteral("[on|off]"),
+         QStringLiteral("Whether site icons are fetched from Google's favicon service, which "
+                        "tells Google the sites of the packages you look at."),
+         {},
+         0,
+         1},
         {QStringLiteral("show"),
          QStringLiteral("<id>"),
-         QStringLiteral("Publisher, license, installer, scopes, dependencies, links, and whether "
-                        "and which version is installed."),
+         QStringLiteral("Publisher, license, installer, scopes, dependencies, links, release "
+                        "date, and, when Windows runs, whether and which version is installed. "
+                        "Reads winget's manifest on this computer."),
          {opt("versions", "", "List every version winget has."),
           opt("source", "winget|msstore", "Look in this source.")},
          1,
@@ -1082,7 +1420,8 @@ QVector<CommandSpec> PkgArea::commands() const {
          -1},
         {QStringLiteral("sources"),
          {},
-         QStringLiteral("winget's sources in Windows, and when each was last refreshed."),
+         QStringLiteral("winget's index on this computer and winget's sources in Windows, and "
+                        "when each was last refreshed."),
          {opt("refresh", "", "Refresh them first.")},
          0,
          0},

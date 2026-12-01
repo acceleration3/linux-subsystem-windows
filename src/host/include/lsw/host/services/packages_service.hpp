@@ -5,6 +5,8 @@
 #include "lsw/host/services/package_packs.hpp"
 #include "lsw/host/services/package_request.hpp"
 #include "lsw/host/services/package_wire.hpp"
+#include "lsw/host/services/winget/catalog.hpp"
+#include "lsw/host/services/winget/logos.hpp"
 
 #include <QDateTime>
 #include <QObject>
@@ -20,6 +22,10 @@ class AgentRpcClient;
 struct AgentReply;
 }  // namespace lsw::host::link
 
+namespace lsw::host::config {
+class ManagerSettings;
+}
+
 namespace lsw::host::services {
 
 // Everything the Packages page and `lsw-manager pkg` do. Both front ends call these methods and
@@ -27,7 +33,17 @@ namespace lsw::host::services {
 class PackagesService : public QObject {
     Q_OBJECT
 public:
-    enum class Failure : std::uint8_t { None, Offline, TooOld, NoMatch, Invalid, Agent };
+    // Unavailable: winget's catalog could not be read on this computer (no network and no
+    // copy yet) and Windows could not stand in for it.
+    enum class Failure : std::uint8_t {
+        None,
+        Offline,
+        TooOld,
+        NoMatch,
+        Invalid,
+        Agent,
+        Unavailable
+    };
 
     template<typename T>
     struct Reply {
@@ -49,7 +65,9 @@ public:
     };
 
     // A search over LSW's catalog, and with live set over all of winget too: what `lsw pkg
-    // search`, the pkg_search tool and the page's "Search all of winget" ask.
+    // search`, the pkg_search tool and the page's "Search all of winget" ask. All of winget is
+    // searched in its index on this computer; Windows answers for the msstore source, and for
+    // winget when the index cannot be had.
     struct FindQuery {
         QString query;
         QString category;
@@ -79,8 +97,82 @@ public:
         QVector<pkg::PackRef> missing;
     };
 
+    // Where winget's catalog and the logos are kept and how they are fetched. The defaults are
+    // ~/.cache/lsw and the network; tests give a scratch folder and canned answers.
+    struct HostCatalog {
+        QString cache_root;
+        std::shared_ptr<winget::WebFetcher> web;
+    };
+
+    enum class Sort : std::uint8_t { Name, Publisher, Released };
+
+    // Browse: all of winget by category, tag, publisher or first letter, a page at a time.
+    struct BrowseQuery {
+        QString category;
+        QString tag;
+        QString publisher;
+        QString letter;
+        QString query;
+        Sort sort = Sort::Name;
+        int page = 1;
+        int page_size = 60;
+        bool variants = false;
+    };
+
+    struct BrowseRow {
+        QString id;
+        QString name;
+        QString publisher;
+        QString version;
+        QStringList categories;
+        QStringList tags;
+        // From the manifest, only when this session has read it: there is no cheap date.
+        QString release_date;
+        QString short_description;
+
+        [[nodiscard]] nlohmann::json to_json() const;
+    };
+
+    struct BrowsePage {
+        QVector<BrowseRow> rows;
+        int total = 0;
+        int page = 1;
+        int pages = 0;
+        QString title;
+
+        [[nodiscard]] nlohmann::json to_json() const;
+    };
+
+    struct Count {
+        QString key;
+        QString name;
+        int count = 0;
+
+        [[nodiscard]] nlohmann::json to_json() const;
+    };
+
+    struct CatalogStatus {
+        QString state;
+        int packages = 0;
+        QDateTime fetched_at;
+        QString written_at;
+        QString error;
+        QString dir;
+        bool third_party_logos = true;
+
+        [[nodiscard]] nlohmann::json to_json() const;
+    };
+
+    // Sorting by release date reads every listed package's manifest, so it takes this many.
+    static constexpr int kReleasedLimit = 200;
+
     PackagesService(link::AgentRpcClient& rpc, QString packs_dir, QObject* parent = nullptr);
+    PackagesService(link::AgentRpcClient& rpc, QString packs_dir, HostCatalog host,
+                    QObject* parent = nullptr);
     ~PackagesService() override;
+
+    // Keeps the logos switch in the manager's settings (packages/third_party_logos).
+    void use_settings(config::ManagerSettings* settings);
 
     void set_origin(const QString& origin) { origin_ = origin; }
 
@@ -165,6 +257,27 @@ public:
     void bootstrap(Done<QString> done = {});
     void forget_job(const QString& job);
 
+    [[nodiscard]] winget::WingetCatalog& winget() noexcept { return winget_; }
+
+    [[nodiscard]] CatalogStatus catalog_status() const;
+    // Reads winget's index (from the cache, or the CDN when it is a day old) and answers
+    // its state; refresh asks the CDN now.
+    void load_catalog(bool refresh, Done<CatalogStatus> done);
+    void browse(const BrowseQuery& query, Done<BrowsePage> done);
+    void categories(Done<QVector<Count>> done);
+    void publishers(const QString& filter, int limit, Done<QVector<Count>> done);
+    void tags(const QString& category, int limit, Done<QVector<Count>> done);
+    // The category key a word names (key, label or its first word), empty for none.
+    [[nodiscard]] static QString category_key(const QString& word);
+
+    // A package's logo as image bytes, empty when it has none: the manifest's own icon, else
+    // its site's icon when third-party logos are on.
+    void logo(const QString& id, const QString& source, Done<QByteArray> done);
+
+    [[nodiscard]] bool third_party_logos() const noexcept { return logos_.third_party(); }
+
+    void set_third_party_logos(bool allowed);
+
     [[nodiscard]] PackState pack_state(const pkg::Pack& pack) const;
     Reply<pkg::Pack> create_pack(const pkg::Pack& pack);
     Reply<pkg::Pack> add_to_pack(const QString& name, const QVector<pkg::PackRef>& refs);
@@ -191,6 +304,8 @@ Q_SIGNALS:
     void queue_changed();
     void packs_changed();
     void start_windows_requested();
+    void catalog_changed();
+    void logos_changed();
 
 private:
     template<typename T>
@@ -207,8 +322,21 @@ private:
     void merge_job(const pkg::Job& job);
     [[nodiscard]] QVector<pkg::Op> ops_for(const pkg::Request& request, QString* error,
                                            Failure* failure) const;
+    void with_index(std::function<void(std::shared_ptr<const winget::Index>)> then);
+    void search_windows(const SearchQuery& query, Done<QVector<pkg::SearchHit>> done);
+    void show_windows(const QString& id, const QString& source, bool versions,
+                      Done<pkg::Details> done);
+    void fill_installed(pkg::Details& details) const;
+    [[nodiscard]] BrowseRow row_of(const winget::Index& index,
+                                   const winget::IndexEntry& entry) const;
+    [[nodiscard]] Reply<QVector<pkg::SearchHit>> index_search(const winget::Index& index,
+                                                              const SearchQuery& query) const;
 
     link::AgentRpcClient& rpc_;
+    std::shared_ptr<winget::WebFetcher> web_;
+    winget::WingetCatalog winget_;
+    winget::PackageLogos logos_;
+    config::ManagerSettings* settings_ = nullptr;
     pkg::PackageCatalog catalog_;
     pkg::PackStore packs_;
     link::EventSubscription job_sub_;
