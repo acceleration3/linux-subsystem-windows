@@ -1,0 +1,30 @@
+Name                                      Id                                        Version      Match                              Source
+------------------------------------------------------------------------------------------------------------------------------------------
+Microsoft Visual Studio Code              Microsoft.VisualStudioCode                1.148.0      Moniker: vscode                    winget
+Codium                                    Alex313031.Codium                         1.93.1.24277 Tag: vscode                        winget
+Coder Desktop (Core)                      Coder.CoderDesktop                        0.9.0        Tag: vscode                        winget
+VS Recent                                 calebrob6.VSRecent                        0.6.0        Tag: vscode                        winget
+TheiaBlueprint                            EclipseFoundation.TheiaBlueprint          1.44.0       Tag: vscode                        winget
+TheiaIDE                                  EclipseFoundation.TheiaIDE                1.77.0       Tag: vscode                        winget
+Huawei QuickApp IDE                       Huawei.QuickAppIde                        14.0.1       Tag: vscode                        winget
+IDEAgentHub                               IDEAgentHub.AgentHub                      1.0.4        Tag: vscode                        winget
+gh-usage                                  Kukisama.gh-usage                         1.2.6        Tag: vscode                        winget
+DevPod                                    LoftLabs.DevPod                           0.6.15       Tag: vscode                        winget
+DevPod CLI                                LoftLabs.DevPod.CLI                       0.6.15       Tag: vscode                        winget
+Upgit                                     pluveto.Upgit                             0.3.0        Tag: vscode                        winget
+DevPod                                    Skvetter.DevPod                           0.26.3       Tag: vscode                        winget
+ecode                                     SpartanJ.ecode                            0.8.1        Tag: vscode                        winget
+VSCodium                                  VSCodium.VSCodium                         1.143.17232  Tag: vscode                        winget
+VSCodium Insiders                         VSCodium.VSCodium.Insiders                1.143.17220  Tag: vscode                        winget
+VibeIDE                                   VibeBrains.VibeIDE                        1.32.0       Tag: vscode                        winget
+MrCode                                    zokugun.MrCode                            1.82.0.23253 Tag: vscode                        winget
+Visual Studio / Code for Command Palette  15722UsefulApp.WorkspaceLauncherForVSCode 1.35.0.0     Tag: vscode                        winget
+vscli                                     michidk.vscli                             1.3.3        Tag: vscode                        winget
+Diode                                     DiodeEditor.Diode                         0.21.0       Tag: vscode                        winget
+Command Palette - VS Code                 JonahFintzDEV.CommandPalette-VSCode       1.6.0.0      Tag: VSCode                        winget
+Microsoft Visual Studio Code CLI          Microsoft.VisualStudioCode.CLI            1.148.0      Moniker: vscode-cli                winget
+Microsoft Visual Studio Code Insiders     Microsoft.VisualStudioCode.Insiders       1.149.0      Moniker: vscode-insiders           winget
+Microsoft Visual Studio Code Insiders CLI Microsoft.VisualStudioCode.Insiders.CLI   1.127.0      Moniker: vscode-insiders-cli       winget
+markdown-oxide                            FelixZeller.markdown-oxide                0.25.12      Tag: vscode-language-support       winget
+PHPantom                                  PHPantom.LSP                              1.1.0        Tag: vscode-extension              winget
+NetCoreDbg                                Samsung.NetCoreDbg                        3.2.0-1092   Tag: vscode-debug-adapter-protocol winget

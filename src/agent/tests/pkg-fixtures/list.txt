@@ -1,0 +1,51 @@
+The `msstore` source requires that you view the following agreements before using.
+Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction
+The source requires the current machine's 2-letter geographic region to be sent to the backend service to function properly (ex. "US").
+
+Name                                                         Id                                                                                   Version            Available     Source
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+App Installer                                                Microsoft.AppInstaller                                                               1.29.379.0         1.29.380      winget
+AV1 Video Extension                                          MSIX\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe                         2.0.35.0                         
+AVC Encoder Video Extension                                  MSIX\Microsoft.AVCEncoderVideoExtension_1.1.57.0_x64__8wekyb3d8bbwe                  1.1.57.0                         
+Dev Home                                                     MSIX\Microsoft.Windows.DevHome_0.1700.597.0_x64__8wekyb3d8bbwe                       0.1700.597.0                     
+Freesm Launcher                                              FreesmTeam.FreesmLauncher                                                            2.3.2                            winget
+HEIF Image Extension                                         MSIX\Microsoft.HEIFImageExtension_1.2.65.0_x64__8wekyb3d8bbwe                        1.2.65.0                         
+HEVC Video Extensions from Device Manufacturer               MSIX\Microsoft.HEVCVideoExtension_2.5.48.0_x64__8wekyb3d8bbwe                        2.5.48.0                         
+Local AI Manager for Microsoft 365                           MSIX\aimgr_0.20.65.0_x64__8wekyb3d8bbwe                                              0.20.65.0                        
+Microsoft .Net Native Framework Package 2.2                  MSIX\Microsoft.NET.Native.Framework.2.2_2.2.29512.0_x64__8wekyb3d8bbwe               2.2.29512.0                      
+Microsoft .Net Native Framework Package 2.2                  MSIX\Microsoft.NET.Native.Framework.2.2_2.2.29512.0_x86__8wekyb3d8bbwe               2.2.29512.0                      
+Microsoft .Net Native Runtime Package 2.2                    Microsoft.DotNet.Native.Runtime                                                      2.2.28604.0                      winget
+Microsoft .Net Native Runtime Package 2.2                    Microsoft.DotNet.Native.Runtime                                                      2.2.28604.0                      winget
+Microsoft 365 - en-us                                        ARP\Machine\X64\O365HomePremRetail - en-us                                           16.0.20625.20142                 
+Microsoft Edge                                               Microsoft.Edge                                                                       158.0.4370.45                    winget
+Microsoft Edge                                               MSIX\Microsoft.MicrosoftEdge.Stable_158.0.4370.33_neutral__8wekyb3d8bbwe             158.0.4370.33                    
+Microsoft Photos                                             MSIX\Microsoft.Windows.Photos_2026.11090.22001.0_x64__8wekyb3d8bbwe                  2026.11090.22001.0               
+Microsoft Store                                              MSIX\Microsoft.WindowsStore_22610.1401.10.0_x64__8wekyb3d8bbwe                       22610.1401.10.0                  
+Microsoft Visual C++ 2015 UWP Desktop Runtime Package        Microsoft.VCLibs.Desktop.14                                                          14.0.33728.0                     winget
+Microsoft Visual C++ 2015 UWP Desktop Runtime Package        Microsoft.VCLibs.Desktop.14                                                          14.0.33728.0                     winget
+Microsoft Visual C++ 2015 UWP Runtime Package                Microsoft.VCLibs.14                                                                  14.0.33519.0                     winget
+Microsoft Visual C++ 2015 UWP Runtime Package                Microsoft.VCLibs.14                                                                  14.0.33519.0                     winget
+Microsoft Visual C++ v14 Redistributable (x64) - 14.50.35719 Microsoft.VCRedist.2015+.x64                                                         14.50.35719.0      14.52.37029.0 winget
+Microsoft Visual C++ v14 Redistributable (x86) - 14.50.35719 Microsoft.VCRedist.2015+.x86                                                         14.50.35719.0      14.52.37029.0 winget
+Microsoft.Office.ActionsServer                               MSIX\Microsoft.Office.ActionsServer_16.0.20625.20142_neutral__8wekyb3d8bbwe          16.0.20625.20142                 
+Microsoft.UI.Xaml.2.8                                        Microsoft.UI.Xaml.2.8                                                                8.2511.26001.0                   winget
+Microsoft.UI.Xaml.2.8                                        Microsoft.UI.Xaml.2.8                                                                8.2501.31001.0                   winget
+MPEG-2 Video Extension                                       MSIX\Microsoft.MPEG2VideoExtension_1.2.32.0_x64__8wekyb3d8bbwe                       1.2.32.0                         
+OfficePushNotificationsUtility                               MSIX\Microsoft.OfficePushNotificationUtility_16.0.20625.20142_neutral__8wekyb3d8bbwe 16.0.20625.20142                 
+Outlook for Windows                                          Microsoft.Outlook                                                                    1.2026.1103.200                  winget
+Raw Image Extension                                          MSIX\Microsoft.RawImageExtension_2.5.42.0_x64__8wekyb3d8bbwe                         2.5.42.0                         
+Snipping Tool                                                MSIX\Microsoft.ScreenSketch_11.2609.15.0_x64__8wekyb3d8bbwe                          11.2609.15.0                     
+Store Experience Host                                        MSIX\Microsoft.StorePurchaseApp_22609.1401.1.0_x64__8wekyb3d8bbwe                    22609.1401.1.0                   
+VP9 Video Extensions                                         MSIX\Microsoft.VP9VideoExtensions_1.2.20.0_x64__8wekyb3d8bbwe                        1.2.20.0                         
+Web Media Extensions                                         MSIX\Microsoft.WebMediaExtensions_2.1.51.0_x64__8wekyb3d8bbwe                        2.1.51.0                         
+WebP Image Extension                                         MSIX\Microsoft.WebpImageExtension_1.2.47.0_x64__8wekyb3d8bbwe                        1.2.47.0                         
+Windows Application Compatibility Enhancements               MSIX\Microsoft.ApplicationCompatibilityEnhancements_1.2511.9.0_x64__8wekyb3d8bbwe    1.2511.9.0                       
+Windows Calculator                                           MSIX\Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe                      11.2607.0.0                      
+Windows Notepad                                              MSIX\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe                        11.2609.11.0                     
+Windows Package Manager Source (winget) V2                   MSIX\Microsoft.Winget.Source_2026.1201.1343.51_neutral__8wekyb3d8bbwe                2026.1201.1343.51                
+Windows Security                                             MSIX\Microsoft.SecHealthUI_1000.26100.8036.0_x64__8wekyb3d8bbwe                      1000.26100.8036.0                
+WindowsAppRuntime.1.8                                        Microsoft.WindowsAppRuntime.1.8                                                      1.8.12                           winget
+WindowsAppRuntime.1.8                                        Microsoft.WindowsAppRuntime.1.8                                                      1.8.12                           winget
+WindowsAppRuntime.2                                          Microsoft.WindowsAppRuntime.2                                                        2.7.0.0                          winget
+WindowsAppRuntime.2                                          Microsoft.WindowsAppRuntime.2                                                        2.7.0.0                          winget
+WinFsp 2025                                                  WinFsp.WinFsp                                                                        2.1.25156          2.2.26323     winget

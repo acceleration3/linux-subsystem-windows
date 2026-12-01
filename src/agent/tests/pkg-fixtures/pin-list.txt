@@ -1,0 +1,4 @@
+Name                        Id                   Version    Source Pin type Pinned version
+------------------------------------------------------------------------------------------
+Everything 1.4.1.1032 (x64) voidtools.Everything 1.4.1.1032 winget Pinning  
+WinFsp 2025                 WinFsp.WinFsp        2.1.25156  winget Gating   2.1.*

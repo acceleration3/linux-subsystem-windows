@@ -1,0 +1,7 @@
+Name                                                         Id                           Version       Available     Source
+----------------------------------------------------------------------------------------------------------------------------
+App Installer                                                Microsoft.AppInstaller       1.29.379.0    1.29.380      winget
+Microsoft Visual C++ v14 Redistributable (x64) - 14.50.35719 Microsoft.VCRedist.2015+.x64 14.50.35719.0 14.52.37029.0 winget
+Microsoft Visual C++ v14 Redistributable (x86) - 14.50.35719 Microsoft.VCRedist.2015+.x86 14.50.35719.0 14.52.37029.0 winget
+3 upgrades available.
+1 package(s) have pins that prevent upgrade. Use the 'winget pin' command to view and edit pins. Using the '--include-pinned' argument may show more results.

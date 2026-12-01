@@ -1,0 +1,47 @@
+Found Spotify - Music and Podcasts [9NCBCSZSJRSB]
+Version: Unknown
+Publisher: Spotify AB
+Publisher Url: https://www.spotify.com
+Description:
+  Love music and podcasts? Play your favorite songs, podcasts and albums on Windows with Spotify.
+   
+  Stream the tracks you love instantly, browse the charts or fire up curated playlists in every genre and mood. Discover new music too, with awesome playlists built just for you.
+  
+  Stay productive and focused with the perfect playlist or podcast via Focus Timer, available in the Clock app. You can also access Spotify to listen to your favorite podcast or playlist by opening the Game Bar (tap windows + G to launch)
+   
+  Spotify also offers 5+ million podcast titles, including originals and exclusives that you can't find anywhere else.
+  Listen free, or get ad-free music listening with Premium.
+  
+   
+  Spotify Free features:
+  • Play songs, albums, playlists and podcasts
+  • Listen to your favorite artists
+  • Create playlists with your favorite music 
+  • Enjoy your personal Discover Weekly playlist every week
+  • Collaborate on playlists and see what your friends are playing
+  • Find nearby events and gigs by your favorite artists
+  
+  Spotify Premium features:
+  • Download music for offline listening
+  • Enjoy high-quality audio
+  • Enjoy unlimited skips and full on-demand playback
+  • Listen to the music you love, ad-free
+  • No commitment - cancel any time you like
+  • Get 15 hours of audiobooks every month. Audiobooks in Premium are currently available in Australia, New Zealand, the UK, Ireland, the US & Canada. Discover 350,000+, 15 hours/month of available listening for Premium Individual subscribers and Duo & Family plan managers.
+  
+  Get 3 months free of Spotify Premium with Microsoft Rewards. Terms and conditions apply. Visit https://spoti.fi/microsoft-rewards for more details and to claim the offer.
+License: https://www.spotify.com/legal/end-user-agreement/
+Privacy Url: https://www.spotify.com/legal/privacy-policy/
+Copyright: Spotify ®
+Agreements:
+  Category: Music
+  Pricing: Freemium
+  Free Trial: No
+  Age Ratings: 12
+  Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction
+  Seizure Warning: https://aka.ms/microsoft-store-seizure-warning
+  Store License Terms: https://aka.ms/microsoft-store-license
+Installer:
+  Installer Type: msstore
+  Store Product Id: 9NCBCSZSJRSB
+  Offline Distribution Supported: true

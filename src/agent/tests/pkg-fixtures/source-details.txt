@@ -1,0 +1,10 @@
+Field       Value
+--------------------------------------------------
+Name        winget
+Type        Microsoft.PreIndexed.Package
+Argument    https://cdn.winget.microsoft.com/cache
+Data        Microsoft.Winget.Source_8wekyb3d8bbwe
+Identifier  Microsoft.Winget.Source_8wekyb3d8bbwe
+Trust Level Trusted|StoreOrigin
+Explicit    false
+Updated     2026-12-01 14:07:35.000

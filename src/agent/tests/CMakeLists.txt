@@ -41,3 +41,21 @@ add_executable(lsw_agent_upload_test
 target_include_directories(lsw_agent_upload_test PRIVATE ../include)
 target_link_libraries(lsw_agent_upload_test PRIVATE LSW::CompileOptions LSW::LinkProto)
 add_test(NAME lsw_agent_upload_test COMMAND lsw_agent_upload_test)
+
+add_executable(lsw_agent_pkg_test
+    pkg_test.cpp
+    ../src/pkg/winget_table.cpp
+    ../src/pkg/winget_output.cpp
+    ../src/pkg/winget_stream.cpp
+    ../src/pkg/winget_exit.cpp
+    ../src/pkg/winget_command.cpp
+    ../src/pkg/package_job.cpp
+    ../src/pkg/job_book.cpp
+    ../src/pkg/self_guard.cpp)
+target_include_directories(lsw_agent_pkg_test PRIVATE ../include)
+target_compile_definitions(lsw_agent_pkg_test PRIVATE
+    LSW_PKG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/pkg-fixtures")
+target_link_libraries(lsw_agent_pkg_test PRIVATE
+    LSW::CompileOptions
+    nlohmann_json::nlohmann_json)
+add_test(NAME lsw_agent_pkg_test COMMAND lsw_agent_pkg_test)

@@ -1,0 +1,38 @@
+Found Everything [voidtools.Everything]
+Version: 1.4.1.1032
+Publisher: voidtools
+Publisher Url: https://www.voidtools.com/
+Publisher Support Url: https://www.voidtools.com/support/everything/
+Author: David Carpenter
+Moniker: everything
+Description: Everything is a search engine that locates files and folders by filename instantly for Windows. Unlike Windows search Everything initially displays every file and folder on your computer (hence the name Everything). You type in a search filter to limit what files and folders are displayed.
+Homepage: https://www.voidtools.com/
+License: MIT
+License Url: https://www.voidtools.com/License.txt
+Privacy Url: https://www.voidtools.com/privacy
+Copyright: © 2026 voidtools
+Release Notes:
+  fixed a security issue with launching files ending with a dot (.)
+  	fixed an issue with the msi installer not stopping Everything.
+Release Notes Url: https://www.voidtools.com/Changes.txt
+Documentation:
+  FAQ: https://www.voidtools.com/faq/
+Tags:
+  directory
+  etpserver
+  file
+  file-search
+  filesearch
+  filesystem
+  find
+  folder
+  ftpserver
+  httpserver
+  indexing
+  search
+Installer:
+  Installer Type: wix
+  Installer Url: https://www.voidtools.com/Everything-1.4.1.1032.x64.msi
+  Installer SHA256: 4e7a80885aab8566b750c56a2a2b3e7c3c1f4920bcc53777e07f5eeb9e1f7485
+  Release Date: 2026-01-23
+  Offline Distribution Supported: true

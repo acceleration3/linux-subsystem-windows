@@ -1,0 +1,7 @@
+Found Everything [voidtools.Everything] Version 1.4.1.1032
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://www.voidtools.com/Everything-1.4.1.1032.x64.msi
+Successfully verified installer hash
+Starting package install...
+Successfully installed
