@@ -122,6 +122,12 @@ void serve_packages(FakeAgent& agent) {
     });
     agent.on("pkg_start", [](const json&) { return json{{"job", "j9"}}; });
     agent.on("pkg_jobs", [](const json& p) {
+        if (!p.contains("job")) {
+            json cancelled = job_json("jc");
+            cancelled["items"] = json::array(
+                {{{"id", "Microsoft.VisualStudioCode"}, {"action", "install"}, {"state", "cancelled"}}});
+            return json{{"jobs", json::array({job_json("j1"), cancelled})}};
+        }
         return json{{"jobs", json::array({job_json(p.value("job", std::string{"j1"}))})}};
     });
     agent.on("pkg_job_log", [](const json&) {
@@ -357,6 +363,9 @@ void cli_tests() {
     check(r.code == ExitCode::Done && last(agent, "pkg_pin")["remove"] == true, "unpin");
     r = run(guest, config.path(), {"jobs"});
     check(r.code == ExitCode::Done && r.out.contains("j1"), "jobs");
+    const auto cancelled_row = r.out.split(QLatin1Char('\n')).filter(QStringLiteral("jc\t"));
+    check(cancelled_row.size() == 1 && cancelled_row.first().contains(QStringLiteral("\tcli\tcancelled\t")),
+          "a cancelled job is listed as cancelled, not done");
     r = run(guest, config.path(), {"jobs", "j1"});
     check(r.code == ExitCode::Done && last(agent, "pkg_jobs")["job"] == "j1", "jobs <job>");
     r = run(guest, config.path(), {"log", "j1", "0"});

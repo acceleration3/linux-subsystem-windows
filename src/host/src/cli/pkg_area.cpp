@@ -132,6 +132,9 @@ QString job_state(const pkg::Job& job) {
     if (job.failed() > 0) {
         return QStringLiteral("failed");
     }
+    if (job.count(pkg::ItemState::Cancelled) > 0) {
+        return QStringLiteral("cancelled");
+    }
     return job.restart_needed() ? QStringLiteral("restart needed") : QStringLiteral("done");
 }
 
