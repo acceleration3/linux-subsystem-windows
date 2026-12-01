@@ -4,6 +4,7 @@
 #include "lsw/host/manager/package_widgets.hpp"
 #include "lsw/host/manager/warning_strip.hpp"
 #include "lsw/host/services/packages_service.hpp"
+#include "lsw/host/services/winget/categories.hpp"
 #include "lsw/host/ui/flow_layout.hpp"
 #include "lsw/host/ui/line_icon.hpp"
 #include "lsw/host/ui/segmented_control.hpp"
@@ -17,6 +18,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
@@ -55,7 +57,7 @@ QString age(const QDateTime& when) {
 }  // namespace
 
 PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
-    : QWidget(parent), service_(service) {
+    : QWidget(parent), service_(service), logos_(new LogoBook(service, this)) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -70,9 +72,11 @@ PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
     stack_ = new QStackedWidget;
     stack_->addWidget(build_discover());
     details_ = new PackageDetailsView(service_);
+    details_->set_logos(logos_);
     installed_ = new PackagesInstalledView(service_);
     activity_ = new PackagesActivityView(service_);
     packs_ = new PackagesPacksView(service_);
+    packs_->set_logos(logos_);
     stack_->addWidget(details_);
     stack_->addWidget(installed_);
     stack_->addWidget(activity_);
@@ -83,9 +87,20 @@ PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
             [this] { show_view(before_details_); });
     connect(details_, &PackageDetailsView::category_requested, this,
             [this](const QString& category) {
+                set_browsing(false);
                 set_category(category);
                 show_view(View::Discover);
             });
+    connect(browse_, &PackagesBrowseView::details_requested, this,
+            [this](const QString& id, const QString& source) {
+                details_->show_package(id, source);
+                show_view(View::Details);
+            });
+    connect(&service_, &PackagesService::catalog_changed, this, [this] {
+        refresh_index_note();
+        refresh_browse_chips();
+        Q_EMIT summary_changed();
+    });
     connect(details_, &PackageDetailsView::activity_requested, this,
             [this] { show_view(View::Activity); });
     connect(installed_, &PackagesInstalledView::details_requested, this,
@@ -211,16 +226,55 @@ QWidget* PackagesPage::build_top() {
     search_ = new SearchField(QStringLiteral("Search by name, id, publisher or tag"), false);
     column->addWidget(search_);
     connect(search_->edit(), &QLineEdit::textChanged, this, [this] {
+        if (browsing_) {
+            browse_->set_search(search_->edit()->text());
+            return;
+        }
         live_hits_.clear();
         live_query_.clear();
         refresh_grid();
     });
     connect(search_->edit(), &QLineEdit::returnPressed, this, [this] {
-        if (!search_->edit()->text().trimmed().isEmpty() &&
+        if (!browsing_ && !search_->edit()->text().trimmed().isEmpty() &&
             service_.search_catalog(search_->edit()->text(), category_).isEmpty()) {
             search_winget();
         }
     });
+
+    mode_row_ = new QWidget;
+    auto* mode_row = new QHBoxLayout(mode_row_);
+    mode_row->setContentsMargins(0, 0, 0, 0);
+    mode_row->setSpacing(10);
+    mode_ = new ui::SegmentedControl;
+    mode_->set_options(
+        {{QStringLiteral("LSW picks"), {}, 0}, {QStringLiteral("Browse all of winget"), {}, 1}});
+    mode_->set_current(0);
+    connect(mode_, &ui::SegmentedControl::chosen, this,
+            [this](const QVariant& value) { set_browsing(value.toInt() == 1); });
+    mode_row->addWidget(mode_);
+    index_note_ = Widgets::meta({});
+    mode_row->addWidget(index_note_, 1);
+    column->addWidget(mode_row_);
+
+    browse_chips_box_ = new QWidget;
+    auto* browse_chips = new ui::FlowLayout(browse_chips_box_, ui::FlowLayout::Mode::Wrap, 6, 6);
+    browse_chips->setContentsMargins(0, 0, 0, 0);
+    QVector<QPair<QString, QString>> keys{{QString{}, QStringLiteral("All")}};
+    for (const auto& category : services::winget::Categories::all()) {
+        keys.push_back({category.key, category.label});
+    }
+    keys.push_back({QStringLiteral("letters"), QStringLiteral("A–Z")});
+    keys.push_back({QStringLiteral("publishers"), QStringLiteral("Publishers")});
+    for (const auto& [key, label] : keys) {
+        const bool counted = key != QLatin1String("letters") && key != QLatin1String("publishers");
+        auto* chip = new CategoryChip(label, counted ? 0 : -1);
+        chip->setProperty("browse", key);
+        browse_chips->addWidget(chip);
+        browse_chips_.push_back(chip);
+        const QString target = key;
+        connect(chip, &QAbstractButton::clicked, this, [this, target] { browse_to(target); });
+    }
+    browse_chips_box_->setVisible(false);
 
     chips_box_ = new QWidget;
     auto* chips = new ui::FlowLayout(chips_box_, ui::FlowLayout::Mode::Wrap, 6, 6);
@@ -236,6 +290,7 @@ QWidget* PackagesPage::build_top() {
                 [this, category] { set_category(category); });
     }
     column->addWidget(chips_box_);
+    column->addWidget(browse_chips_box_);
     return top_;
 }
 
@@ -263,7 +318,9 @@ QWidget* PackagesPage::build_discover() {
     head->addStretch(1);
     head->addWidget(pk_label(QStringLiteral("Sort"), "PkSortLabel"));
     sort_ = new QComboBox;
-    sort_->addItems({QStringLiteral("Popular"), QStringLiteral("Name")});
+    sort_->addItems({QStringLiteral("Suggested"), QStringLiteral("Name")});
+    sort_->setToolTip(QStringLiteral("Suggested is LSW's own order; winget publishes no download "
+                                     "counts, so nothing here is sorted by popularity."));
     Widgets::compact(sort_);
     head->addWidget(sort_);
     connect(sort_, &QComboBox::currentIndexChanged, this, &PackagesPage::refresh_grid);
@@ -315,13 +372,36 @@ QWidget* PackagesPage::build_discover() {
         more_text_ = pk_label({}, "PkMoreText");
         more_text_->setAttribute(Qt::WA_TransparentForMouseEvents);
         row->addWidget(more_text_, 1);
-        auto* meta = Widgets::meta(QStringLiteral("runs winget search in Windows"));
+        auto* meta = Widgets::meta(QStringLiteral("winget's index on this computer"));
         meta->setAttribute(Qt::WA_TransparentForMouseEvents);
         row->addWidget(meta);
         more_->setMinimumHeight(40);
     }
-    connect(more_, &QPushButton::clicked, this, &PackagesPage::search_winget);
+    connect(more_, &QPushButton::clicked, this, [this] { search_winget(); });
     column->addWidget(more_);
+
+    store_ = new QPushButton;
+    store_->setObjectName(QStringLiteral("PkMore"));
+    store_->setCursor(Qt::PointingHandCursor);
+    {
+        auto* row = new QHBoxLayout(store_);
+        row->setContentsMargins(12, 0, 12, 0);
+        row->setSpacing(10);
+        auto* glyph = new QLabel;
+        glyph->setPixmap(LineIcon::icon(LineIcon::Shape::Search).pixmap(16, 16));
+        glyph->setAttribute(Qt::WA_TransparentForMouseEvents);
+        row->addWidget(glyph);
+        store_text_ = pk_label({}, "PkMoreText");
+        store_text_->setAttribute(Qt::WA_TransparentForMouseEvents);
+        row->addWidget(store_text_, 1);
+        auto* meta = Widgets::meta(QStringLiteral("runs winget search in Windows"));
+        meta->setAttribute(Qt::WA_TransparentForMouseEvents);
+        row->addWidget(meta);
+        store_->setMinimumHeight(40);
+    }
+    connect(store_, &QPushButton::clicked, this,
+            [this] { search_winget(QStringLiteral("msstore")); });
+    column->addWidget(store_);
 
     live_box_ = new QWidget;
     auto* live_column = new QVBoxLayout(live_box_);
@@ -341,9 +421,98 @@ QWidget* PackagesPage::build_discover() {
     column->addStretch(1);
 
     scroll->setWidget(list);
-    columns->addWidget(scroll, 1);
+    discover_stack_ = new QStackedWidget;
+    discover_stack_->addWidget(scroll);
+    browse_ = new PackagesBrowseView(service_, *logos_);
+    discover_stack_->addWidget(browse_);
+    columns->addWidget(discover_stack_, 1);
     columns->addWidget(build_queue());
     return body;
+}
+
+void PackagesPage::set_browsing(bool browsing) {
+    const bool first = browsing && !browsing_ && browse_->page().rows.isEmpty();
+    browsing_ = browsing;
+    mode_->set_current(browsing ? 1 : 0);
+    discover_stack_->setCurrentIndex(browsing ? 1 : 0);
+    search_->edit()->setPlaceholderText(
+        browsing ? QStringLiteral("Search all of winget by name, id, moniker, tag or command")
+                 : QStringLiteral("Search by name, id, publisher or tag"));
+    if (browsing) {
+        browse_->set_search(search_->edit()->text());
+        refresh_browse_chips();
+        if (first) {
+            browse_to(browse_chip_);
+        }
+    } else {
+        refresh_grid();
+    }
+    show_view(View::Discover);
+}
+
+void PackagesPage::browse_to(const QString& chip) {
+    browse_chip_ = chip;
+    if (chip == QLatin1String("letters")) {
+        browse_->show_letters();
+    } else if (chip == QLatin1String("publishers")) {
+        browse_->show_publishers();
+    } else {
+        browse_->show_category(chip);
+    }
+    for (auto* each : browse_chips_) {
+        each->setChecked(each->property("browse").toString() == chip);
+    }
+}
+
+void PackagesPage::refresh_browse_chips() {
+    for (auto* each : browse_chips_) {
+        each->setChecked(each->property("browse").toString() == browse_chip_);
+    }
+    if (!browsing_) {
+        return;
+    }
+    service_.categories(
+        [this](const PackagesService::Reply<QVector<PackagesService::Count>>& reply) {
+            if (!reply.ok()) {
+                return;
+            }
+            int all = 0;
+            if (const auto index = service_.winget().index()) {
+                for (const auto& entry : index->entries()) {
+                    all += entry.variant ? 0 : 1;
+                }
+            }
+            for (auto* each : browse_chips_) {
+                const QString key = each->property("browse").toString();
+                if (key.isEmpty()) {
+                    each->set_count(all);
+                }
+                for (const auto& category : reply.value) {
+                    if (category.key == key) {
+                        each->set_count(category.count);
+                    }
+                }
+            }
+        });
+}
+
+void PackagesPage::refresh_index_note() {
+    const auto status = service_.catalog_status();
+    QString note;
+    if (status.state == QLatin1String("ready")) {
+        note = QStringLiteral("%1 packages in winget's index on this computer · works with Windows "
+                              "off")
+                   .arg(QLocale().toString(status.packages));
+        if (status.fetched_at.isValid()) {
+            note += QStringLiteral(" · checked %1").arg(age(status.fetched_at.toLocalTime()));
+        }
+    } else if (status.state == QLatin1String("loading")) {
+        note = QStringLiteral("fetching winget's index…");
+    } else if (status.state == QLatin1String("unavailable")) {
+        note = QStringLiteral("winget's index could not be fetched: %1").arg(status.error);
+    }
+    index_note_->setText(note);
+    index_note_->setToolTip(QStringLiteral("Kept in %1").arg(status.dir));
 }
 
 QWidget* PackagesPage::build_queue() {
@@ -460,6 +629,11 @@ QString PackagesPage::name_of(const QString& id) const {
     if (const auto* have = service_.installed_entry(id)) {
         return have->name;
     }
+    if (const auto index = service_.winget().index()) {
+        if (const auto* entry = index->find(id)) {
+            return entry->name;
+        }
+    }
     return names_.value(id.toLower(), id);
 }
 
@@ -503,7 +677,12 @@ void PackagesPage::show_view(View view) {
     }
     top_->setVisible(view != View::Details);
     search_->setVisible(view == View::Discover);
-    chips_box_->setVisible(view == View::Discover);
+    mode_row_->setVisible(view == View::Discover);
+    chips_box_->setVisible(view == View::Discover && !browsing_);
+    browse_chips_box_->setVisible(view == View::Discover && browsing_);
+    if (view == View::Discover) {
+        refresh_index_note();
+    }
     top_->layout()->setContentsMargins(14, 12, 14, view == View::Discover ? 11 : 12);
     if ((view == View::Installed || view == View::Updates) && service_.online() &&
         service_.status().available && !service_.installed_loaded()) {
@@ -560,9 +739,9 @@ void PackagesPage::refresh_banner() {
         banner_->set_message(false,
                              guest_running_ ? QStringLiteral("Windows is starting.")
                                             : QStringLiteral("Windows is off."),
-                             QStringLiteral("Searching the catalog works now. Installing, and "
-                                            "anything that asks winget, waits for Windows. The "
-                                            "queue is kept."));
+                             QStringLiteral("Search, Browse and details work now from winget's "
+                                            "index on this computer. Installing waits for "
+                                            "Windows; the queue is kept."));
         if (!guest_running_) {
             connect(banner_->add_button(QStringLiteral("Start Windows"), Theme::Role::kGo),
                     &QPushButton::clicked, this, &PackagesPage::start_requested);
@@ -610,6 +789,7 @@ void PackagesPage::add_card(CardGrid* grid, const pkg::CatalogEntry& entry) {
     }
     data.queued = service_.queued(entry.id);
     auto* card = new PackageCard(data);
+    logos_->apply(card->tile(), entry.id);
     connect(card, &PackageCard::toggled, this, [this](const QString& id) {
         QMetaObject::invokeMethod(
             this, [this, id] { service_.toggle_queued({id, {}, {}}); }, Qt::QueuedConnection);
@@ -653,15 +833,23 @@ void PackagesPage::refresh_grid() {
     none_->setVisible(!query.isEmpty() && entries.isEmpty());
     more_->setVisible(!query.isEmpty() && live_query_ != query);
     more_text_->setText(QStringLiteral("Search all of winget for “%1”").arg(query));
+    store_->setVisible(!query.isEmpty() && live_query_ != query + QStringLiteral(" msstore"));
+    store_text_->setText(QStringLiteral("Search the Microsoft Store for “%1”").arg(query));
 
     live_grid_->clear();
-    const bool live = !live_query_.isEmpty() && live_query_ == query;
+    const bool live = !live_query_.isEmpty() &&
+                      (live_query_ == query || live_query_ == query + QStringLiteral(" msstore"));
+    live_head_->setText(live_query_.endsWith(QLatin1String(" msstore"))
+                            ? QStringLiteral("From the Microsoft Store")
+                            : QStringLiteral("From winget"));
     live_box_->setVisible(live);
     if (!live) {
         return;
     }
     if (live_busy_) {
-        live_state_->setText(QStringLiteral("asking winget in Windows…"));
+        live_state_->setText(live_query_.endsWith(QLatin1String(" msstore"))
+                                 ? QStringLiteral("asking winget in Windows…")
+                                 : QStringLiteral("reading winget's index…"));
     }
     int shown = 0;
     for (const auto& hit : live_hits_) {
@@ -672,8 +860,10 @@ void PackagesPage::refresh_grid() {
         PackageCard::Data data;
         data.id = hit.id;
         data.name = hit.name;
-        data.publisher = hit.source == QLatin1String("msstore") ? QStringLiteral("Microsoft Store")
-                                                                : QStringLiteral("winget");
+        data.publisher = hit.source == QLatin1String("msstore")
+                             ? QStringLiteral("Microsoft Store")
+                             : names_.value(QStringLiteral("publisher/") + hit.id.toLower(),
+                                            QStringLiteral("winget"));
         data.color = color_of(hit.id);
         data.version = hit.version;
         data.source = hit.source;
@@ -683,6 +873,8 @@ void PackagesPage::refresh_grid() {
         }
         data.queued = service_.queued(hit.id);
         auto* card = new PackageCard(data);
+        logos_->apply(card->tile(), hit.id,
+                      hit.source == QLatin1String("winget") ? QString{} : hit.source);
         const QString source = hit.source;
         connect(card, &PackageCard::toggled, this, [this, source](const QString& id) {
             QMetaObject::invokeMethod(
@@ -711,17 +903,20 @@ void PackagesPage::refresh_grid() {
     }
 }
 
-void PackagesPage::search_winget() {
+void PackagesPage::search_winget(const QString& source) {
     const QString query = search_->edit()->text().trimmed();
     if (query.isEmpty()) {
         return;
     }
-    live_query_ = query;
+    const bool store = source == QLatin1String("msstore");
+    const QString key = store ? query + QStringLiteral(" msstore") : query;
+    live_query_ = key;
     live_hits_.clear();
-    if (!service_.online()) {
+    if (store && !service_.online()) {
         live_busy_ = false;
         refresh_grid();
-        live_state_->setText(QStringLiteral("Windows is off: start it to search all of winget"));
+        live_state_->setText(
+            QStringLiteral("Windows is off: start it to search the Microsoft Store"));
         Q_EMIT start_requested();
         return;
     }
@@ -730,9 +925,10 @@ void PackagesPage::search_winget() {
     PackagesService::FindQuery find;
     find.query = query;
     find.live = true;
+    find.source = source;
     service_.find(
-        find, [this, query](const PackagesService::Reply<QVector<PackagesService::Found>>& reply) {
-            if (live_query_ != query) {
+        find, [this, key](const PackagesService::Reply<QVector<PackagesService::Found>>& reply) {
+            if (live_query_ != key) {
                 return;
             }
             live_busy_ = false;
@@ -741,11 +937,21 @@ void PackagesPage::search_winget() {
                 if (!found.from_catalog) {
                     live_hits_.push_back({found.id, found.name, found.version, found.source, {}});
                     names_.insert(found.id.toLower(), found.name);
+                    if (!found.publisher.isEmpty()) {
+                        names_.insert(QStringLiteral("publisher/") + found.id.toLower(),
+                                      found.publisher);
+                    }
                 }
             }
             refresh_grid();
             if (!reply.ok() && reply.failure != PackagesService::Failure::NoMatch) {
-                live_state_->setText(reply.error);
+                live_state_->setText(reply.failure == PackagesService::Failure::Offline
+                                         ? QStringLiteral("winget's index is not here yet and "
+                                                          "Windows is off: start it to search")
+                                         : reply.error);
+                if (reply.failure == PackagesService::Failure::Offline) {
+                    Q_EMIT start_requested();
+                }
             }
         });
 }
@@ -768,7 +974,9 @@ void PackagesPage::refresh_queue() {
         line->setContentsMargins(6, 6, 6, 6);
         line->setSpacing(9);
         const QString name = name_of(ref.id);
-        line->addWidget(new PackageTile(PackageTile::Size::Small, name, color_of(ref.id)));
+        auto* tile = new PackageTile(PackageTile::Size::Small, name, color_of(ref.id));
+        logos_->apply(tile, ref.id, ref.source);
+        line->addWidget(tile);
         auto* who = new QVBoxLayout;
         who->setSpacing(0);
         auto* title = pk_label(name, "PkQueueName");
@@ -850,7 +1058,7 @@ void PackagesPage::refresh_queue() {
 
 QString PackagesPage::summary() const {
     if (!service_.online()) {
-        return QStringLiteral("Windows is off · the catalog works without it");
+        return QStringLiteral("Windows is off · search, browse and details work without it");
     }
     const pkg::Status& status = service_.status();
     if (status.too_old) {
@@ -907,7 +1115,7 @@ QStringList PackagesPage::status_facts() const {
     QStringList facts;
     facts << (status.available ? QStringLiteral("winget %1 in Windows").arg(status.winget_version)
                                : QStringLiteral("winget not available"));
-    facts << QStringLiteral("catalog LSW picks + live winget search");
+    facts << QStringLiteral("catalog LSW picks + winget's index on this computer");
     facts << QStringLiteral("runs as %1, elevated only when a package needs it")
                  .arg(service_.user_name());
     return facts;

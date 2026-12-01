@@ -10,9 +10,11 @@
 #include "lsw/host/ui/widgets.hpp"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -22,12 +24,15 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 
 using lsw::host::link::AgentRpcClient;
+using lsw::host::manager::LogoBook;
 using lsw::host::manager::NavRail;
 using lsw::host::manager::PackageCard;
+using lsw::host::manager::PackagesBrowseView;
 using lsw::host::manager::PackagesPage;
 using lsw::host::services::PackagesService;
 using lsw::host::ui::Theme;
@@ -568,6 +573,120 @@ void page_tests(const QString& shots) {
 
 }  // namespace
 
+QString fixture(const QString& name) {
+    return QDir(QStringLiteral(LSW_WINGET_FIXTURES)).filePath(name);
+}
+
+QByteArray red_png() {
+    QImage image(32, 32, QImage::Format_ARGB32);
+    image.fill(QColor(0xe0, 0x40, 0x30));
+    QByteArray out;
+    QBuffer buffer(&out);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return out;
+}
+
+// Discover's Browse with Windows off: winget's index from a canned CDN, a page of cards, the
+// tag chips, A–Z, Publishers, the pager, and a logo on Everything's card.
+void browse_tests(const QString& shots) {
+    QTemporaryDir config;
+    auto web = std::make_shared<FakeFetcher>();
+    const QString cdn = QStringLiteral("https://cdn.winget.microsoft.com/cache/");
+    web->answer_file(cdn + QStringLiteral("source2.msix"), fixture(QStringLiteral("source2.msix")));
+    web->answer_file(
+        cdn + QStringLiteral("packages/voidtools.Everything/c8383de5/versionData.mszyml"),
+        fixture(QStringLiteral("voidtools.Everything.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/v/voidtools/Everything/1.4.1.1032/16cd"),
+                     fixture(QStringLiteral("voidtools.Everything.manifest.yaml")));
+    lsw::host::services::winget::WebFetcher::Response icon;
+    icon.status = 200;
+    icon.body = red_png();
+    web->answer(
+        lsw::host::services::winget::PackageLogos::favicon_url(QStringLiteral("voidtools.com")),
+        icon);
+    AgentRpcClient rpc;
+    PackagesService service(
+        rpc, QDir(config.path()).filePath(QStringLiteral("packs")),
+        PackagesService::HostCatalog{QDir(config.path()).filePath(QStringLiteral("cache")), web});
+    Frame frame;
+    frame_page(frame, service);
+    PackagesPage& page = *frame.page;
+    PackagesBrowseView* browse = page.browse();
+    page.set_browsing(true);
+    check(wait_for([&] { return !browse->busy() && browse->page().total > 0; }),
+          "Browse lists all of winget with Windows off");
+    int variants = 0;
+    for (const auto& entry : service.winget().index()->entries()) {
+        variants += entry.variant ? 1 : 0;
+    }
+    check(variants > 0 && browse->page().total == 49 - variants && browse->page().pages == 1,
+          "every package once, language builds folded");
+    page.browse_to(QStringLiteral("browsers"));
+    check(wait_for([&] { return !browse->busy() && browse->page().title == "Browsers"; }),
+          "a category chip shows its packages");
+    const int browsers = browse->page().total;
+    auto chips = page.findChildren<QAbstractButton*>();
+    const bool counted = std::any_of(chips.begin(), chips.end(), [&](QAbstractButton* chip) {
+        return chip->isVisible() && chip->text() == QStringLiteral("Browsers") && chip->isChecked();
+    });
+    check(counted, "its chip is checked");
+    auto* firefox =
+        find<PackageCard>(&page, [](PackageCard* c) { return c->id() == "Mozilla.Firefox"; });
+    check(firefox != nullptr && firefox->isVisible(), "Firefox has a card");
+    if (firefox != nullptr) {
+        Q_EMIT firefox->toggled(firefox->id());
+        settle();
+        check(service.queued(QStringLiteral("Mozilla.Firefox")), "a Browse card queues");
+    }
+    shoot(frame, shots, QStringLiteral("packages-7-browse"));
+    browse->set_tag(QStringLiteral("privacy"));
+    check(wait_for([&] { return !browse->busy() && browse->page().title.contains("privacy"); }),
+          "a tag chip narrows the category");
+    check(browse->page().total < browsers, "to fewer packages");
+    page.browse_to(QStringLiteral("letters"));
+    browse->show_letters(QStringLiteral("V"));
+    check(wait_for([&] { return !browse->busy() && browse->page().title == "Starting with V"; }),
+          "A–Z lists a letter");
+    page.browse_to(QStringLiteral("publishers"));
+    check(wait_for([&] {
+              return !browse->busy() && find<QAbstractButton>(&page, [](QAbstractButton* c) {
+                                            return c->isVisible() &&
+                                                   c->text() == QStringLiteral("Microsoft");
+                                        }) != nullptr;
+          }),
+          "Publishers lists the publishers");
+    shoot(frame, shots, QStringLiteral("packages-8-publishers"));
+    browse->show_publishers(QStringLiteral("voidtools"));
+    check(wait_for([&] { return !browse->busy() && browse->page().total == 1; }),
+          "a publisher's packages");
+    check(wait_for([&] {
+              auto* card = find<PackageCard>(
+                  &page, [](PackageCard* c) { return c->id() == "voidtools.Everything"; });
+              if (card == nullptr || card->tile() == nullptr) {
+                  return false;
+              }
+              const QImage shot = card->tile()->grab().toImage();
+              const QColor mid = shot.pixelColor(shot.width() / 2, shot.height() / 2);
+              return mid.red() > 180 && mid.green() < 120;
+          }),
+          "Everything's card shows its logo");
+    QPixmap logo = LogoBook::pixmap_of(red_png());
+    check(!logo.isNull() && logo.width() == 32, "a logo decodes");
+    page.browse_to({});
+    browse->set_sort(PackagesService::Sort::Released);
+    check(wait_for([&] { return !browse->busy(); }, 8000) && browse->error().isEmpty(),
+          "sorting all of it by release date works");
+    page.set_browsing(false);
+    check(page.findChildren<PackageCard*>().size() >= 44, "LSW picks come back");
+    page.open_details(QStringLiteral("voidtools.Everything"));
+    check(wait_for([&] { return page.details()->details().has_value(); }),
+          "details load with Windows off");
+    check(page.details()->details()->origin == QStringLiteral("index"),
+          "from the manifest on this computer");
+    shoot(frame, shots, QStringLiteral("packages-9-details-windows-off"));
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     Theme::apply();
@@ -576,6 +695,7 @@ int main(int argc, char** argv) {
         QDir().mkpath(shots);
     }
     page_tests(shots);
+    browse_tests(shots);
     std::printf("%s\n", g_failures == 0 ? "PASS" : "FAILED");
     return g_failures == 0 ? 0 : 1;
 }

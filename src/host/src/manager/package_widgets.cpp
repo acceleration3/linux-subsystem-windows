@@ -1,18 +1,21 @@
 #include "lsw/host/manager/package_widgets.hpp"
 
 #include "lsw/host/services/package_catalog.hpp"
+#include "lsw/host/services/packages_service.hpp"
 #include "lsw/host/ui/elided_label.hpp"
 #include "lsw/host/ui/status_pill.hpp"
 #include "lsw/host/ui/theme.hpp"
 #include "lsw/host/ui/widgets.hpp"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QClipboard>
 #include <QEvent>
 #include <QFocusEvent>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -173,11 +176,12 @@ void PackageTile::paintEvent(QPaintEvent*) {
     }
     painter.setPen(Qt::NoPen);
     if (!icon_.isNull()) {
-        painter.setBrush(Theme::color(Theme::Color::kRaised));
+        painter.setBrush(QColor(0xe9, 0xed, 0xf4));
         painter.drawRoundedRect(box, radius, radius);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
         const QRectF inner = box.adjusted(box.width() * 0.14, box.height() * 0.14,
                                           -box.width() * 0.14, -box.height() * 0.14);
-        painter.drawPixmap(inner.toRect(), icon_);
+        painter.drawPixmap(inner, icon_, QRectF(icon_.rect()));
         return;
     }
     painter.setBrush(color_);
@@ -241,7 +245,8 @@ PackageCard::PackageCard(const Data& data, QWidget* parent) : QFrame(parent), id
 
     auto* top = new QHBoxLayout;
     top->setSpacing(10);
-    top->addWidget(new PackageTile(PackageTile::Size::Medium, data.name, data.color));
+    tile_ = new PackageTile(PackageTile::Size::Medium, data.name, data.color);
+    top->addWidget(tile_);
     auto* who = new QVBoxLayout;
     who->setSpacing(1);
     auto* name = new ui::ElidedLabel(data.name);
@@ -359,9 +364,8 @@ void CategoryChip::set_count(int count) {
 QSize CategoryChip::sizeHint() const {
     const QFontMetrics label(font());
     const QFontMetrics note(mono(10));
-    return {label.horizontalAdvance(text()) + 5 + note.horizontalAdvance(QString::number(count_)) +
-                22,
-            label.height() + 8};
+    const int counted = count_ < 0 ? 0 : 5 + note.horizontalAdvance(QString::number(count_));
+    return {label.horizontalAdvance(text()) + counted + 22, label.height() + 8};
 }
 
 void CategoryChip::paintEvent(QPaintEvent*) {
@@ -386,6 +390,9 @@ void CategoryChip::paintEvent(QPaintEvent*) {
                                         : Theme::Color::kFgDim));
     painter.drawText(QRect(x, 0, label.horizontalAdvance(text()), height()), Qt::AlignVCenter,
                      text());
+    if (count_ < 0) {
+        return;
+    }
     x += label.horizontalAdvance(text()) + 5;
     painter.setFont(mono(10));
     painter.setPen(Theme::color(on ? "#d08a46" : Theme::Color::kFgFaint));
@@ -593,6 +600,73 @@ void JobBar::paintEvent(QPaintEvent*) {
         return;
     }
     painter.fillRect(QRectF(box.left(), box.top(), box.width() * fraction_, box.height()), fill);
+}
+
+LogoBook::LogoBook(services::PackagesService& service, QObject* parent)
+    : QObject(parent), service_(service) {
+    // Turning site icons on or off changes which logos exist: ask again.
+    connect(&service_, &services::PackagesService::logos_changed, this, [this] {
+        known_.clear();
+        none_.clear();
+    });
+}
+
+QPixmap LogoBook::pixmap_of(const QByteArray& data) {
+    QBuffer buffer;
+    buffer.setData(data);
+    if (!buffer.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QImageReader reader(&buffer);
+    QImage best;
+    const int count = std::max(1, reader.imageCount());
+    for (int i = 0; i < count; ++i) {
+        if (i > 0 && !reader.jumpToImage(i)) {
+            break;
+        }
+        const QImage image = reader.read();
+        if (!image.isNull() && image.width() * image.height() > best.width() * best.height()) {
+            best = image;
+        }
+    }
+    return best.isNull() ? QPixmap{} : QPixmap::fromImage(best);
+}
+
+void LogoBook::apply(PackageTile* tile, const QString& id, const QString& source) {
+    if (tile == nullptr || id.isEmpty()) {
+        return;
+    }
+    const QString key = source + QLatin1Char('/') + id.toLower();
+    if (const auto it = known_.constFind(key); it != known_.constEnd()) {
+        tile->set_icon(*it);
+        return;
+    }
+    if (none_.contains(key)) {
+        return;
+    }
+    auto& waiting = waiting_[key];
+    waiting.push_back(tile);
+    if (waiting.size() > 1) {
+        return;
+    }
+    QPointer<LogoBook> self(this);
+    service_.logo(
+        id, source, [self, key](const services::PackagesService::Reply<QByteArray>& reply) {
+            if (self.isNull()) {
+                return;
+            }
+            const QPixmap pixmap = reply.value.isEmpty() ? QPixmap{} : pixmap_of(reply.value);
+            if (pixmap.isNull()) {
+                self->none_.insert(key);
+            } else {
+                self->known_.insert(key, pixmap);
+            }
+            for (const auto& tile : self->waiting_.take(key)) {
+                if (!tile.isNull() && !pixmap.isNull()) {
+                    tile->set_icon(pixmap);
+                }
+            }
+        });
 }
 
 }  // namespace lsw::host::manager

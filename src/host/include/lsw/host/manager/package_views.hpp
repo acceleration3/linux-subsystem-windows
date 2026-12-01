@@ -12,6 +12,7 @@
 #include <optional>
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -23,12 +24,14 @@ class QVBoxLayout;
 namespace lsw::host::ui {
 class FlowLayout;
 class SegmentedControl;
+class ToggleSwitch;
 }  // namespace lsw::host::ui
 
 namespace lsw::host::manager {
 
 class CardGrid;
 class CommandBox;
+class LogoBook;
 class PackageTile;
 class SearchField;
 class StateBox;
@@ -46,7 +49,13 @@ public:
 
     void show_package(const QString& id, const QString& source = {});
 
+    void set_logos(LogoBook* logos) { logos_ = logos; }
+
     [[nodiscard]] const QString& id() const noexcept { return id_; }
+
+    [[nodiscard]] const std::optional<services::pkg::Details>& details() const noexcept {
+        return details_;
+    }
 
     [[nodiscard]] QString terminal_command() const;
 
@@ -61,6 +70,7 @@ private:
     void install();
 
     services::PackagesService& service_;
+    LogoBook* logos_ = nullptr;
     QString id_;
     QString source_;
     std::optional<services::pkg::Details> details_;
@@ -169,6 +179,8 @@ class PackagesPacksView final : public QWidget {
 public:
     explicit PackagesPacksView(services::PackagesService& service, QWidget* parent = nullptr);
 
+    void set_logos(LogoBook* logos) { logos_ = logos; }
+
     void import_pack(const QString& path = {});
     void edit_pack(const QString& name);
     void new_pack(const QVector<services::pkg::PackRef>& refs = {});
@@ -188,8 +200,91 @@ private:
     void install(const services::pkg::Pack& pack);
 
     services::PackagesService& service_;
+    LogoBook* logos_ = nullptr;
     QLabel* yours_count_ = nullptr;
     CardGrid* yours_ = nullptr;
+};
+
+// Discover's Browse: all of winget from its index on this computer, by category (with its tags),
+// first letter or publisher, sorted and a page at a time, with logos. Windows can stay off;
+// installed and update marks come from Windows when it runs.
+class PackagesBrowseView final : public QWidget {
+    Q_OBJECT
+public:
+    enum class Mode : std::uint8_t { Category, Letters, Publishers };
+
+    PackagesBrowseView(services::PackagesService& service, LogoBook& logos,
+                       QWidget* parent = nullptr);
+
+    // An empty key is every category.
+    void show_category(const QString& key);
+    void show_letters(const QString& letter = {});
+    void show_publishers(const QString& publisher = {});
+    void set_search(const QString& text);
+    void set_sort(services::PackagesService::Sort sort);
+    void set_tag(const QString& tag);
+    void go_to_page(int page);
+    void reload();
+
+    [[nodiscard]] Mode mode() const noexcept { return mode_; }
+
+    [[nodiscard]] const QString& category() const noexcept { return category_; }
+
+    [[nodiscard]] const services::PackagesService::BrowsePage& page() const noexcept {
+        return page_;
+    }
+
+    [[nodiscard]] bool busy() const noexcept { return busy_; }
+
+    [[nodiscard]] const QString& error() const noexcept { return error_; }
+
+    [[nodiscard]] QPushButton* next_button() const noexcept { return next_; }
+
+Q_SIGNALS:
+    void details_requested(const QString& id, const QString& source);
+    void loaded();
+
+private:
+    void request();
+    void render();
+    void render_tags();
+    void render_publishers();
+    [[nodiscard]] services::PackagesService::BrowseQuery query() const;
+
+    services::PackagesService& service_;
+    LogoBook& logos_;
+    Mode mode_ = Mode::Category;
+    QString category_;
+    QString letter_;
+    QString publisher_;
+    QString tag_;
+    QString search_;
+    services::PackagesService::Sort sort_ = services::PackagesService::Sort::Name;
+    int page_number_ = 1;
+    int generation_ = 0;
+    bool busy_ = false;
+    QString error_;
+    services::PackagesService::BrowsePage page_;
+    QVector<services::PackagesService::Count> publishers_;
+    QTimer* search_timer_ = nullptr;
+
+    QLabel* title_ = nullptr;
+    QLabel* count_ = nullptr;
+    QComboBox* sort_box_ = nullptr;
+    ui::ToggleSwitch* logos_switch_ = nullptr;
+    QWidget* tags_box_ = nullptr;
+    ui::FlowLayout* tags_ = nullptr;
+    QWidget* letters_box_ = nullptr;
+    QWidget* publishers_box_ = nullptr;
+    SearchField* publisher_filter_ = nullptr;
+    ui::FlowLayout* publisher_list_ = nullptr;
+    QLabel* state_ = nullptr;
+    QWidget* grid_box_ = nullptr;
+    CardGrid* grid_ = nullptr;
+    QWidget* pager_ = nullptr;
+    QPushButton* previous_ = nullptr;
+    QLabel* pager_text_ = nullptr;
+    QPushButton* next_ = nullptr;
 };
 
 }  // namespace lsw::host::manager

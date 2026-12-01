@@ -66,9 +66,10 @@ PackageDetailsView::PackageDetailsView(PackagesService& service, QWidget* parent
             render();
         }
     });
+    // Windows coming up adds what it has installed, or answers what the index could not.
     connect(&service_, &PackagesService::online_changed, this, [this](bool online) {
-        if (online && !id_.isEmpty() && !details_) {
-            load(false);
+        if (online && !id_.isEmpty() && (!details_ || !service_.installed_loaded())) {
+            load(details_.has_value() && !details_->versions.isEmpty());
         }
     });
 }
@@ -92,7 +93,7 @@ QString PackageDetailsView::terminal_command() const {
 }
 
 void PackageDetailsView::load(bool versions) {
-    if (!service_.online() || id_.isEmpty()) {
+    if (id_.isEmpty() || (!service_.online() && source_ == QLatin1String("msstore"))) {
         return;
     }
     loading_ = true;
@@ -199,7 +200,11 @@ void PackageDetailsView::render() {
     auto* hero_row = new QHBoxLayout(hero);
     hero_row->setContentsMargins(16, 16, 16, 15);
     hero_row->setSpacing(16);
-    hero_row->addWidget(new PackageTile(PackageTile::Size::Large, name, color));
+    auto* tile = new PackageTile(PackageTile::Size::Large, name, color);
+    if (logos_ != nullptr) {
+        logos_->apply(tile, id_, source_ == QLatin1String("winget") ? QString{} : source_);
+    }
+    hero_row->addWidget(tile);
     auto* who = new QVBoxLayout;
     who->setSpacing(3);
     who->addWidget(pk_label(name, "PkHeroName"));
@@ -213,6 +218,9 @@ void PackageDetailsView::render() {
                  .arg(id_.toHtmlEscaped());
     if (entry != nullptr && !entry->why.isEmpty()) {
         facts << entry->why.toHtmlEscaped();
+    } else if (details_ && !details_->short_description.isEmpty() &&
+               details_->short_description != details_->description) {
+        facts << details_->short_description.toHtmlEscaped();
     }
     auto* sub = pk_label(facts.join(QStringLiteral(" · ")), "PkHeroSub");
     sub->setTextFormat(Qt::RichText);
@@ -307,8 +315,9 @@ void PackageDetailsView::render() {
                 .arg(entry->name, entry->publisher, entry->category.toLower(), entry->why);
     }
     if (description.isEmpty()) {
-        description = loading_ ? QStringLiteral("Asking winget in Windows…")
-                               : QStringLiteral("winget has no description for it.");
+        description = loading_            ? QStringLiteral("Reading its manifest…")
+                      : !error_.isEmpty() ? error_
+                                          : QStringLiteral("winget has no description for it.");
     }
     auto* text = pk_label(description, "PkBodyText");
     text->setWordWrap(true);
@@ -360,10 +369,10 @@ void PackageDetailsView::render() {
         chips->addWidget(all);
     }
     if (list.isEmpty()) {
-        chips->addWidget(Widgets::meta(service_.online()
-                                           ? (loading_ ? QStringLiteral("asking winget…") : error_)
-                                           : QStringLiteral("Windows is off: start it "
-                                                            "to see the versions")));
+        chips->addWidget(Widgets::meta(loading_ ? QStringLiteral("reading its manifest…")
+                                       : !error_.isEmpty()
+                                           ? error_
+                                           : QStringLiteral("winget lists no version for it")));
     }
     versions.body->addWidget(chips_box);
     if (installed) {
@@ -393,10 +402,18 @@ void PackageDetailsView::render() {
 
     auto facts_panel = ui::Panel::area(QStringLiteral("Facts"));
     ui::KeyValues kv(facts_panel.body);
-    kv.add(QStringLiteral("Installed"),
-           installed ? (installed_version.isEmpty() ? QStringLiteral("Yes") : installed_version)
-                     : QStringLiteral("No"),
-           installed ? Theme::Tone::kOk : nullptr);
+    if (!installed && !service_.online()) {
+        kv.add(QStringLiteral("Installed"), QStringLiteral("Unknown: Windows is off"));
+    } else {
+        kv.add(QStringLiteral("Installed"),
+               installed ? (installed_version.isEmpty() ? QStringLiteral("Yes") : installed_version)
+                         : QStringLiteral("No"),
+               installed ? Theme::Tone::kOk : nullptr);
+    }
+    if (details_ && !details_->release_date.isEmpty()) {
+        kv.add(QStringLiteral("Released"),
+               QStringLiteral("%1 (%2)").arg(details_->release_date, details_->version));
+    }
     if (!publisher.isEmpty()) {
         kv.add(QStringLiteral("Publisher"), publisher);
     }
@@ -434,7 +451,10 @@ void PackageDetailsView::render() {
     if (entry != nullptr) {
         kv.add(QStringLiteral("Linux"), entry->why.left(1).toUpper() + entry->why.mid(1));
     }
-    kv.add(QStringLiteral("Source"), source_.isEmpty() ? QStringLiteral("winget") : source_);
+    kv.add(QStringLiteral("Source"), (source_.isEmpty() ? QStringLiteral("winget") : source_) +
+                                         (details_ && details_->origin == QLatin1String("index")
+                                              ? QStringLiteral(" · manifest read on this computer")
+                                              : QString{}));
     if (details_ && !details_->dependencies.isEmpty()) {
         QStringList deps;
         for (const auto& dep : details_->dependencies) {
@@ -452,6 +472,10 @@ void PackageDetailsView::render() {
                      ? details_->homepage
                      : QUrl(details_->homepage).host() + QUrl(details_->homepage).path(),
                  details_->homepage));
+    }
+    if (details_ && !details_->publisher_url.isEmpty() &&
+        details_->publisher_url != details_->homepage) {
+        links.body->addWidget(link(QStringLiteral("Publisher's site"), details_->publisher_url));
     }
     if (details_ && !details_->release_notes_url.isEmpty()) {
         links.body->addWidget(link(QStringLiteral("Release notes"), details_->release_notes_url));

@@ -33,6 +33,8 @@ namespace lsw::host::manager {
 class CardGrid;
 class CategoryChip;
 class CommandBox;
+class LogoBook;
+class PackagesBrowseView;
 class PackageDetailsView;
 class PackagesActivityView;
 class PackagesInstalledView;
@@ -41,8 +43,9 @@ class SearchField;
 class StateBox;
 class WarningStrip;
 
-// The Packages page: Discover (catalog, search, queue), a package's details, Installed and its
-// updates, Activity and Packs. Everything it does goes through PackagesService.
+// The Packages page: Discover (LSW's picks, Browse all of winget, search, queue), a package's
+// details, Installed and its updates, Activity and Packs. Everything it does goes through
+// PackagesService.
 class PackagesPage : public QWidget {
     Q_OBJECT
 public:
@@ -70,6 +73,18 @@ public:
 
     [[nodiscard]] PackagesPacksView* packs() const noexcept { return packs_; }
 
+    [[nodiscard]] PackagesBrowseView* browse() const noexcept { return browse_; }
+
+    [[nodiscard]] LogoBook* logos() const noexcept { return logos_; }
+
+    // Discover shows LSW's picks, or with browsing on, all of winget.
+    void set_browsing(bool browsing);
+
+    [[nodiscard]] bool browsing() const noexcept { return browsing_; }
+
+    // Browse's chips: a category key, "letters" or "publishers".
+    void browse_to(const QString& chip);
+
     [[nodiscard]] SearchField* search_field() const noexcept { return search_; }
 
     [[nodiscard]] QPushButton* install_button() const noexcept { return go_; }
@@ -77,7 +92,7 @@ public:
     [[nodiscard]] CommandBox* queue_command() const noexcept { return command_; }
 
     void set_category(const QString& category);
-    void search_winget();
+    void search_winget(const QString& source = {});
 
 Q_SIGNALS:
     void summary_changed();
@@ -99,6 +114,8 @@ private:
     void refresh_grid();
     void refresh_queue();
     void refresh_bar();
+    void refresh_browse_chips();
+    void refresh_index_note();
     void add_card(CardGrid* grid, const services::pkg::CatalogEntry& entry);
     void import_pack();
     void save_queue_as_pack();
@@ -106,7 +123,9 @@ private:
     [[nodiscard]] QString color_of(const QString& id) const;
 
     services::PackagesService& service_;
+    LogoBook* logos_ = nullptr;
     View view_ = View::Discover;
+    bool browsing_ = false;
     View before_details_ = View::Discover;
     bool guest_running_ = false;
 
@@ -124,7 +143,17 @@ private:
     QWidget* chips_box_ = nullptr;
     QVector<CategoryChip*> chips_;
     QString category_;
+    QWidget* mode_row_ = nullptr;
+    ui::SegmentedControl* mode_ = nullptr;
+    QLabel* index_note_ = nullptr;
+    QWidget* browse_chips_box_ = nullptr;
+    QVector<CategoryChip*> browse_chips_;
+    QString browse_chip_;
     QStackedWidget* stack_ = nullptr;
+    QStackedWidget* discover_stack_ = nullptr;
+    PackagesBrowseView* browse_ = nullptr;
+    QPushButton* store_ = nullptr;
+    QLabel* store_text_ = nullptr;
 
     QLabel* list_head_ = nullptr;
     QLabel* list_count_ = nullptr;

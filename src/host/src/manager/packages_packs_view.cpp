@@ -234,6 +234,9 @@ QWidget* PackagesPacksView::card(const pkg::Pack& pack) {
         tile->set_ring(ring);
         tile->move(i * step, 0);
         tile->setToolTip(name);
+        if (logos_ != nullptr) {
+            logos_->apply(tile, id, pack.packages[i].source);
+        }
     }
     tiles->setFixedSize(
         shown == 0 ? 0 : (shown - 1) * step + PackageTile::side(PackageTile::Size::Small) + 4,

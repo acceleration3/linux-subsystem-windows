@@ -5,10 +5,15 @@
 #include <QAbstractButton>
 #include <QColor>
 #include <QFrame>
+#include <QHash>
 #include <QLayout>
 #include <QList>
+#include <QObject>
 #include <QPixmap>
+#include <QPointer>
+#include <QSet>
 #include <QString>
+#include <QVector>
 #include <QWidget>
 #include <cstdint>
 
@@ -22,6 +27,10 @@ namespace lsw::host::ui {
 class ElidedLabel;
 }
 
+namespace lsw::host::services {
+class PackagesService;
+}
+
 namespace lsw::host::manager {
 
 // A package's tile: its icon when one is known, else its initials on its catalog colour.
@@ -32,6 +41,8 @@ public:
     PackageTile(Size size, const QString& name, const QString& color, QWidget* parent = nullptr);
 
     void set_package(const QString& name, const QString& color);
+    // A logo, drawn on a light plate so dark logos stay visible; a null pixmap brings the
+    // initials back.
     void set_icon(const QPixmap& icon);
     void set_ring(const QColor& ring);
 
@@ -89,6 +100,8 @@ public:
 
     [[nodiscard]] const QString& id() const noexcept { return id_; }
 
+    [[nodiscard]] PackageTile* tile() const noexcept { return tile_; }
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
 
@@ -105,10 +118,31 @@ protected:
 
 private:
     QString id_;
+    PackageTile* tile_ = nullptr;
     AddMark* mark_ = nullptr;
     bool installed_only_ = false;
 };
 
+// The logos the Packages page shows, asked of PackagesService once per package and kept for
+// the session; a tile waiting for one keeps its initials until it comes, and for good when
+// there is none.
+class LogoBook final : public QObject {
+public:
+    explicit LogoBook(services::PackagesService& service, QObject* parent = nullptr);
+
+    void apply(PackageTile* tile, const QString& id, const QString& source = {});
+
+    // The largest image in data (an .ico holds several), empty for none.
+    [[nodiscard]] static QPixmap pixmap_of(const QByteArray& data);
+
+private:
+    services::PackagesService& service_;
+    QHash<QString, QPixmap> known_;
+    QSet<QString> none_;
+    QHash<QString, QVector<QPointer<PackageTile>>> waiting_;
+};
+
+// A chip with its count; a negative count shows none.
 class CategoryChip final : public QAbstractButton {
 public:
     CategoryChip(const QString& label, int count, QWidget* parent = nullptr);
