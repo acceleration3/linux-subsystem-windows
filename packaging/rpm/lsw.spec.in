@@ -12,6 +12,9 @@ License:        Apache-2.0 AND GPL-2.0-only AND LGPL-2.1-or-later AND Zlib AND B
 URL:            https://github.com/acceleration3/linux-subsystem-windows
 ExclusiveArch:  x86_64
 
+# Qt's SQLite driver (sqldrivers/libqsqlite.so), which reads winget's index, is loaded as a
+# plugin, so no library dependency names it; Fedora ships it in qt6-qtbase itself.
+Requires:       qt6-qtbase%{?_isa}
 Requires:       libvirt-daemon-driver-qemu
 Requires:       edk2-ovmf
 Requires:       qemu-img
