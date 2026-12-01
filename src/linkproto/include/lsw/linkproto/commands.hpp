@@ -51,6 +51,17 @@ inline constexpr const char* kUiaSubscribeFocus        = "uia_subscribe_focus";
 inline constexpr const char* kUiaSubscribeProperties   = "uia_subscribe_properties";
 inline constexpr const char* kUiaUnsubscribe           = "uia_unsubscribe";
 
+inline constexpr const char* kPkgStatus    = "pkg_status";
+inline constexpr const char* kPkgSearch    = "pkg_search";
+inline constexpr const char* kPkgShow      = "pkg_show";
+inline constexpr const char* kPkgList      = "pkg_list";
+inline constexpr const char* kPkgStart     = "pkg_start";
+inline constexpr const char* kPkgJobs      = "pkg_jobs";
+inline constexpr const char* kPkgJobLog    = "pkg_job_log";
+inline constexpr const char* kPkgCancel    = "pkg_cancel";
+inline constexpr const char* kPkgPin       = "pkg_pin";
+inline constexpr const char* kPkgBootstrap = "pkg_bootstrap";
+
 }
 
 namespace lsw::linkproto::topic {
@@ -72,5 +83,7 @@ inline constexpr const char* kUiaFocusChanged  = "uia_focus_changed";
 inline constexpr const char* kUiaStateChanged  = "uia_state_changed";
 inline constexpr const char* kUiaTitleChanged  = "uia_title_changed";
 inline constexpr const char* kUiaModalChanged  = "uia_modal_changed";
+
+inline constexpr const char* kPkgJob = "pkg.job";
 
 }
