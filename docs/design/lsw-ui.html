@@ -2749,7 +2749,7 @@ Adobe.Acrobat.Reader.64-bit   Adobe Acrobat Reader    24.005.20320    winget
 <span class="b">Install 2 packages</span> for all users in Windows (lsw)
  <span class="ok">&#10003;</span> Logitech.GHUB      2024.9       installed in 52 s
  <span class="w">&#9656;</span> Microsoft.Office   16.0.18227   installing   <span class="w">&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;</span><span class="h">&#9617;&#9617;&#9617;&#9617;&#9617;&#9617;&#9617;</span>  Office setup is downloading
- <span class="w">note:</span> G HUB sees no Logitech device in Windows. <span class="h">Pass one with: lsw usb attach 046d:c547</span>
+ <span class="w">note:</span> G HUB sees no Logitech device in Windows. <span class="h">Pass it to Windows on the manager's USB page.</span>
 
 <span class="p">~ $</span> lsw pkg list --upgradable
 <span class="h">ID                             INSTALLED       AVAILABLE       SOURCE</span>
@@ -2786,9 +2786,13 @@ Corsair.iCUE.5
           <tr><td class="v">lsw pkg upgrade [&lt;id&gt;...|--all]</td><td>Updates the named packages, or every one with an update that is not pinned.</td></tr>
           <tr><td class="v">lsw pkg uninstall &lt;id&gt;...</td><td>Removes packages. Refuses LSW's own agent and drivers.</td></tr>
           <tr><td class="v">lsw pkg pin &lt;id&gt; [--version V] &middot; unpin &lt;id&gt;</td><td>Keeps a package at its version: upgrade --all and Update all skip it.</td></tr>
-          <tr><td class="v">lsw pkg pack list|show|apply|export|import &lt;name|file&gt;</td><td>Packs: <span class="mono">export</span> writes Installed as a pack, <span class="mono">apply</span> installs whatever of a pack is missing, <span class="mono">import</span> takes a <span class="mono">winget export</span> JSON too.</td></tr>
-          <tr><td class="v">lsw pkg jobs [--follow] [&lt;job&gt;] &middot; cancel &lt;job&gt;</td><td>Jobs from the manager and the CLI alike, with their log.</td></tr>
+          <tr><td class="v">lsw pkg pack list|show|apply|export|import &lt;name|file&gt;</td><td>Packs: <span class="mono">export --installed</span> writes Installed as a pack, <span class="mono">apply</span> installs whatever of a pack is missing, <span class="mono">import</span> takes a <span class="mono">winget export</span> JSON too.</td></tr>
+          <tr><td class="v">lsw pkg pack new|add|remove|rename|describe|delete &lt;name&gt; ...</td><td>Makes and edits your packs, as the Packs page's New pack and Edit do.</td></tr>
+          <tr><td class="v">lsw pkg jobs [--follow] [&lt;job&gt;] &middot; cancel &lt;job&gt; [&lt;item&gt;]</td><td>Jobs from the manager and the CLI alike.</td></tr>
+          <tr><td class="v">lsw pkg log &lt;job&gt; [&lt;item&gt;] [--follow]</td><td>An item's winget output, as Activity's log pane shows it.</td></tr>
+          <tr><td class="v">lsw pkg retry &lt;job&gt; [&lt;item&gt;...] [--scope user|machine]</td><td>Runs the failed items again; <span class="mono">--scope user</span> is Activity's Retry as the user.</td></tr>
           <tr><td class="v">lsw pkg sources [--refresh]</td><td>winget's sources in Windows, and when each was last refreshed.</td></tr>
+          <tr><td class="v">lsw pkg status &middot; bootstrap</td><td>Whether winget works in Windows and why not; <span class="mono">bootstrap</span> installs App Installer when it is missing.</td></tr>
         </tbody>
       </table>
     </div>
@@ -2801,7 +2805,7 @@ Corsair.iCUE.5
           <tr><td class="v">--json</td><td>One JSON document on stdout, the same fields the manager shows; progress goes to stderr.</td></tr>
           <tr><td class="v">--yes</td><td>No questions: accepts package and source agreements, and elevation when a package needs it.</td></tr>
           <tr><td class="v">--no-start</td><td>Fails with exit code 4 instead of starting Windows when it is off. Without it, Windows starts and the command waits for it.</td></tr>
-          <tr><td class="v">0 &middot; 1 &middot; 2 &middot; 3 &middot; 4</td><td>Done &middot; a package failed (the others still ran) &middot; bad arguments &middot; nothing matched &middot; Windows is off or unreachable.</td></tr>
+          <tr><td class="v">0 &middot; 1 &middot; 2 &middot; 3 &middot; 4</td><td>Done &middot; a package failed (the others still ran) &middot; bad arguments &middot; nothing matched &middot; Windows is off or unreachable, or LSW in Windows is too old for Packages.</td></tr>
         </tbody>
       </table>
     </div>
