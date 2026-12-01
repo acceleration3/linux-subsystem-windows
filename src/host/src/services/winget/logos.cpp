@@ -9,6 +9,7 @@
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrlQuery>
+#include <nlohmann/json.hpp>
 
 namespace lsw::host::services::winget {
 
@@ -33,7 +34,98 @@ bool is_image(const QByteArray& data) {
 }  // namespace
 
 PackageLogos::PackageLogos(QString cache_root, std::shared_ptr<WebFetcher> fetcher, QObject* parent)
-    : QObject(parent), root_(std::move(cache_root)), fetcher_(std::move(fetcher)) {}
+    : QObject(parent), root_(std::move(cache_root)), fetcher_(std::move(fetcher)) {
+    save_.setSingleShot(true);
+    save_.setInterval(1000);
+    connect(&save_, &QTimer::timeout, this, &PackageLogos::flush);
+}
+
+PackageLogos::~PackageLogos() {
+    flush();
+}
+
+void PackageLogos::load_sources() {
+    if (sources_loaded_) {
+        return;
+    }
+    sources_loaded_ = true;
+    QFile file(QDir(dir()).filePath(QStringLiteral("sources.json")));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const QByteArray data = file.readAll();
+    const auto doc =
+        nlohmann::json::parse(data.constData(), data.constData() + data.size(), nullptr, false);
+    // Another layout, or a file cut short: start again; it is only a shortcut.
+    if (!doc.is_object() || doc.value("version", 0) != kSourcesVersion) {
+        return;
+    }
+    const auto packages = doc.find("packages");
+    if (packages == doc.end() || !packages->is_object()) {
+        return;
+    }
+    const auto text = [](const nlohmann::json& j, const char* key) {
+        const auto it = j.find(key);
+        return it != j.end() && it->is_string() ? QString::fromStdString(it->get<std::string>())
+                                                : QString{};
+    };
+    for (auto it = packages->begin(); it != packages->end(); ++it) {
+        if (!it.value().is_object()) {
+            continue;
+        }
+        Source source{text(*it, "icon"), text(*it, "site"), text(*it, "rev")};
+        const QUrl icon(source.icon_url);
+        if (!source.icon_url.isEmpty() &&
+            (!icon.isValid() || icon.scheme() != QLatin1String("https"))) {
+            continue;
+        }
+        sources_.insert(QString::fromStdString(it.key()), std::move(source));
+    }
+}
+
+std::optional<PackageLogos::Source> PackageLogos::source_of(const QString& id) {
+    load_sources();
+    const auto it = sources_.constFind(id.toLower());
+    if (it == sources_.constEnd()) {
+        return std::nullopt;
+    }
+    return *it;
+}
+
+void PackageLogos::remember(const QString& id, const Source& source) {
+    load_sources();
+    const QString key = id.toLower();
+    if (const auto it = sources_.constFind(key);
+        it != sources_.constEnd() && it->same_place(source) && it->revision == source.revision) {
+        return;
+    }
+    sources_.insert(key, source);
+    sources_dirty_ = true;
+    save_.start();
+}
+
+void PackageLogos::flush() {
+    save_.stop();
+    if (!sources_dirty_) {
+        return;
+    }
+    sources_dirty_ = false;
+    nlohmann::json packages = nlohmann::json::object();
+    for (auto it = sources_.cbegin(); it != sources_.cend(); ++it) {
+        nlohmann::json one = {{"rev", it->revision.toStdString()}};
+        if (!it->icon_url.isEmpty()) {
+            one["icon"] = it->icon_url.toStdString();
+        }
+        if (!it->domain.isEmpty()) {
+            one["site"] = it->domain.toStdString();
+        }
+        packages[it.key().toStdString()] = std::move(one);
+    }
+    const std::string text =
+        nlohmann::json{{"version", kSourcesVersion}, {"packages", std::move(packages)}}.dump();
+    write_file(QDir(dir()).filePath(QStringLiteral("sources.json")),
+               QByteArray(text.data(), static_cast<qsizetype>(text.size())));
+}
 
 QString PackageLogos::dir() const {
     return QDir(root_).filePath(QStringLiteral("logos/v%1").arg(kLayout));

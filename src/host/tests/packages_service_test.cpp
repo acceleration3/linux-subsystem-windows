@@ -851,6 +851,32 @@ void host_catalog_tests(QTemporaryDir& dir) {
         service.logo(QStringLiteral("9NKSQGP7F2NH"), QStringLiteral("msstore"), done);
     });
     check(logo && logo->ok() && logo->value.isEmpty(), "a Store app has no logo yet");
+    {
+        // A later session knows where Everything's logo comes from: it asks for the logo at
+        // once, without its versions or manifest (here gone, and the CDN not answering them).
+        auto later_web = fixture_cdn();
+        later_web->forget(QStringLiteral("https://cdn.winget.microsoft.com/cache/packages/"
+                                         "voidtools.Everything/c8383de5/versionData.mszyml"));
+        const QString later_cache = QDir(dir.path()).filePath(QStringLiteral("cache-host"));
+        QDir(QDir(later_cache).filePath(QStringLiteral("winget/v1/packages"))).removeRecursively();
+        QDir logos_dir(QDir(later_cache).filePath(QStringLiteral("logos/v1")));
+        for (const QString& f : logos_dir.entryList({QStringLiteral("*.img")}, QDir::Files)) {
+            logos_dir.remove(f);
+        }
+        // The first session writes sources.json a second after it learns a source.
+        check(wait_for(
+                  [&] { return QFile::exists(logos_dir.filePath(QStringLiteral("sources.json"))); },
+                  3000),
+              "where each logo comes from is kept on disk");
+        PackagesService later(rpc, QDir(dir.path()).filePath(QStringLiteral("packs-later")),
+                              PackagesService::HostCatalog{later_cache, later_web});
+        auto again = await<QByteArray>(
+            [&](auto done) { later.logo(QStringLiteral("voidtools.Everything"), {}, done); });
+        check(again && again->ok() && again->value == tiny_png() &&
+                  later_web->count(QStringLiteral("versionData")) == 1 &&
+                  later_web->count(QStringLiteral("google")) == 1,
+              "a later session asks for a known logo without waiting for the manifest");
+    }
 
     rpc.set_target(1, agent.port());
     service.set_online(true);

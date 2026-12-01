@@ -729,6 +729,53 @@ void logo_tests() {
           "a corrupt cached logo is fetched again");
 }
 
+void logo_source_tests() {
+    QTemporaryDir cache;
+    auto fetcher = std::make_shared<FakeFetcher>();
+    const QString icon = QStringLiteral("https://cdn.winget.microsoft.com/icons/vlc.png");
+    {
+        PackageLogos logos(cache.path(), fetcher);
+        check(!logos.source_of(QStringLiteral("VideoLAN.VLC")), "no source known at first");
+        logos.remember(QStringLiteral("VideoLAN.VLC"),
+                       {icon, QStringLiteral("videolan.org"), QStringLiteral("0a1b2c3d")});
+        logos.remember(QStringLiteral("No.Logo"), {{}, {}, QStringLiteral("11112222")});
+        const auto known = logos.source_of(QStringLiteral("videolan.vlc"));
+        check(known && known->icon_url == icon && known->domain == QLatin1String("videolan.org"),
+              "a remembered source is known, whatever the id's case");
+    }
+    {
+        PackageLogos logos(cache.path(), fetcher);
+        const auto vlc = logos.source_of(QStringLiteral("VideoLAN.VLC"));
+        check(vlc && vlc->icon_url == icon && vlc->domain == QLatin1String("videolan.org") &&
+                  vlc->revision == QLatin1String("0a1b2c3d"),
+              "a later session reads it from sources.json");
+        const auto none = logos.source_of(QStringLiteral("No.Logo"));
+        check(none && none->icon_url.isEmpty() && none->domain.isEmpty(),
+              "and that a package has no logo source");
+    }
+    const QString file = QDir(cache.path()).filePath(QStringLiteral("logos/v1/sources.json"));
+    for (const QByteArray& bad :
+         {QByteArray("{\"version\":1,\"packages\":{\"a\":"), QByteArray("[1,2,3]"),
+          QByteArray("{\"version\":99,\"packages\":{\"videolan.vlc\":{\"icon\":\"x\"}}}"),
+          QByteArray("{\"version\":1,\"packages\":{\"videolan.vlc\":{\"icon\":"
+                     "\"file:///etc/passwd\"},\"b\":5,\"c\":{\"site\":7}}}")}) {
+        QFile f(file);
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        f.write(bad);
+        f.close();
+        PackageLogos logos(cache.path(), fetcher);
+        check(!logos.source_of(QStringLiteral("VideoLAN.VLC")),
+              "a cut, foreign or unsafe sources.json is ignored");
+        const auto c = logos.source_of(QStringLiteral("c"));
+        check(!c || (c->icon_url.isEmpty() && c->domain.isEmpty()),
+              "a field of the wrong type reads as empty");
+        logos.remember(QStringLiteral("Fresh.One"), {icon, {}, QStringLiteral("1")});
+    }
+    PackageLogos logos(cache.path(), fetcher);
+    check(logos.source_of(QStringLiteral("Fresh.One")).has_value(),
+          "and is written anew by the next source");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -740,6 +787,7 @@ int main(int argc, char** argv) {
     index_tests();
     catalog_tests();
     logo_tests();
+    logo_source_tests();
     std::printf("%s (%d failures)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

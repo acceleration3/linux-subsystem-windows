@@ -24,6 +24,8 @@ public:
         QString error;
         // Lower-case header names.
         QHash<QByteArray, QByteArray> headers;
+        // The answer came over HTTP/2.
+        bool http2 = false;
 
         [[nodiscard]] bool ok() const noexcept { return status == 200; }
     };

@@ -8,6 +8,9 @@
 // pager, a search), a package's details, the logos switch and refresh, prints what each step
 // asked of the network and how long it took, saves screenshots at several window sizes, then
 // opens Browse again in a new session on the same cache to show what the cache saves.
+//
+// With LSW_LIVE_LOGOS=1 it times only the logos of Browse's first view and two categories,
+// cold (the cache holding only the index), warm, without manifests and without images.
 
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/manager/package_views.hpp"
@@ -56,6 +59,7 @@ public:
             if (!r.ok()) {
                 ++failed_;
             }
+            http2_ += r.http2 ? 1 : 0;
             done(r);
         });
     }
@@ -64,6 +68,7 @@ public:
         asked_.clear();
         total_ = 0;
         failed_ = 0;
+        http2_ = 0;
         bytes_ = 0;
         peak_ = in_flight_;
     }
@@ -76,10 +81,12 @@ public:
             hosts << QStringLiteral("%1 %2").arg(it.key()).arg(it.value());
         }
         hosts.sort();
-        return QStringLiteral("%1 requests (%2), %3 failed, %4 KiB, at most %5 at once")
+        return QStringLiteral(
+                   "%1 requests (%2), %3 failed, %4 over HTTP/2, %5 KiB, at most %6 at once")
             .arg(total_)
             .arg(hosts.join(QStringLiteral(", ")))
             .arg(failed_)
+            .arg(http2_)
             .arg(bytes_ / 1024)
             .arg(peak_);
     }
@@ -89,6 +96,7 @@ private:
     QHash<QString, int> asked_;
     int total_ = 0;
     int failed_ = 0;
+    int http2_ = 0;
     qint64 bytes_ = 0;
     int in_flight_ = 0;
     int peak_ = 0;
@@ -173,6 +181,137 @@ struct Run {
     }
 };
 
+// The cards of a view that are on screen: inside their scroll area's viewport.
+QVector<PackageCard*> on_screen(QWidget* view) {
+    QVector<PackageCard*> out;
+    for (auto* scroll : view->findChildren<QScrollArea*>()) {
+        if (!scroll->isVisible()) {
+            continue;
+        }
+        const QRect port = scroll->viewport()->rect();
+        for (auto* card : scroll->widget()->findChildren<PackageCard*>()) {
+            if (!card->isVisible()) {
+                continue;
+            }
+            const QRect at(card->mapTo(scroll->viewport(), QPoint(0, 0)), card->size());
+            if (port.intersects(at)) {
+                out.push_back(card);
+            }
+        }
+    }
+    return out;
+}
+
+int with_logo(const QVector<PackageCard*>& cards) {
+    return static_cast<int>(std::count_if(cards.begin(), cards.end(), [](PackageCard* c) {
+        return c->tile() != nullptr && c->tile()->has_icon();
+    }));
+}
+
+// LSW_LIVE_LOGOS=1: only the logos. For each view, the time until its page is shown, until the
+// last on-screen card got its logo, and until the last card of the whole page got one (the
+// network goes quiet for two seconds), cold or warm as the cache is.
+int logos_only(const QString& cache) {
+    auto web = std::make_shared<CountingFetcher>();
+    AgentRpcClient rpc;
+    const auto session = [&](const char* label) {
+        auto service =
+            std::make_unique<PackagesService>(rpc, QDir(cache).filePath(QStringLiteral("packs")),
+                                              PackagesService::HostCatalog{cache, web});
+        service->set_user_name(QStringLiteral("lsw"));
+        bool loaded = false;
+        service->load_catalog(false, [&](const auto&) { loaded = true; });
+        wait_for([&] { return loaded; }, 300000);
+        auto frame = std::make_unique<Frame>();
+        frame_page(*frame, *service);
+        frame->window.resize(1920, 1080);
+        // Discover's picks ask for their logos first: let them finish.
+        {
+            QElapsedTimer quiet;
+            quiet.start();
+            wait_for(
+                [&] {
+                    if (web->in_flight() > 0) {
+                        quiet.restart();
+                    }
+                    return quiet.elapsed() > 1500;
+                },
+                120000);
+        }
+        PackagesPage& page = *frame->page;
+        PackagesBrowseView& browse = *page.browse();
+        const auto measure = [&](const QString& name, const std::function<void()>& act) {
+            web->reset();
+            const QString before = browse.page().title;
+            QElapsedTimer timer;
+            timer.start();
+            act();
+            wait_for(
+                [&] {
+                    return !browse.busy() && browse.page().total > 0 &&
+                           browse.page().title != before;
+                },
+                60000);
+            const qint64 shown = timer.elapsed();
+            qint64 last_screen = shown;
+            qint64 last_any = shown;
+            int screen_logos = -1;
+            int any_logos = -1;
+            QElapsedTimer quiet;
+            quiet.start();
+            while (timer.elapsed() < 120000) {
+                QApplication::processEvents(QEventLoop::AllEvents, 10);
+                const auto cards = on_screen(&browse);
+                const int s = with_logo(cards);
+                int a = 0;
+                for (auto* card : browse.findChildren<PackageCard*>()) {
+                    a += card->tile() != nullptr && card->tile()->has_icon() ? 1 : 0;
+                }
+                if (s != screen_logos) {
+                    screen_logos = s;
+                    last_screen = timer.elapsed();
+                }
+                if (a != any_logos) {
+                    any_logos = a;
+                    last_any = timer.elapsed();
+                }
+                if (web->in_flight() > 0) {
+                    quiet.restart();
+                } else if (quiet.elapsed() > 2000) {
+                    break;
+                }
+            }
+            const auto cards = on_screen(&browse);
+            std::printf(
+                "%-6s %-22s shown %5lld ms, on screen %2d/%2d logos by %5lld ms, page %2d/%2lld "
+                "by %5lld ms: %s\n",
+                label, qPrintable(name), shown, with_logo(cards), static_cast<int>(cards.size()),
+                last_screen, any_logos,
+                static_cast<long long>(browse.findChildren<PackageCard*>().size()), last_any,
+                qPrintable(web->summary()));
+            std::fflush(stdout);
+        };
+        measure(QStringLiteral("browse-first-view"), [&] { page.set_browsing(true); });
+        measure(QStringLiteral("category-developer"),
+                [&] { page.browse_to(QStringLiteral("developer")); });
+        measure(QStringLiteral("category-games"), [&] { page.browse_to(QStringLiteral("games")); });
+    };
+    session("cold");
+    session("warm");
+    // The manifests gone (as after winget's index moved on), the logos kept.
+    QDir(QDir(cache).filePath(QStringLiteral("winget/v1/packages"))).removeRecursively();
+    session("nomani");
+    // The logos' images gone too: only where they come from (sources.json) is left.
+    QDir(QDir(cache).filePath(QStringLiteral("winget/v1/packages"))).removeRecursively();
+    QDir logos(QDir(cache).filePath(QStringLiteral("logos/v1")));
+    for (const QString& file :
+         logos.entryList({QStringLiteral("*.img"), QStringLiteral("*.none")}, QDir::Files)) {
+        logos.remove(file);
+    }
+    session("noimg ");
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -182,6 +321,9 @@ int main(int argc, char** argv) {
     if (cache.isEmpty()) {
         std::fprintf(stderr, "set LSW_LIVE_CACHE to a scratch folder\n");
         return 2;
+    }
+    if (qEnvironmentVariableIntValue("LSW_LIVE_LOGOS") == 1) {
+        return logos_only(cache);
     }
     const QString shots = qEnvironmentVariable("LSW_LIVE_SHOTS");
     if (!shots.isEmpty()) {

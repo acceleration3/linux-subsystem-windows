@@ -689,12 +689,21 @@ void LogoBook::apply(PackageTile* tile, const QString& id, const QString& source
     QPointer<PackageTile> guard(tile);
     tile->when_shown([self, guard, id, source] {
         if (!self.isNull() && !guard.isNull()) {
-            self->want(guard, id, source);
+            self->want(guard, id, source, true);
         }
     });
+    // Asked now, behind the painted ones: by the time it is scrolled to, it is there.
+    QMetaObject::invokeMethod(
+        this,
+        [self, guard, id, source] {
+            if (!self.isNull() && !guard.isNull()) {
+                self->want(guard, id, source, false);
+            }
+        },
+        Qt::QueuedConnection);
 }
 
-void LogoBook::want(PackageTile* tile, const QString& id, const QString& source) {
+void LogoBook::want(PackageTile* tile, const QString& id, const QString& source, bool shown) {
     const QString key = key_of(id, source);
     if (const auto it = known_.constFind(key); it != known_.constEnd()) {
         tile->set_icon(*it);
@@ -704,18 +713,38 @@ void LogoBook::want(PackageTile* tile, const QString& id, const QString& source)
         return;
     }
     auto& waiting = waiting_[key];
-    waiting.push_back(tile);
-    if (waiting.size() == 1) {
-        queue_.push_back({key, id, source});
-        pump();
+    if (!waiting.contains(tile)) {
+        waiting.push_back(tile);
     }
+    if (in_progress_.contains(key)) {
+        // Asked already: its answer reaches this tile too.
+        return;
+    }
+    const auto queued = std::find_if(queue_.begin(), queue_.end(),
+                                     [&key](const Wanted& w) { return w.key == key; });
+    if (queued == queue_.end()) {
+        queue_.push_back({key, id, source, shown});
+    } else if (shown && !queued->shown) {
+        // Queued for a tile off screen: on screen now, it goes first.
+        Wanted promoted = *queued;
+        promoted.shown = true;
+        queue_.erase(queued);
+        queue_.push_back(promoted);
+    }
+    pump();
 }
 
 void LogoBook::pump() {
     while (in_flight_ < kMaxInFlight && !queue_.empty()) {
-        // The newest first: the page on screen now, not the one scrolled or paged past.
-        const Wanted next = queue_.back();
-        queue_.pop_back();
+        // What is on screen first, the newest first: the page on screen now, not the one
+        // scrolled or paged past.
+        auto pick =
+            std::find_if(queue_.rbegin(), queue_.rend(), [](const Wanted& w) { return w.shown; });
+        if (pick == queue_.rend()) {
+            pick = queue_.rbegin();
+        }
+        const Wanted next = *pick;
+        queue_.erase(std::next(pick).base());
         auto& waiting = waiting_[next.key];
         waiting.erase(std::remove_if(waiting.begin(), waiting.end(),
                                      [](const QPointer<PackageTile>& t) { return t.isNull(); }),
@@ -726,6 +755,7 @@ void LogoBook::pump() {
             continue;
         }
         ++in_flight_;
+        in_progress_.insert(next.key);
         QPointer<LogoBook> self(this);
         const QString key = next.key;
         service_.logo(
@@ -735,6 +765,7 @@ void LogoBook::pump() {
                     return;
                 }
                 --self->in_flight_;
+                self->in_progress_.remove(key);
                 const QPixmap pixmap = reply.value.isEmpty() ? QPixmap{} : pixmap_of(reply.value);
                 if (pixmap.isNull()) {
                     self->none_.insert(key);

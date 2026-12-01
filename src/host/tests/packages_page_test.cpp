@@ -36,6 +36,7 @@ using lsw::host::manager::NavRail;
 using lsw::host::manager::PackageCard;
 using lsw::host::manager::PackagesBrowseView;
 using lsw::host::manager::PackagesPage;
+using lsw::host::manager::PackageTile;
 using lsw::host::services::PackagesService;
 using lsw::host::ui::Theme;
 using lsw::host::ui::Widgets;
@@ -635,6 +636,17 @@ void browse_tests(const QString& shots) {
           "and on brings it back");
     QPixmap logo = LogoBook::pixmap_of(red_png());
     check(!logo.isNull() && logo.width() == 32, "a logo decodes");
+    {
+        // A tile never painted (a card further down the page) gets its logo too, asked behind
+        // the ones on screen.
+        LogoBook book(service);
+        PackageTile hidden(PackageTile::Size::Medium, QStringLiteral("Everything"),
+                           QStringLiteral("#336699"));
+        book.apply(&hidden, QStringLiteral("voidtools.Everything"));
+        check(wait_for([&] { return hidden.has_icon(); }),
+              "a card off screen gets its logo without being painted");
+        check(book.in_flight() == 0 && book.queued() == 0, "and the book is idle after");
+    }
     page.browse_to({});
     browse->set_sort(PackagesService::Sort::Released);
     check(wait_for([&] { return !browse->busy(); }, 8000) && browse->error().isEmpty(),

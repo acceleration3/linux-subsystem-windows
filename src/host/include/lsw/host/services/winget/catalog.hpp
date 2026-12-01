@@ -78,7 +78,9 @@ public:
     // A manifest this session already read, nullptr when none.
     [[nodiscard]] const Manifest* known_manifest(const QString& id) const;
 
-    static constexpr int kMaxInFlight = 6;
+    // Requests to the CDN at once. They share one HTTP/2 connection, so this is a bound on
+    // what is outstanding, not on connections.
+    static constexpr int kMaxInFlight = 32;
 
 Q_SIGNALS:
     void changed();

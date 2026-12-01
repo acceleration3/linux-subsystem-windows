@@ -136,13 +136,14 @@ private:
 };
 
 // The logos the Packages page shows, asked of PackagesService once per package and kept for
-// the session. A tile asks only once it is first painted, so cards scrolled out of view cost
-// nothing; at most kMaxInFlight logos are asked at once, the newest first, and one whose tiles
-// are all gone by its turn is not asked. A tile keeps its initials until its logo comes, and for
-// good when there is none.
+// the session. Every tile given asks for its logo at once, so a page's cards scrolled out of
+// view have theirs when they come into view; the tiles painted go first, the newest first. At
+// most kMaxInFlight logos are asked at once (they share one HTTP/2 connection per host), and one
+// whose tiles are all gone by its turn is not asked. A tile keeps its initials until its logo
+// comes, and for good when there is none.
 class LogoBook final : public QObject {
 public:
-    static constexpr int kMaxInFlight = 8;
+    static constexpr int kMaxInFlight = 32;
 
     explicit LogoBook(services::PackagesService& service, QObject* parent = nullptr);
 
@@ -151,11 +152,18 @@ public:
     // The largest image in data (an .ico holds several), empty for none.
     [[nodiscard]] static QPixmap pixmap_of(const QByteArray& data);
 
+    // Logos asked and not answered yet, and those waiting for their turn.
+    [[nodiscard]] int in_flight() const noexcept { return in_flight_; }
+
+    [[nodiscard]] int queued() const noexcept { return static_cast<int>(queue_.size()); }
+
 private:
     struct Wanted {
         QString key;
         QString id;
         QString source;
+        // A painted tile wants it: before the ones not on screen.
+        bool shown = false;
     };
 
     struct Shown {
@@ -165,7 +173,7 @@ private:
     };
 
     [[nodiscard]] static QString key_of(const QString& id, const QString& source);
-    void want(PackageTile* tile, const QString& id, const QString& source);
+    void want(PackageTile* tile, const QString& id, const QString& source, bool shown);
     void pump();
 
     services::PackagesService& service_;
@@ -174,6 +182,7 @@ private:
     QHash<QString, QVector<QPointer<PackageTile>>> waiting_;
     QVector<Wanted> queue_;
     QVector<Shown> shown_;
+    QSet<QString> in_progress_;
     int in_flight_ = 0;
 };
 

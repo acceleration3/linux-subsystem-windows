@@ -1646,25 +1646,39 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
         return;
     }
     with_index([this, id, done](const std::shared_ptr<const winget::Index>& index) {
-        if (!index || index->find(id) == nullptr) {
+        const winget::IndexEntry* entry = index ? index->find(id) : nullptr;
+        if (entry == nullptr) {
             finish(done, R{Failure::None, {}, {}});
             return;
         }
-        winget_.manifest(id, {}, [this, id, done](const auto& got) {
-            if (!got.value) {
-                if (done) {
-                    done(R{Failure::None, {}, {}});
-                }
-                return;
+        const auto deliver = [done](const QByteArray& image) {
+            if (done) {
+                done(R{Failure::None, {}, image});
             }
-            Q_EMIT manifest_read(id);
-            logos_.fetch(got.value->icon_url, got.value->logo_domain(),
-                         [done](const QByteArray& image) {
-                             if (done) {
-                                 done(R{Failure::None, {}, image});
+        };
+        // Where its logo came from last time: asked for at once, beside the manifest. The
+        // manifest is still read, for the card's description, and corrects the source for the
+        // next time when it moved.
+        const auto known = logos_.source_of(id);
+        if (known) {
+            logos_.fetch(known->icon_url, known->domain, deliver);
+        }
+        winget_.manifest(id, {},
+                         [this, id, known, revision = entry->hash8, deliver](const auto& got) {
+                             if (!got.value) {
+                                 if (!known) {
+                                     deliver({});
+                                 }
+                                 return;
+                             }
+                             Q_EMIT manifest_read(id);
+                             const winget::PackageLogos::Source source{
+                                 got.value->icon_url, got.value->logo_domain(), revision};
+                             logos_.remember(id, source);
+                             if (!known) {
+                                 logos_.fetch(source.icon_url, source.domain, deliver);
                              }
                          });
-        });
     });
 }
 

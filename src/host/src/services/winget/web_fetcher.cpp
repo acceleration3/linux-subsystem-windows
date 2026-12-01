@@ -25,6 +25,9 @@ void NetworkFetcher::get(const QUrl& url, const Headers& headers, QObject* conte
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("LSW"));
+    // One connection per host carries every request at once (Qt's default; said here because
+    // the logos rely on it: HTTP/1.1 would hold them to six connections).
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
     for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
         request.setRawHeader(it.key(), it.value());
     }
@@ -36,6 +39,7 @@ void NetworkFetcher::get(const QUrl& url, const Headers& headers, QObject* conte
             response.error = reply->errorString();
         }
         response.body = reply->readAll();
+        response.http2 = reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool();
         for (const auto& [name, value] : reply->rawHeaderPairs()) {
             response.headers.insert(name.toLower(), value);
         }
