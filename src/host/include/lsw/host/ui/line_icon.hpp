@@ -29,6 +29,10 @@ public:
         Hid,
         Disk,
         Network,
+        Packages,
+        Search,
+        Check,
+        Down,
         Count
     };
 

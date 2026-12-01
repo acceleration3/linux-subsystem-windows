@@ -310,6 +310,19 @@ LineIcon::Built LineIcon::build(Shape shape) {
         rect(12.5, 13, 5, 4.5, 1);
         lines("M10 7v3M5 13v-3h10v3");
         break;
+    case Shape::Packages:
+        lines("M10 2.5 17 6v8l-7 3.5L3 14V6ZM3 6l7 3.5L17 6M10 9.5v8M6.5 4.25l7 3.5");
+        break;
+    case Shape::Search:
+        circle(8.75, 8.75, 5.25);
+        lines("M12.75 12.75 17 17");
+        break;
+    case Shape::Check:
+        lines("M4.5 10.5 8 14l7.5-8");
+        break;
+    case Shape::Down:
+        lines("M10 3.5v10M5.5 9.5 10 14l4.5-4.5M4 16.5h12");
+        break;
     case Shape::Count:
         break;
     }

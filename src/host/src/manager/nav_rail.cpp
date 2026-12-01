@@ -38,7 +38,8 @@ constexpr std::array<ItemSpec, kPageCount> kItems{{
     {NavRail::Page::GpuStatus, Shape::GpuStatus, "GPU status", false},
     {NavRail::Page::Files, Shape::Files, "Files", false},
     {NavRail::Page::Usb, Shape::Usb, "USB", false},
-    {NavRail::Page::Network, Shape::Network, "Network", true},
+    {NavRail::Page::Network, Shape::Network, "Network", false},
+    {NavRail::Page::Packages, Shape::Packages, "Packages", true},
     {NavRail::Page::Console, Shape::Console, "Console", false},
     {NavRail::Page::Log, Shape::Log, "Log", false},
     {NavRail::Page::Maintenance, Shape::Maintenance, "Maintenance", true},
@@ -232,6 +233,11 @@ void NavRail::set_log_count(int records) {
 
 void NavRail::set_usb_count(int devices) {
     set_marker(Page::Usb, devices > 0 ? QString::number(devices) : QString{}, nullptr);
+}
+
+void NavRail::set_package_updates(int updates) {
+    set_marker(Page::Packages, updates > 0 ? QString::number(updates) : QString{},
+               updates > 0 ? Theme::Tone::kAmber : nullptr);
 }
 
 void NavRail::set_pending(Page page, int changes) {

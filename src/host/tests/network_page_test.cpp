@@ -484,8 +484,9 @@ int main(int argc, char** argv) {
         ++index;
     }
     check(entry != nullptr && position > 0 && labels.value(position - 1) == QStringLiteral("USB") &&
-              labels.value(position + 1) == QStringLiteral("Console"),
-          "the rail has a Network entry after USB and before Console");
+              labels.value(position + 1) == QStringLiteral("Packages") &&
+              labels.value(position + 2) == QStringLiteral("Console"),
+          "the rail has a Network entry after USB, then Packages, then Console");
     NavRail::Page selected = NavRail::Page::Overview;
     QObject::connect(&rail, &NavRail::page_selected, &rail,
                      [&selected](NavRail::Page chosen) { selected = chosen; });

@@ -19,6 +19,7 @@
 #include "lsw/host/manager/maintenance_page.hpp"
 #include "lsw/host/manager/manager_exit.hpp"
 #include "lsw/host/manager/network_page.hpp"
+#include "lsw/host/manager/packages_page.hpp"
 #include "lsw/host/manager/notice_board.hpp"
 #include "lsw/host/manager/run_on_vm_dialog.hpp"
 #include "lsw/host/manager/screen_pixels.hpp"
@@ -88,6 +89,7 @@ constexpr std::array<PageInfo, static_cast<std::size_t>(NavRail::Page::Count)> k
     {"Files", ""},
     {"USB", ""},
     {"Network", ""},
+    {"Packages", ""},
     {"Console", ""},
     {"Log", ""},
     {"Maintenance", ""},
@@ -148,6 +150,7 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
     windows_files_button_ = bar_action(QStringLiteral("Open Windows files"));
     config_folder_button_ = bar_action(QStringLiteral("Open config folder"));
     pop_out_button_ = bar_action(QStringLiteral("Pop out"));
+    package_actions_ = bar_layout;
 
     connect(pop_out_button_, &QPushButton::clicked, this, [this] { pop_out(rail_->current()); });
     connect(desktop_button_, &QPushButton::clicked, this, &MainWindow::open_desktop);
@@ -208,8 +211,11 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
     connect(usb_page_, &UsbPage::start_requested, this, &MainWindow::start_guest);
     connect(rail_, &NavRail::stop_requested, overview_, &VmDetailPanel::stop_guest);
 
+    package_actions_->addWidget(packages_page_->bar_actions());
+    packages_page_->bar_actions()->setVisible(false);
     connect(overview_, &VmDetailPanel::running_changed, this, [this](bool running) {
         rail_->set_running(running);
+        packages_page_->set_guest_running(running);
         if (running) {
             notices_->withdraw(QStringLiteral("start"));
             push_display_modes();
@@ -359,6 +365,23 @@ void MainWindow::build_pages() {
     network_page_ = new NetworkPage(services_.status(), services_.manager_settings(),
                                     services_.pending_changes(), NetworkPage::Host::system(), this);
     connect(network_page_, &NetworkPage::summary_changed, this, &MainWindow::refresh_detail);
+    packages_page_ = new PackagesPage(services_.packages(), this);
+    connect(packages_page_, &PackagesPage::summary_changed, this, [this] {
+        refresh_detail();
+        if (rail_->current() == NavRail::Page::Packages) {
+            refresh_status_bar();
+        }
+    });
+    connect(packages_page_, &PackagesPage::start_requested, this, &MainWindow::start_guest);
+    connect(packages_page_, &PackagesPage::usb_requested, this,
+            [this] { show_page(NavRail::Page::Usb); });
+    connect(packages_page_, &PackagesPage::restart_requested, this, [this] { (void)restart_guest(); });
+    connect(packages_page_, &PackagesPage::update_requested, this, [this] {
+        show_page(NavRail::Page::Maintenance);
+        services_.guest_update().run(true);
+    });
+    connect(&services_.packages(), &services::PackagesService::installed_changed, this,
+            [this] { rail_->set_package_updates(services_.packages().update_count()); });
     alerts_ = new GraphicsAlerts(services_.status(), this);
     graphics_page_ =
         new GraphicsPage(services_.status(), *alerts_, services_.manager_settings(),
@@ -379,6 +402,7 @@ void MainWindow::build_pages() {
     stack_->addWidget(files_page_);
     stack_->addWidget(usb_page_);
     stack_->addWidget(network_page_);
+    stack_->addWidget(packages_page_);
     stack_->addWidget(console_);
     stack_->addWidget(log_);
     stack_->addWidget(maintenance_page_);
@@ -576,6 +600,7 @@ void MainWindow::show_page(NavRail::Page page) {
     refresh_log_buttons();
     windows_files_button_->setVisible(page == NavRail::Page::Files);
     config_folder_button_->setVisible(page == NavRail::Page::Settings);
+    packages_page_->bar_actions()->setVisible(page == NavRail::Page::Packages);
 
     refresh_warning();
     refresh_status_bar();
@@ -652,6 +677,8 @@ QString MainWindow::page_detail(NavRail::Page page) const {
         return usb_page_ != nullptr ? usb_page_->summary() : QString{};
     case NavRail::Page::Network:
         return network_page_ != nullptr ? network_page_->summary() : QString{};
+    case NavRail::Page::Packages:
+        return packages_page_ != nullptr ? packages_page_->summary() : QString{};
     case NavRail::Page::Maintenance:
         return maintenance_page_ != nullptr ? maintenance_page_->summary() : QString{};
     case NavRail::Page::Count:
@@ -670,6 +697,9 @@ void MainWindow::refresh_status_bar() {
     }
     if (rail_->current() == NavRail::Page::Graphics && graphics_page_ != nullptr) {
         facts << graphics_page_->status_facts();
+    } else if (rail_->current() == NavRail::Page::Packages && packages_page_ != nullptr &&
+               services_.status().vm().agent_online()) {
+        facts << packages_page_->status_facts();
     } else {
         const auto& vm = services_.status().vm();
         const quint32 port = services_.rpc().port();

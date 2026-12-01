@@ -176,7 +176,7 @@ public:
 
 private:
     ExitCode connect();
-    ExitCode follow(const QString& job);
+    ExitCode follow(const QString& id);
     ExitCode started(const PackagesService::Reply<QString>& reply);
     std::optional<pkg::Request> request(Verb verb);
 
@@ -201,6 +201,7 @@ private:
     ExitCode pack_remove();
     ExitCode pack_delete();
     ExitCode pack_rename();
+    ExitCode pack_describe();
     ExitCode pack_done(const PackagesService::Reply<pkg::Pack>& reply, const QString& what);
 
     const Invocation& inv_;
@@ -243,6 +244,7 @@ ExitCode Session::run() {
         {QStringLiteral("pack remove"), &Session::pack_remove},
         {QStringLiteral("pack delete"), &Session::pack_delete},
         {QStringLiteral("pack rename"), &Session::pack_rename},
+        {QStringLiteral("pack describe"), &Session::pack_describe},
     };
     static const QHash<QString, Verb> verbs{
         {QStringLiteral("install"), Verb::Install},     {QStringLiteral("upgrade"), Verb::Upgrade},
@@ -945,6 +947,11 @@ ExitCode Session::pack_rename() {
                      QStringLiteral("Renamed to %1 (%2 packages)."));
 }
 
+ExitCode Session::pack_describe() {
+    return pack_done(service_.describe_pack(inv_.args[0], inv_.args.mid(1).join(QLatin1Char(' '))),
+                     QStringLiteral("%1 (%2 packages) has its new description."));
+}
+
 OptionSpec opt(const char* name, const char* value, const char* help) {
     return {QString::fromLatin1(name), QString::fromLatin1(value), QString::fromUtf8(help)};
 }
@@ -1142,6 +1149,12 @@ QVector<CommandSpec> PkgArea::commands() const {
          {},
          2,
          2},
+        {QStringLiteral("pack describe"),
+         QStringLiteral("<name> <description>"),
+         QStringLiteral("Sets a pack's description."),
+         {},
+         2,
+         -1},
         {QStringLiteral("pack delete"),
          QStringLiteral("<name>"),
          QStringLiteral("Deletes one of your packs."),

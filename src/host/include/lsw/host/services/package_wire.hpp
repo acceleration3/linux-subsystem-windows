@@ -35,8 +35,7 @@ struct Source {
 };
 
 struct Status {
-    static inline const QString kTooOld =
-        QStringLiteral("LSW in Windows is too old for Packages: update it");
+    static constexpr const char* kTooOld = "LSW in Windows is too old for Packages: update it";
 
     bool known = false;
     bool available = false;

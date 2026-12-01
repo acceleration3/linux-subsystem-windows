@@ -54,8 +54,8 @@ QString Output::paint(const QString& text, Tone tone, bool tty) const {
 
 void Output::write(std::FILE* stream, const QString& text) {
     const QByteArray bytes = text.toUtf8();
-    std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stream);
-    std::fflush(stream);
+    (void)std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stream);
+    (void)std::fflush(stream);
 }
 
 void Output::table(const QStringList& headers, const QVector<QStringList>& rows,

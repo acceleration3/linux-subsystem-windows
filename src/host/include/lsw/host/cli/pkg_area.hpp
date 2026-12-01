@@ -40,7 +40,7 @@ namespace lsw::host::cli {
 //   Packs: Export                          | pkg pack export <name> [<file>]      | -
 //   Installed: Export as pack              | pkg pack export --installed <name>   | -
 //   Queue: Save as pack; New pack          | pkg pack new <name> [<id>...]        | -
-//   Packs: Edit (add, remove, rename)      | pkg pack add|remove|rename           | -
+//   Packs: Edit (add, remove, rename, describe) | pkg pack add|remove|rename|describe | -
 //   Packs: Delete                          | pkg pack delete <name>               | -
 //   Packs: Import a pack                   | pkg pack import <file>               | -
 // clang-format on

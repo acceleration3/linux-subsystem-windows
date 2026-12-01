@@ -20,6 +20,7 @@ public:
         Files,
         Usb,
         Network,
+        Packages,
         Console,
         Log,
         Maintenance,
@@ -38,6 +39,7 @@ public:
 
     void set_log_count(int records);
     void set_usb_count(int devices);
+    void set_package_updates(int updates);
     void set_pending(Page page, int changes);
     void set_graphics_warning(const char* tone);
     void set_gpu_status_warning(const char* tone);

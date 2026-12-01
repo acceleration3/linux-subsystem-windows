@@ -10,7 +10,7 @@ namespace lsw::host::cli {
 
 namespace {
 
-const QString kProgram = QStringLiteral("lsw");
+constexpr QLatin1StringView kProgram{"lsw"};
 
 bool is_option(const QString& token) {
     return token.startsWith(QLatin1Char('-')) && token.size() > 1;
@@ -37,9 +37,9 @@ QString columns(const QVector<QPair<QString, QString>>& rows) {
     return out;
 }
 
-const QString kExitCodes =
-    QStringLiteral("Exit codes: 0 done, 1 something failed (the rest still ran), 2 bad arguments,\n"
-                   "3 nothing matched, 4 Windows is off, unreachable or too old.\n");
+constexpr QLatin1StringView kExitCodes{
+    "Exit codes: 0 done, 1 something failed (the rest still ran), 2 bad arguments,\n"
+    "3 nothing matched, 4 Windows is off, unreachable or too old.\n"};
 
 }  // namespace
 
@@ -192,7 +192,7 @@ CommandLine::Parsed CommandLine::parse(const QStringList& argv) const {
             parsed.help = area_help(*area);
             return parsed;
         }
-        const QString prefix = words.first();
+        const QString& prefix = words.first();
         const bool group = std::any_of(specs.begin(), specs.end(), [&](const CommandSpec& s) {
             return s.name.startsWith(prefix + QLatin1Char(' '));
         });
@@ -212,7 +212,7 @@ CommandLine::Parsed CommandLine::parse(const QStringList& argv) const {
 
     bool options_done = false;
     for (int i = 0; i < rest.size(); ++i) {
-        const QString token = rest[i];
+        const QString& token = rest[i];
         if (options_done || !is_option(token)) {
             invocation.args << token;
             continue;
@@ -286,8 +286,8 @@ ExitCode CommandLine::run(const QStringList& argv) {
 ExitCode CommandLine::run(const QStringList& argv, const Environment& environment) {
     const Parsed parsed = parse(argv);
     if (!parsed.help.isEmpty()) {
-        std::fputs(parsed.help.toUtf8().constData(), environment.out);
-        std::fflush(environment.out);
+        (void)std::fputs(parsed.help.toUtf8().constData(), environment.out);
+        (void)std::fflush(environment.out);
         return ExitCode::Done;
     }
     if (!parsed.invocation) {

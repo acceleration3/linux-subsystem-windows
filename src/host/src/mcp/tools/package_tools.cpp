@@ -108,13 +108,19 @@ json schema(const json& properties, const std::vector<std::string>& required = {
     return JsonSchema::object(properties, required);
 }
 
-const json kString = {{"type", "string"}};
-const json kBool = {{"type", "boolean"}};
-const json kInt = {{"type", "integer"}};
-const json kIds = {{"type", "array"},
-                   {"items", {{"type", "string"}}},
-                   {"description", "Package ids, each optionally id@version."}};
-const json kScope = {{"type", "string"}, {"enum", {"user", "machine"}}};
+json kind(const char* type) {
+    return {{"type", type}};
+}
+
+json ids_schema() {
+    return {{"type", "array"},
+            {"items", {{"type", "string"}}},
+            {"description", "Package ids, each optionally id@version."}};
+}
+
+json scope_schema() {
+    return {{"type", "string"}, {"enum", {"user", "machine"}}};
+}
 
 }  // namespace
 
@@ -152,7 +158,8 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
         "Whether winget works in Windows, its version, its sources and when each was refreshed, "
         "and why not (agent_too_old when LSW in Windows predates Packages). refresh=true "
         "refreshes the sources first (lsw pkg status / lsw pkg sources --refresh).",
-        schema({{"refresh", kBool}}), [](PackagesService& s, const json& args, Answer answer) {
+        schema({{"refresh", kind("boolean")}}),
+        [](PackagesService& s, const json& args, Answer answer) {
             auto done = answering<pkg::Status>(std::move(answer),
                                                [](const pkg::Status& v) { return v.to_json(); });
             flag(args, "refresh") ? s.refresh_sources(done) : s.refresh_status(done);
@@ -160,12 +167,12 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
     add("pkg_search",
         "Searches LSW's catalog of Windows-only apps; all=true also runs winget search in Windows "
         "(lsw pkg search).",
-        schema({{"query", kString},
-                {"category", kString},
-                {"all", kBool},
-                {"source", kString},
-                {"exact", kBool},
-                {"count", kInt}}),
+        schema({{"query", kind("string")},
+                {"category", kind("string")},
+                {"all", kind("boolean")},
+                {"source", kind("string")},
+                {"exact", kind("boolean")},
+                {"count", kind("integer")}}),
         [](PackagesService& s, const json& args, Answer answer) {
             PackagesService::FindQuery query;
             query.query = text(args, "query");
@@ -184,7 +191,8 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
                               }));
         });
     add("pkg_show", "One package's details from winget (lsw pkg show [--versions]).",
-        schema({{"id", kString}, {"source", kString}, {"versions", kBool}}, {"id"}),
+        schema({{"id", kind("string")}, {"source", kind("string")}, {"versions", kind("boolean")}},
+               {"id"}),
         [](PackagesService& s, const json& args, Answer answer) {
             s.show(text(args, "id"), text(args, "source"), flag(args, "versions"),
                    answering<pkg::Details>(std::move(answer),
@@ -216,33 +224,39 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
     add("pkg_install",
         "Installs packages as one job in Windows and returns its id at once (lsw pkg install "
         "--detach). A package with an update is updated.",
-        schema({{"ids", kIds}, {"scope", kScope}, {"interactive", kBool}}, {"ids"}),
+        schema({{"ids", ids_schema()}, {"scope", scope_schema()}, {"interactive", kind("boolean")}},
+               {"ids"}),
         [](PackagesService& s, const json& args, Answer answer) {
             change(Verb::Install, s, args, std::move(answer));
         });
     add("pkg_upgrade",
         "Updates the named packages, or with all=true every one that has an update and is not "
         "pinned (lsw pkg upgrade --detach).",
-        schema({{"ids", kIds}, {"all", kBool}, {"scope", kScope}, {"interactive", kBool}}),
+        schema({{"ids", ids_schema()},
+                {"all", kind("boolean")},
+                {"scope", scope_schema()},
+                {"interactive", kind("boolean")}}),
         [](PackagesService& s, const json& args, Answer answer) {
             change(Verb::Upgrade, s, args, std::move(answer));
         });
     add("pkg_uninstall",
         "Uninstalls packages as one job (lsw pkg uninstall --detach). Refuses LSW's own agent and "
         "drivers.",
-        schema({{"ids", kIds}}, {"ids"}), [](PackagesService& s, const json& args, Answer answer) {
+        schema({{"ids", ids_schema()}}, {"ids"}),
+        [](PackagesService& s, const json& args, Answer answer) {
             change(Verb::Uninstall, s, args, std::move(answer));
         });
     add("pkg_pin",
         "Pins a package (at version, or the installed one) so upgrade all skips it; remove=true "
         "unpins it (lsw pkg pin / unpin).",
-        schema({{"id", kString}, {"version", kString}, {"remove", kBool}}, {"id"}),
+        schema({{"id", kind("string")}, {"version", kind("string")}, {"remove", kind("boolean")}},
+               {"id"}),
         [](PackagesService& s, const json& args, Answer answer) {
             change(flag(args, "remove") ? Verb::Unpin : Verb::Pin, s, args, std::move(answer));
         });
     add("pkg_jobs",
         "The running jobs and the last finished ones, or one job with job=<id> (lsw pkg jobs).",
-        schema({{"job", kString}}), [](PackagesService& s, const json& args, Answer answer) {
+        schema({{"job", kind("string")}}), [](PackagesService& s, const json& args, Answer answer) {
             const QString id = text(args, "job");
             if (!id.isEmpty()) {
                 s.fetch_job(id, answering<pkg::Job>(std::move(answer),
@@ -260,7 +274,8 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
         });
     add("pkg_job_log",
         "An item's winget output from offset; next_offset continues it (lsw pkg log).",
-        schema({{"job", kString}, {"item", kInt}, {"offset", kInt}}, {"job", "item"}),
+        schema({{"job", kind("string")}, {"item", kind("integer")}, {"offset", kind("integer")}},
+               {"job", "item"}),
         [](PackagesService& s, const json& args, Answer answer) {
             s.job_log(text(args, "job"), args.value("item", 0), args.value("offset", 0),
                       answering<pkg::LogChunk>(std::move(answer), [](const pkg::LogChunk& c) {
@@ -270,7 +285,7 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
                       }));
         });
     add("pkg_cancel", "Cancels one item of a job, or everything not yet done (lsw pkg cancel).",
-        schema({{"job", kString}, {"item", kInt}}, {"job"}),
+        schema({{"job", kind("string")}, {"item", kind("integer")}}, {"job"}),
         [](PackagesService& s, const json& args, Answer answer) {
             std::optional<int> item;
             if (args.contains("item") && args["item"].is_number_integer()) {
@@ -282,9 +297,9 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
     add("pkg_retry",
         "Runs a job's failed items again, or the listed items; scope=user is Retry as the user "
         "(lsw pkg retry).",
-        schema({{"job", kString},
+        schema({{"job", kind("string")},
                 {"items", {{"type", "array"}, {"items", {{"type", "integer"}}}}},
-                {"scope", kScope}},
+                {"scope", scope_schema()}},
                {"job"}),
         [](PackagesService& s, const json& args, Answer answer) {
             QVector<int> items;
@@ -308,7 +323,9 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
         });
     add("pkg_pack_apply",
         "Installs whatever of a pack is missing, as one job (lsw pkg pack apply).",
-        schema({{"name", kString}, {"scope", kScope}, {"interactive", kBool}}, {"name"}),
+        schema(
+            {{"name", kind("string")}, {"scope", scope_schema()}, {"interactive", kind("boolean")}},
+            {"name"}),
         [](PackagesService& s, const json& args, Answer answer) {
             s.apply_pack(text(args, "name"),
                          pkg::scope_from(text(args, "scope")).value_or(pkg::Scope::Default),

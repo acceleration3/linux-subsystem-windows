@@ -12,6 +12,7 @@
 #include <QSystemTrayIcon>
 #include <optional>
 
+class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
@@ -34,6 +35,7 @@ class LogPanel;
 class ManagerExit;
 class MaintenancePage;
 class NetworkPage;
+class PackagesPage;
 class RunOnVmDialog;
 class AppErrorDialog;
 class UsbPage;
@@ -104,6 +106,7 @@ private:
     QLabel* content_title_ = nullptr;
     QLabel* content_detail_ = nullptr;
     QPushButton* pop_out_button_ = nullptr;
+    QHBoxLayout* package_actions_ = nullptr;
     QPushButton* desktop_button_ = nullptr;
     QPushButton* run_on_vm_button_ = nullptr;
     QPointer<RunOnVmDialog> run_on_vm_dialog_;
@@ -130,6 +133,7 @@ private:
     FilesPage* files_page_ = nullptr;
     UsbPage* usb_page_ = nullptr;
     NetworkPage* network_page_ = nullptr;
+    PackagesPage* packages_page_ = nullptr;
     MaintenancePage* maintenance_page_ = nullptr;
     GraphicsPage* graphics_page_ = nullptr;
     GpuStatusPage* gpu_status_page_ = nullptr;

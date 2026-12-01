@@ -167,7 +167,7 @@ Status Status::too_old_agent() {
     Status out;
     out.known = true;
     out.too_old = true;
-    out.reason = kTooOld;
+    out.reason = QString::fromLatin1(kTooOld);
     return out;
 }
 

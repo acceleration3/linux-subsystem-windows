@@ -939,3 +939,389 @@ QHeaderView::down-arrow {
     subcontrol-origin: padding;
     subcontrol-position: center right;
 }
+
+/* Packages */
+QWidget#PkTop {
+    background-color: #11151d;
+    border-bottom: 1px solid #272d3a;
+}
+QLabel#PkTerminalHint {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QFrame#PkSearch {
+    background-color: #0f131a;
+    border: 1px solid #272d3a;
+    border-radius: 5px;
+}
+QFrame#PkSearch[focused="true"] {
+    border: 1px solid #ff9f45;
+}
+QLineEdit#PkSearchEdit {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    font-family: "Archivo", "Inter", "Noto Sans", "DejaVu Sans", sans-serif;
+    font-size: 13px;
+}
+QFrame#PkSearch[small="true"] QLineEdit#PkSearchEdit {
+    font-size: 12px;
+}
+QLabel#PkKbd {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+    border: 1px solid #272d3a;
+    border-bottom: 2px solid #272d3a;
+    border-radius: 4px;
+    padding: 0px 5px;
+}
+QLabel#PkSectionName {
+    font-size: 13px;
+    font-weight: 600;
+}
+QLabel#PkSortLabel, QLabel#PkOption {
+    color: #9aa3b4;
+    font-size: 12px;
+}
+QLabel#PkIntro {
+    color: #9aa3b4;
+    font-size: 12px;
+}
+QLabel#PkNone {
+    color: #646d7e;
+    font-size: 12px;
+    padding: 30px 10px;
+}
+QFrame#PkCard {
+    background-color: #151922;
+    border: 1px solid #272d3a;
+    border-radius: 5px;
+}
+QFrame#PkCard:hover {
+    background-color: #181d27;
+    border-color: #39415a;
+}
+QFrame#PkCard:focus {
+    border-color: #ff9f45;
+}
+QFrame#PkCard[selected="true"] {
+    background-color: #1d1712;
+    border-color: #a8672a;
+}
+QLabel#PkCardName {
+    font-size: 13px;
+    font-weight: 600;
+}
+QLabel#PkCardSub {
+    font-size: 11px;
+    color: #9aa3b4;
+}
+QLabel#PkId, QLabel#PkVersion, QLabel#PkTableId {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QPushButton#PkMore {
+    background: transparent;
+    border: 1px dashed #39415a;
+    border-radius: 5px;
+    color: #9aa3b4;
+    font-size: 12px;
+    font-weight: 400;
+    padding: 9px 12px;
+    text-align: left;
+}
+QPushButton#PkMore:hover {
+    border-color: #a8672a;
+    color: #e4e8f0;
+    background-color: #1c212c;
+}
+QWidget#PkQueue {
+    background-color: #0f131a;
+    border-left: 1px solid #272d3a;
+}
+QWidget#PkQueueHead {
+    border-bottom: 1px solid #272d3a;
+}
+QWidget#PkQueueOptions, QWidget#PkQueueFoot {
+    border-top: 1px solid #272d3a;
+}
+QLabel#PkCount {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    min-width: 8px;
+    padding: 0px 5px;
+    border-radius: 8px;
+    background-color: #2a1e12;
+    color: #ff9f45;
+    border: 1px solid #a8672a;
+}
+QWidget#PkQueueItem {
+    border-radius: 5px;
+}
+QWidget#PkQueueItem:hover {
+    background-color: #1c212c;
+}
+QLabel#PkQueueName {
+    font-size: 12px;
+}
+QLabel#PkQueueVersion {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QLabel#PkQueueVersion[tone="amber"] {
+    color: #ff9f45;
+}
+QLabel#PkQueueEmpty {
+    color: #646d7e;
+    font-size: 12px;
+    padding: 26px 14px;
+}
+QPushButton#PkQueueRemove {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #646d7e;
+    font-size: 15px;
+    padding: 0px;
+    min-width: 22px;
+    max-width: 22px;
+    min-height: 22px;
+    max-height: 22px;
+}
+QPushButton#PkQueueRemove:hover {
+    background-color: #242a37;
+    color: #f2555a;
+}
+QFrame#PkCmd {
+    background-color: #0d0f14;
+    border: 1px solid #272d3a;
+    border-radius: 5px;
+}
+QLabel#PkCmdPrompt, QLabel#PkCmdText {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #9aa3b4;
+}
+QLabel#PkCmdPrompt {
+    color: #ff9f45;
+}
+QPushButton#PkCmdCopy {
+    background: transparent;
+    border: none;
+    color: #646d7e;
+    font-size: 11px;
+    font-weight: 400;
+    padding: 0px 2px;
+    min-height: 0px;
+}
+QPushButton#PkCmdCopy:hover {
+    color: #e4e8f0;
+}
+QLabel#PkStateTitle {
+    font-size: 15px;
+    font-weight: 600;
+}
+QLabel#PkStateText {
+    font-size: 12px;
+    color: #9aa3b4;
+}
+QWidget#PkCrumbBar {
+    background-color: #151922;
+    border-bottom: 1px solid #272d3a;
+}
+QLabel#PkCrumb {
+    font-size: 12px;
+    color: #9aa3b4;
+}
+QWidget#PkHero {
+    border-bottom: 1px solid #272d3a;
+}
+QLabel#PkHeroName {
+    font-size: 20px;
+    font-weight: 600;
+}
+QLabel#PkHeroSub {
+    font-size: 12px;
+    color: #9aa3b4;
+}
+QLabel#PkTag {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #9aa3b4;
+    background-color: #0f131a;
+    border: 1px solid #272d3a;
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+QLabel#PkBodyText {
+    font-size: 13px;
+    color: #9aa3b4;
+}
+QPushButton#PkVersionChip {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 400;
+    padding: 3px 8px;
+    min-height: 14px;
+    border: 1px solid #272d3a;
+    border-radius: 4px;
+    color: #9aa3b4;
+    background-color: #0f131a;
+}
+QPushButton#PkVersionChip:hover {
+    color: #e4e8f0;
+    border-color: #39415a;
+}
+QPushButton#PkVersionChip:checked {
+    color: #ff9f45;
+    border-color: #a8672a;
+    background-color: #2a1e12;
+}
+QWidget#PkTools {
+    border-bottom: 1px solid #272d3a;
+}
+QLabel#PkTableName {
+    font-weight: 500;
+}
+QLabel#PkTableVersion {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    color: #9aa3b4;
+}
+QLabel#PkTableVersion[tone="amber"] {
+    color: #ff9f45;
+}
+QLabel#PkSource {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QLabel#PkSource[kind="ms"] {
+    color: #5aa9f0;
+}
+QLabel#PkSource[kind="arp"] {
+    font-style: italic;
+}
+QLabel#PkPin {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #5aa9f0;
+    border: 1px solid #2b4a6b;
+    background-color: #16202c;
+    border-radius: 4px;
+    padding: 0px 5px;
+}
+QLabel#PkSelected {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    color: #ff9f45;
+}
+QLabel#PkDiffs {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    color: #9aa3b4;
+}
+QWidget#PkBatch {
+    background-color: #11151d;
+    border-bottom: 1px solid #272d3a;
+}
+QLabel#PkBatchTitle {
+    font-weight: 600;
+}
+QWidget#PkJob {
+    border-bottom: 1px solid #1b202a;
+}
+QWidget#PkJob:hover {
+    background-color: #161b24;
+}
+QWidget#PkJob[fail="true"] {
+    background-color: #1d1712;
+}
+QWidget#PkJob[selected="true"] {
+    background-color: #1a1f29;
+}
+QLabel#PkJobName {
+    font-size: 13px;
+    font-weight: 500;
+}
+QLabel#PkJobStatus {
+    font-size: 11px;
+    color: #9aa3b4;
+}
+QLabel#PkJobStatus[tone="bad"] {
+    color: #f2555a;
+}
+QLabel#PkJobStatus[tone="amber"] {
+    color: #ff9f45;
+}
+QLabel#PkJobNote {
+    font-size: 11px;
+    color: #9aa3b4;
+}
+QPlainTextEdit#PkTerm {
+    background-color: #05070a;
+    border: none;
+    border-top: 1px solid #272d3a;
+    border-radius: 0px;
+    color: #9aa3b4;
+    font-size: 11px;
+    padding: 6px 10px;
+}
+QFrame#PkRule {
+    background-color: #272d3a;
+    border: none;
+}
+QFrame#PkPack {
+    background-color: #151922;
+    border: 1px solid #272d3a;
+    border-radius: 5px;
+}
+QWidget#PkPackFoot {
+    border-top: 1px solid #272d3a;
+}
+QLabel#PkPackName {
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#PkPackText {
+    font-size: 12px;
+    color: #9aa3b4;
+}
+QLabel#PkStackMore {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QPushButton#PkDrop {
+    background: transparent;
+    border: 1px dashed #39415a;
+    border-radius: 5px;
+}
+QPushButton#PkDrop:hover {
+    border-color: #a8672a;
+    background-color: #151922;
+}
+QLabel#PkDropTitle {
+    font-weight: 600;
+}
+QLabel#PkDropText {
+    font-size: 12px;
+    color: #9aa3b4;
+}
+QLabel#PkJobMeta {
+    font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: #646d7e;
+}
+QLabel#PkMoreText {
+    color: #9aa3b4;
+    font-size: 12px;
+}
+QPushButton#PkMore:hover QLabel#PkMoreText {
+    color: #e4e8f0;
+}

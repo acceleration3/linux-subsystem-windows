@@ -170,6 +170,9 @@ public:
     Reply<pkg::Pack> add_to_pack(const QString& name, const QVector<pkg::PackRef>& refs);
     Reply<pkg::Pack> remove_from_pack(const QString& name, const QStringList& ids);
     Reply<pkg::Pack> rename_pack(const QString& from, const QString& to);
+    // Replaces one of your packs with pack, renaming it when pack's name differs (the page's Edit).
+    Reply<pkg::Pack> update_pack(const QString& name, const pkg::Pack& pack);
+    Reply<pkg::Pack> describe_pack(const QString& name, const QString& description);
     Reply<bool> delete_pack(const QString& name);
     Reply<pkg::Pack> import_pack(const QString& path, const QString& name = {});
     Reply<QString> export_pack(const QString& name, const QString& path);

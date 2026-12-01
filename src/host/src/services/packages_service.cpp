@@ -24,7 +24,11 @@ using namespace std::chrono_literals;
 constexpr std::chrono::milliseconds kQuickTimeout{15s};
 constexpr std::chrono::milliseconds kWingetTimeout{120s};
 
-const QString kOffline = QStringLiteral("Windows is off or its agent does not answer");
+constexpr const char* kOfflineText = "Windows is off or its agent does not answer";
+
+QString offline_text() {
+    return QString::fromLatin1(kOfflineText);
+}
 
 QString agent_error(const link::AgentReply& reply) {
     return reply.error.empty() ? QStringLiteral("the agent gave no reason")
@@ -105,11 +109,11 @@ void PackagesService::finish(const Done<T>& done, Reply<T> reply) {
 template<typename T>
 bool PackagesService::refuse_offline(const Done<T>& done, bool recheck) {
     if (!online_ || !rpc_.has_target()) {
-        finish(done, Reply<T>{Failure::Offline, kOffline, {}});
+        finish(done, Reply<T>{Failure::Offline, offline_text(), {}});
         return true;
     }
     if (status_.too_old && !recheck) {
-        finish(done, Reply<T>{Failure::TooOld, pkg::Status::kTooOld, {}});
+        finish(done, Reply<T>{Failure::TooOld, QString::fromLatin1(pkg::Status::kTooOld), {}});
         return true;
     }
     return false;
@@ -126,7 +130,7 @@ R PackagesService::failed(const link::AgentReply& reply) {
         status_at_ = QDateTime::currentDateTime();
         Q_EMIT status_changed();
     }
-    return R{Failure::TooOld, pkg::Status::kTooOld, {}};
+    return R{Failure::TooOld, QString::fromLatin1(pkg::Status::kTooOld), {}};
 }
 
 void PackagesService::call(const char* cmd, json params, std::chrono::milliseconds timeout,
@@ -697,7 +701,7 @@ void PackagesService::run_queue(Done<QString> done) {
         queue_waiting_ = true;
         Q_EMIT queue_changed();
         Q_EMIT start_windows_requested();
-        finish(done, Reply<QString>{Failure::Offline, kOffline, {}});
+        finish(done, Reply<QString>{Failure::Offline, offline_text(), {}});
         return;
     }
     run(queue_request(), [this, done](const Reply<QString>& reply) {
@@ -914,6 +918,45 @@ PackagesService::Reply<pkg::Pack> PackagesService::rename_pack(const QString& fr
     }
     Q_EMIT packs_changed();
     return {Failure::None, {}, packs_.find(to).value_or(pkg::Pack{})};
+}
+
+PackagesService::Reply<pkg::Pack> PackagesService::update_pack(const QString& name,
+                                                               const pkg::Pack& pack) {
+    const auto current = packs_.find(name);
+    if (!current || current->starter) {
+        return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
+    }
+    if (pack.name.trimmed().isEmpty()) {
+        return {Failure::Invalid, QStringLiteral("a pack needs a name"), {}};
+    }
+    QString error;
+    if (pack.name.compare(name, Qt::CaseInsensitive) != 0) {
+        if (packs_.find(pack.name)) {
+            return {Failure::Invalid,
+                    QStringLiteral("a pack named %1 exists already").arg(pack.name),
+                    {}};
+        }
+        if (!packs_.rename(name, pack.name, &error)) {
+            return {Failure::Invalid, error, {}};
+        }
+    }
+    pkg::Pack saved = pack;
+    saved.starter = false;
+    if (!packs_.save(saved, &error)) {
+        return {Failure::Invalid, error, {}};
+    }
+    Q_EMIT packs_changed();
+    return {Failure::None, {}, saved};
+}
+
+PackagesService::Reply<pkg::Pack> PackagesService::describe_pack(const QString& name,
+                                                                 const QString& description) {
+    auto pack = packs_.find(name);
+    if (!pack || pack->starter) {
+        return {Failure::NoMatch, QStringLiteral("no pack of yours is named %1").arg(name), {}};
+    }
+    pack->description = description;
+    return update_pack(name, *pack);
 }
 
 PackagesService::Reply<bool> PackagesService::delete_pack(const QString& name) {

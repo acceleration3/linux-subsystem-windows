@@ -442,3 +442,11 @@ target_link_libraries(lsw_host_pkg_frontends_test
 target_compile_definitions(lsw_host_pkg_frontends_test PRIVATE QT_NO_KEYWORDS)
 add_test(NAME lsw_host_pkg_frontends_test COMMAND lsw_host_pkg_frontends_test)
 set_tests_properties(lsw_host_pkg_frontends_test PROPERTIES TIMEOUT 120)
+
+add_executable(lsw_host_packages_page_test packages_page_test.cpp)
+target_link_libraries(lsw_host_packages_page_test
+    PRIVATE lsw_host_manager LSW::CompileOptions nlohmann_json::nlohmann_json)
+target_compile_definitions(lsw_host_packages_page_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_packages_page_test COMMAND lsw_host_packages_page_test)
+set_tests_properties(lsw_host_packages_page_test PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
