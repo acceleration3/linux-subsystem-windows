@@ -91,6 +91,9 @@ void catalog_tests() {
     check(catalog.find(QStringLiteral("RazerInc.RazerInstaller")) == nullptr &&
               catalog.find(QStringLiteral("Autodesk.DWGTrueView")) == nullptr,
           "no pick names an id winget no longer has");
+    const auto* msi = catalog.find(QStringLiteral("MSI.MSICenter"));
+    check(msi != nullptr && msi->site_logo,
+          "MSI Center's manifest icon (OneDrive's) is passed over for its site's");
     check(pkg::PackageCatalog::monogram(QStringLiteral("Microsoft 365 Apps")) ==
               QStringLiteral("M3"),
           "monogram of two words");

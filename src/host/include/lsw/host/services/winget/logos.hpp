@@ -71,6 +71,10 @@ public:
     [[nodiscard]] std::optional<Source> source_of(const QString& id);
     // Keeps it, written to sources.json shortly after (and when this goes away).
     void remember(const QString& id, const Source& source);
+    // Whether packages of another publisher (the id before its first dot) name the same icon:
+    // winget's icon extraction sometimes gives a package another product's icon (MSI Center
+    // had OneDrive's), so such an icon stands for none of them.
+    [[nodiscard]] bool icon_shared(const QString& id, const QString& icon_url);
     // Writes sources.json now when it changed.
     void flush();
 

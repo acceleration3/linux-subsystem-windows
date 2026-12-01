@@ -87,6 +87,7 @@ PackageCatalog::PackageCatalog(const QByteArray& json) {
                 }
             }
         }
+        out.site_logo = text(entry, "logo") == QLatin1String("site");
         if (out.color.isEmpty()) {
             out.color = color_for(out.id);
         }

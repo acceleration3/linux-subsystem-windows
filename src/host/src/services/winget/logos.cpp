@@ -95,6 +95,20 @@ std::optional<PackageLogos::Source> PackageLogos::source_of(const QString& id) {
     return *it;
 }
 
+bool PackageLogos::icon_shared(const QString& id, const QString& icon_url) {
+    if (icon_url.isEmpty()) {
+        return false;
+    }
+    load_sources();
+    const QString publisher = id.section(QLatin1Char('.'), 0, 0).toLower();
+    for (auto it = sources_.constBegin(); it != sources_.constEnd(); ++it) {
+        if (it->icon_url == icon_url && it.key().section(QLatin1Char('.'), 0, 0) != publisher) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void PackageLogos::remember(const QString& id, const Source& source) {
     load_sources();
     const QString key = id.toLower();

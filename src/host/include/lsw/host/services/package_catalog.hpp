@@ -18,6 +18,8 @@ struct CatalogEntry {
     QString color;
     // The site whose icon stands for it when its manifest names none (Razer Synapse 4).
     QString site;
+    // True when the manifest's own icon is wrong and the site's stands for it instead.
+    bool site_logo = false;
 
     [[nodiscard]] bool matches(const QString& lowered_query) const;
     [[nodiscard]] nlohmann::json to_json() const;

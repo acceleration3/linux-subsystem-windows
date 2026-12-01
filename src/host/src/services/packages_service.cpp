@@ -1677,16 +1677,24 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
         // Where its logo came from last time: asked for at once, beside the manifest. The
         // manifest is still read, for the card's description, and corrects the source for the
         // next time when it moved.
-        // A known source that names nothing waits for the manifest, which may name more now.
+        const auto* pick = catalog_.find(id);
+        const bool pick_wants_site = pick != nullptr && pick->site_logo;
+        // The manifest's icon unless it is wrong: the pick says so, or another publisher's
+        // package names the same one.
+        const auto icon_for = [this, id, pick_wants_site](const QString& icon_url) {
+            return pick_wants_site || logos_.icon_shared(id, icon_url) ? QString{} : icon_url;
+        };
+        // A known source that names nothing usable waits for the manifest, which may name more.
         auto known = logos_.source_of(id);
-        if (known && known->icon_url.isEmpty() && known->domain.isEmpty()) {
+        if (known && icon_for(known->icon_url).isEmpty() && known->domain.isEmpty()) {
             known.reset();
         }
         if (known) {
-            logos_.fetch(known->icon_url, known->domain, deliver);
+            logos_.fetch(icon_for(known->icon_url), known->domain, deliver);
         }
         winget_.manifest(id, {},
-                         [this, id, known, revision = entry->hash8, deliver](const auto& got) {
+                         [this, id, known, icon_for, revision = entry->hash8,
+                          deliver](const auto& got) {
                              if (!got.value) {
                                  if (!known) {
                                      deliver({});
@@ -1709,7 +1717,7 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
                              // Asked for at once only when it was not known, or moved.
                              if (!known || known->icon_url != found.icon_url ||
                                  known->domain != found.domain) {
-                                 logos_.fetch(found.icon_url, found.domain, deliver);
+                                 logos_.fetch(icon_for(found.icon_url), found.domain, deliver);
                              }
                          });
     });

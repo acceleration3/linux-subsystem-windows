@@ -25,7 +25,7 @@
     {"id": "RazerInc.RazerInstaller.Synapse4", "name": "Razer Synapse 4", "site": "razer.com", "publisher": "Razer", "category": "Hardware", "why": "no Linux version", "tags": ["mouse", "keyboard", "chroma", "rgb", "usb"], "color": "#4ec98a"},
     {"id": "SteelSeries.GG", "name": "SteelSeries GG", "publisher": "SteelSeries", "category": "Hardware", "why": "no Linux version", "tags": ["mouse", "keyboard", "headset", "rgb", "usb", "engine"], "color": "#f2794a"},
     {"id": "Asus.ArmouryCrate", "name": "Armoury Crate", "publisher": "ASUS", "category": "Hardware", "why": "no Linux version", "tags": ["aura", "rgb", "motherboard", "rog", "usb"], "color": "#f2555a"},
-    {"id": "MSI.MSICenter", "name": "MSI Center", "publisher": "MSI", "category": "Hardware", "why": "no Linux version", "tags": ["mystic", "light", "rgb", "motherboard", "usb"], "color": "#f2555a"},
+    {"id": "MSI.MSICenter", "name": "MSI Center", "logo": "site", "publisher": "MSI", "category": "Hardware", "why": "no Linux version", "tags": ["mystic", "light", "rgb", "motherboard", "usb"], "color": "#f2555a"},
     {"id": "GIGABYTE.RGBFusion", "name": "RGB Fusion", "publisher": "GIGABYTE", "category": "Hardware", "why": "no Linux version", "tags": ["rgb", "motherboard", "aorus", "usb"], "color": "#f5a04a"},
     {"id": "NZXT.CAM", "name": "NZXT CAM", "publisher": "NZXT", "category": "Hardware", "why": "no Linux version", "tags": ["rgb", "fans", "aio", "cooler", "usb"], "color": "#a78bfa"},
     {"id": "LianLi.LConnect3", "name": "L-Connect 3", "publisher": "Lian Li", "category": "Hardware", "why": "no Linux version", "tags": ["rgb", "fans", "uni", "fan", "usb"], "color": "#c0c7d4"},

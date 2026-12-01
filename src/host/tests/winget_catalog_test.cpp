@@ -819,6 +819,19 @@ void logo_tests() {
     logos.store(QStringLiteral("9NKSQGP7F2NH"), [&](const QByteArray& d) { got = d; });
     wait_for([&] { return got.has_value(); });
     check(got && !got->isEmpty(), "a Store app's logo from the Store's catalog");
+
+    // winget's icon extraction gave MSI Center OneDrive's icon: shared across publishers, it
+    // stands for neither.
+    const QString onedrive_icon = QStringLiteral("https://cdn.winget.microsoft.com/icons/b9be.ico");
+    logos.remember(QStringLiteral("Microsoft.OneDrive"), {onedrive_icon, {}, QStringLiteral("1")});
+    logos.remember(QStringLiteral("Microsoft.OneDrive.Beta"), {onedrive_icon, {}, QStringLiteral("1")});
+    check(!logos.icon_shared(QStringLiteral("Microsoft.OneDrive"), onedrive_icon),
+          "an icon one publisher's packages share is theirs");
+    logos.remember(QStringLiteral("MSI.MSICenter"), {onedrive_icon, QStringLiteral("msi.com"),
+                                                     QStringLiteral("1")});
+    check(logos.icon_shared(QStringLiteral("MSI.MSICenter"), onedrive_icon) &&
+              logos.icon_shared(QStringLiteral("Microsoft.OneDrive"), onedrive_icon),
+          "one icon named by two publishers' packages stands for neither");
     fetcher->clear_asked();
     got.reset();
     logos.store(QStringLiteral("9NKSQGP7F2NH"), [&](const QByteArray& d) { got = d; });
