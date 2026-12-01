@@ -46,7 +46,8 @@ public:
                                      std::chrono::milliseconds timeout = kDefaultCallTimeout);
 
     void request_async(std::string_view cmd, nlohmann::json params, QObject* context,
-                       std::function<void(const AgentReply&)> done);
+                       std::function<void(const AgentReply&)> done,
+                       std::chrono::milliseconds timeout = kDefaultCallTimeout);
 
     void request_detached(std::string_view cmd, nlohmann::json params);
 

@@ -59,6 +59,16 @@ public:
         return requests_;
     }
 
+    bool push_event(const nlohmann::json& frame) {
+        const std::lock_guard lock{write_mutex_};
+        return client_ >= 0 && send_frame(client_, frame.dump());
+    }
+
+    [[nodiscard]] bool connected() const {
+        const std::lock_guard lock{write_mutex_};
+        return client_ >= 0;
+    }
+
     [[nodiscard]] int count(const std::string& cmd) const {
         int n = 0;
         for (const auto& request : requests()) {
@@ -88,6 +98,17 @@ private:
         return true;
     }
 
+    static bool send_frame(int fd, const std::string& out) {
+        std::string frame(5, '\0');
+        frame[0] = 1;
+        frame[1] = static_cast<char>(out.size() >> 24);
+        frame[2] = static_cast<char>(out.size() >> 16);
+        frame[3] = static_cast<char>(out.size() >> 8);
+        frame[4] = static_cast<char>(out.size());
+        frame += out;
+        return ::write(fd, frame.data(), frame.size()) == static_cast<ssize_t>(frame.size());
+    }
+
     void serve() {
         while (!stop_.load()) {
             pollfd pfd{listener_, POLLIN, 0};
@@ -98,7 +119,15 @@ private:
             if (fd < 0) {
                 continue;
             }
+            {
+                const std::lock_guard lock{write_mutex_};
+                client_ = fd;
+            }
             talk(fd);
+            {
+                const std::lock_guard lock{write_mutex_};
+                client_ = -1;
+            }
             ::close(fd);
         }
     }
@@ -138,15 +167,8 @@ private:
             } else {
                 reply["error"] = "unknown command: " + cmd;
             }
-            const std::string out = reply.dump();
-            std::string frame(5, '\0');
-            frame[0] = 1;
-            frame[1] = static_cast<char>(out.size() >> 24);
-            frame[2] = static_cast<char>(out.size() >> 16);
-            frame[3] = static_cast<char>(out.size() >> 8);
-            frame[4] = static_cast<char>(out.size());
-            frame += out;
-            if (::write(fd, frame.data(), frame.size()) < 0) {
+            const std::lock_guard lock{write_mutex_};
+            if (!send_frame(fd, reply.dump())) {
                 return;
             }
         }
@@ -157,6 +179,8 @@ private:
     std::atomic<bool> stop_{false};
     std::thread thread_;
     mutable std::mutex mutex_;
+    mutable std::mutex write_mutex_;
+    int client_ = -1;
     std::map<std::string, Handler> handlers_;
     std::vector<std::pair<std::string, nlohmann::json>> requests_;
 };

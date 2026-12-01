@@ -1,0 +1,185 @@
+#pragma once
+
+#include <QDateTime>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+#include <cstdint>
+#include <nlohmann/json.hpp>
+#include <optional>
+
+namespace lsw::host::services::pkg {
+
+enum class Scope : std::uint8_t { Default, User, Machine };
+enum class Action : std::uint8_t { Install, Upgrade, Uninstall };
+enum class ItemState : std::uint8_t {
+    Queued,
+    Downloading,
+    Installing,
+    Done,
+    Failed,
+    Cancelled,
+    RestartNeeded
+};
+
+[[nodiscard]] QString scope_word(Scope scope);
+[[nodiscard]] std::optional<Scope> scope_from(const QString& word);
+[[nodiscard]] QString action_word(Action action);
+[[nodiscard]] std::optional<Action> action_from(const QString& word);
+[[nodiscard]] QString state_word(ItemState state);
+[[nodiscard]] ItemState state_from(const QString& word);
+
+struct Source {
+    QString name;
+    QDateTime refreshed_at;
+};
+
+struct Status {
+    static inline const QString kTooOld =
+        QStringLiteral("LSW in Windows is too old for Packages: update it");
+
+    bool known = false;
+    bool available = false;
+    bool too_old = false;
+    QString winget_version;
+    QVector<Source> sources;
+    QString reason;
+
+    [[nodiscard]] static Status from_json(const nlohmann::json& body);
+    [[nodiscard]] static Status too_old_agent();
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct SearchHit {
+    QString id;
+    QString name;
+    QString version;
+    QString source;
+    QString match;
+
+    [[nodiscard]] static SearchHit from_json(const nlohmann::json& body);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Pin {
+    bool pinned = false;
+    QString version;
+
+    [[nodiscard]] static Pin from_json(const nlohmann::json& body);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Dependency {
+    QString id;
+    bool installed = false;
+};
+
+struct InstalledRef {
+    QString version;
+    QString scope;
+    QString source;
+};
+
+struct Details {
+    QString id;
+    QString name;
+    QString publisher;
+    QString version;
+    QString description;
+    QString license;
+    QString license_url;
+    QString homepage;
+    QString release_notes_url;
+    QString installer_type;
+    QStringList architectures;
+    QStringList scopes;
+    std::optional<bool> requires_elevation;
+    QStringList tags;
+    QString moniker;
+    QVector<Dependency> dependencies;
+    QStringList versions;
+    std::optional<InstalledRef> installed;
+    Pin pin;
+
+    [[nodiscard]] static Details from_json(const nlohmann::json& body);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Installed {
+    QString id;
+    QString name;
+    QString installed;
+    QString available;
+    QString source;
+    Pin pin;
+    bool managed = true;
+
+    [[nodiscard]] bool has_update() const { return managed && !available.isEmpty() && !pin.pinned; }
+
+    [[nodiscard]] bool held() const { return managed && !available.isEmpty() && pin.pinned; }
+
+    [[nodiscard]] static Installed from_json(const nlohmann::json& body);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Op {
+    Action action = Action::Install;
+    QString id;
+    QString version;
+    QString source;
+
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Item {
+    QString id;
+    QString name;
+    Action action = Action::Install;
+    QString version;
+    ItemState state = ItemState::Queued;
+    std::optional<qint64> bytes;
+    std::optional<qint64> total_bytes;
+    QString message;
+    std::optional<int> exit_code;
+    QString hresult;
+
+    [[nodiscard]] bool finished() const;
+    [[nodiscard]] bool active() const;
+    [[nodiscard]] bool refused_elevation() const;
+
+    [[nodiscard]] static Item from_json(const nlohmann::json& body);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct Job {
+    QString id;
+    QString origin;
+    Scope scope = Scope::Default;
+    QDateTime started_at;
+    QDateTime finished_at;
+    QVector<Item> items;
+
+    [[nodiscard]] bool running() const { return !finished_at.isValid(); }
+
+    [[nodiscard]] int count(ItemState state) const;
+
+    [[nodiscard]] int failed() const { return count(ItemState::Failed); }
+
+    [[nodiscard]] bool restart_needed() const { return count(ItemState::RestartNeeded) > 0; }
+
+    [[nodiscard]] static Job from_json(const nlohmann::json& body);
+    [[nodiscard]] static std::optional<Job> from_event(const nlohmann::json& frame);
+    [[nodiscard]] nlohmann::json to_json() const;
+};
+
+struct LogChunk {
+    QString text;
+    qint64 next_offset = 0;
+    bool done = false;
+
+    [[nodiscard]] static LogChunk from_json(const nlohmann::json& body);
+};
+
+[[nodiscard]] QString exit_note(const Item& item);
+
+}  // namespace lsw::host::services::pkg

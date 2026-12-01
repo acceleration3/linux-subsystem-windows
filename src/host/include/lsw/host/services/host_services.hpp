@@ -17,6 +17,7 @@
 #include "lsw/host/services/balloon_controller.hpp"
 #include "lsw/host/services/clipboard_sync.hpp"
 #include "lsw/host/services/guest_shells.hpp"
+#include "lsw/host/services/guest_starter.hpp"
 #include "lsw/host/services/guest_update.hpp"
 #include "lsw/host/services/guest_upkeep.hpp"
 #include "lsw/host/services/host_logging.hpp"
@@ -25,6 +26,7 @@
 #include "lsw/host/services/log_collector.hpp"
 #include "lsw/host/services/network_adapter_offer.hpp"
 #include "lsw/host/services/one_to_one_desktop.hpp"
+#include "lsw/host/services/packages_service.hpp"
 #include "lsw/host/services/release_check.hpp"
 #include "lsw/host/services/status_hub.hpp"
 #include "lsw/host/services/usb_passthrough.hpp"
@@ -85,6 +87,8 @@ public:
 
     [[nodiscard]] OneToOneDesktop& one_to_one() noexcept { return one_to_one_; }
 
+    [[nodiscard]] PackagesService& packages() noexcept { return packages_; }
+
     [[nodiscard]] config::ManagerSettings& manager_settings() noexcept { return manager_settings_; }
 
     [[nodiscard]] config::PendingChanges& pending_changes() noexcept { return pending_changes_; }
@@ -99,6 +103,7 @@ public:
 
 private:
     [[nodiscard]] OneToOneDesktop::Guest guest_display();
+    [[nodiscard]] GuestStarter starter();
 
     config::Settings settings_;
     config::ManagerSettings manager_settings_;
@@ -130,6 +135,7 @@ private:
     mirror::GuestMirrors mirrors_;
     apps::GuestAppLauncher app_launcher_;
     OneToOneDesktop one_to_one_;
+    PackagesService packages_;
     platform::SystemdCpuScope vm_scope_;
     platform::SystemdCpuScope mirror_scope_;
     platform::ProcProcessThreads process_threads_;

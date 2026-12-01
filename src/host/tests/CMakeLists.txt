@@ -428,3 +428,10 @@ target_compile_definitions(lsw_host_release_check_test PRIVATE QT_NO_KEYWORDS)
 add_test(NAME lsw_host_release_check_test COMMAND lsw_host_release_check_test)
 set_tests_properties(lsw_host_release_check_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+add_executable(lsw_host_packages_service_test packages_service_test.cpp)
+target_link_libraries(lsw_host_packages_service_test
+    PRIVATE lsw_host_core LSW::CompileOptions nlohmann_json::nlohmann_json)
+target_compile_definitions(lsw_host_packages_service_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_packages_service_test COMMAND lsw_host_packages_service_test)
+set_tests_properties(lsw_host_packages_service_test PROPERTIES TIMEOUT 60)

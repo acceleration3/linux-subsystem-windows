@@ -1,0 +1,103 @@
+{
+  "packs": [
+    {
+      "name": "Office and school",
+      "description": "Microsoft 365, Teams, a PDF reader and cloud sync that Linux has no desktop app for.",
+      "packages": [
+        {
+          "id": "Microsoft.Office"
+        },
+        {
+          "id": "Microsoft.Teams"
+        },
+        {
+          "id": "Adobe.Acrobat.Reader.64-bit"
+        },
+        {
+          "id": "Microsoft.OneDrive"
+        },
+        {
+          "id": "Google.GoogleDrive"
+        }
+      ]
+    },
+    {
+      "name": "Creative",
+      "description": "Adobe, Autodesk and the video editors with no Linux build.",
+      "packages": [
+        {
+          "id": "Adobe.CreativeCloud"
+        },
+        {
+          "id": "Autodesk.Fusion"
+        },
+        {
+          "id": "ByteDance.CapCut"
+        },
+        {
+          "id": "Wondershare.Filmora"
+        },
+        {
+          "id": "dotPDN.PaintDotNet"
+        }
+      ]
+    },
+    {
+      "name": "Game launchers",
+      "description": "The stores whose games Steam does not carry. Games run on this computer's GPU through LSW's graphics.",
+      "packages": [
+        {
+          "id": "EpicGames.EpicGamesLauncher"
+        },
+        {
+          "id": "ElectronicArts.EADesktop"
+        },
+        {
+          "id": "Ubisoft.Connect"
+        },
+        {
+          "id": "GOG.Galaxy"
+        },
+        {
+          "id": "RockstarGames.Launcher"
+        }
+      ]
+    },
+    {
+      "name": "RGB and peripherals",
+      "description": "Lighting, mice, keyboards, Stream Deck. Pass each device to Windows on the USB page.",
+      "packages": [
+        {
+          "id": "Logitech.GHUB"
+        },
+        {
+          "id": "Corsair.iCUE.5"
+        },
+        {
+          "id": "RazerInc.RazerInstaller"
+        },
+        {
+          "id": "SteelSeries.GG"
+        },
+        {
+          "id": "WhirlwindFX.SignalRgb"
+        },
+        {
+          "id": "Logitech.OptionsPlus"
+        },
+        {
+          "id": "Elgato.StreamDeck"
+        },
+        {
+          "id": "Asus.ArmouryCrate"
+        },
+        {
+          "id": "MSI.MSICenter"
+        },
+        {
+          "id": "NZXT.CAM"
+        }
+      ]
+    }
+  ]
+}

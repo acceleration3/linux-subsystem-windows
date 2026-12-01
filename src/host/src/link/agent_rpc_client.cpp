@@ -174,9 +174,10 @@ AgentReply AgentRpcClient::request(std::string_view cmd, const nlohmann::json& p
 
 void AgentRpcClient::request_async(std::string_view cmd, nlohmann::json params,
                                    QObject* context,
-                                   std::function<void(const AgentReply&)> done) {
-    QtConcurrent::run([this, cmd = std::string{cmd}, params = std::move(params)] {
-        return request(cmd, params);
+                                   std::function<void(const AgentReply&)> done,
+                                   std::chrono::milliseconds timeout) {
+    QtConcurrent::run([this, cmd = std::string{cmd}, params = std::move(params), timeout] {
+        return request(cmd, params, timeout);
     }).then(context, std::move(done));
 }
 

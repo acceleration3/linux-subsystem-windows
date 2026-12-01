@@ -8,6 +8,7 @@
 #include "lsw/host/platform/guest_smb_share.hpp"
 #include "lsw/host/platform/qemu_process.hpp"
 #include "lsw/host/services/domain_inputs.hpp"
+#include "lsw/host/services/guest_starter.hpp"
 #include "lsw/host/services/startup_header.hpp"
 #include "lsw/linkproto/commands.hpp"
 #include "lsw/linkproto/envelope.hpp"
@@ -67,7 +68,8 @@ HostServices::HostServices(QObject* parent)
           settings_, rpc_, log_store_, [this] { return status_.vm().agent_online(); },
           [this] { return status_.vm().running(); }, this),
       mirrors_(rpc_, this), app_launcher_(rpc_, mirrors_, this),
-      one_to_one_(manager_settings_, guest_display(), this), vm_scope_(QStringLiteral("lsw-vm")),
+      one_to_one_(manager_settings_, guest_display(), this),
+      packages_(rpc_, QDir(settings_.config_dir()).filePath(QStringLiteral("packs")), this), vm_scope_(QStringLiteral("lsw-vm")),
       mirror_scope_(QStringLiteral("lsw-mirror")),
       priority_(
           manager_settings_, vm_scope_, mirror_scope_, process_threads_,
@@ -105,6 +107,17 @@ HostServices::HostServices(QObject* parent)
     connect(&status_, &StatusHub::changed, this, [this](StatusHub::Area area) {
         if (area == StatusHub::Area::Vm) {
             priority_.vm_seen(status_.vm().running() ? status_.vm().domain_id : -1);
+        }
+    });
+    packages_.set_user_name(manager_settings_.string_value(K::kGuestUser));
+    connect(&manager_settings_, &config::ManagerSettings::changed, this, [this](const QString& key) {
+        if (key == K::kGuestUser) {
+            packages_.set_user_name(manager_settings_.string_value(K::kGuestUser));
+        }
+    });
+    connect(&status_, &StatusHub::changed, this, [this](StatusHub::Area area) {
+        if (area == StatusHub::Area::Vm) {
+            packages_.set_online(status_.vm().agent_online());
         }
     });
     connect(&status_, &StatusHub::changed, this, [this](StatusHub::Area area) {
@@ -189,24 +202,30 @@ bool HostServices::bind_agent(const QUuid& uuid) {
 }
 
 bool HostServices::redefine_vm(const config::VmRecord& record) {
-    config::VmRecord sized = record;
-    sized.sizing = vm_sizing_from_settings(manager_settings_);
-    const vm::DomainXmlInputs inputs = domain_inputs_from_settings(
-        settings_, manager_settings_, status_.graphics().monitor_refresh_millihz);
-    if (lifecycle_.redefine(sized, inputs) != 0) {
+    if (!starter().redefine(record, status_.graphics().monitor_refresh_millihz)) {
         return false;
     }
     status_.refresh(StatusHub::Area::Vm);
     return true;
 }
 
+GuestStarter HostServices::starter() { return {lifecycle_, settings_, manager_settings_}; }
+
 int HostServices::start_vm(const QUuid& uuid) {
     const auto* record = vms_.find(uuid);
-    const bool cold = !lifecycle_.is_running(uuid);
-    if (cold && record != nullptr && record->first_boot_done && !redefine_vm(*record)) {
-        LSW_WARN("start: the definition could not be rewritten from the settings; starting the one libvirt has");
+    if (record == nullptr) {
+        const bool cold = !lifecycle_.is_running(uuid);
+        const int rc = lifecycle_.start(uuid, false);
+        if (rc == 0 && cold) {
+            status_.boot_started(uuid);
+        }
+        return rc;
     }
-    const int rc = lifecycle_.start(uuid, record != nullptr && record->first_boot_done);
+    bool cold = false;
+    const int rc = starter().start(*record, status_.graphics().monitor_refresh_millihz, &cold);
+    if (cold) {
+        status_.refresh(StatusHub::Area::Vm);
+    }
     if (rc == 0 && cold) {
         status_.boot_started(uuid);
     }

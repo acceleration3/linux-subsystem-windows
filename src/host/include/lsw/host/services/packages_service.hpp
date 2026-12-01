@@ -1,0 +1,196 @@
+#pragma once
+
+#include "lsw/host/link/event_subscription.hpp"
+#include "lsw/host/services/package_catalog.hpp"
+#include "lsw/host/services/package_packs.hpp"
+#include "lsw/host/services/package_request.hpp"
+#include "lsw/host/services/package_wire.hpp"
+
+#include <QDateTime>
+#include <QObject>
+#include <QString>
+#include <QVector>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <optional>
+
+namespace lsw::host::link {
+class AgentRpcClient;
+struct AgentReply;
+}  // namespace lsw::host::link
+
+namespace lsw::host::services {
+
+// Everything the Packages page and `lsw-manager pkg` do. Both front ends call these methods and
+// only present what comes back; neither builds an RPC or reads a reply itself.
+class PackagesService : public QObject {
+    Q_OBJECT
+public:
+    enum class Failure : std::uint8_t { None, Offline, TooOld, NoMatch, Invalid, Agent };
+
+    template<typename T>
+    struct Reply {
+        Failure failure = Failure::Offline;
+        QString error;
+        T value{};
+
+        [[nodiscard]] bool ok() const noexcept { return failure == Failure::None; }
+    };
+
+    template<typename T>
+    using Done = std::function<void(const Reply<T>&)>;
+
+    struct SearchQuery {
+        QString query;
+        QString source;
+        bool exact = false;
+        int count = 50;
+    };
+
+    struct PackState {
+        int total = 0;
+        int installed = 0;
+        QVector<pkg::PackRef> missing;
+    };
+
+    PackagesService(link::AgentRpcClient& rpc, QString packs_dir, QObject* parent = nullptr);
+    ~PackagesService() override;
+
+    void set_origin(const QString& origin) { origin_ = origin; }
+
+    void set_user_name(const QString& name) { user_name_ = name; }
+
+    [[nodiscard]] QString user_name() const;
+
+    void set_online(bool online);
+
+    [[nodiscard]] bool online() const noexcept { return online_; }
+
+    [[nodiscard]] const pkg::PackageCatalog& catalog() const noexcept { return catalog_; }
+
+    [[nodiscard]] pkg::PackStore& packs() noexcept { return packs_; }
+
+    [[nodiscard]] const pkg::PackStore& packs() const noexcept { return packs_; }
+
+    [[nodiscard]] const pkg::Status& status() const noexcept { return status_; }
+
+    [[nodiscard]] QDateTime status_checked_at() const noexcept { return status_at_; }
+
+    [[nodiscard]] const QVector<pkg::Installed>& installed() const noexcept { return installed_; }
+
+    [[nodiscard]] bool installed_loaded() const noexcept { return installed_at_.isValid(); }
+
+    [[nodiscard]] QDateTime installed_checked_at() const noexcept { return installed_at_; }
+
+    [[nodiscard]] const pkg::Installed* installed_entry(const QString& id) const;
+    [[nodiscard]] int update_count() const;
+    [[nodiscard]] int pinned_count() const;
+    [[nodiscard]] int unmanaged_count() const;
+    [[nodiscard]] int managed_count() const;
+    [[nodiscard]] static bool lsw_own(const pkg::Installed& entry);
+
+    [[nodiscard]] const QVector<pkg::Job>& jobs() const noexcept { return jobs_; }
+
+    [[nodiscard]] const pkg::Job* job(const QString& id) const;
+    [[nodiscard]] int running_jobs() const;
+
+    [[nodiscard]] QVector<pkg::CatalogEntry> search_catalog(const QString& query,
+                                                            const QString& category = {}) const;
+
+    [[nodiscard]] const QVector<pkg::PackRef>& queue() const noexcept { return queue_; }
+
+    [[nodiscard]] bool queued(const QString& id) const;
+    void add_to_queue(const pkg::PackRef& ref);
+    void remove_from_queue(const QString& id);
+    void toggle_queued(const pkg::PackRef& ref);
+    void clear_queue();
+    void set_queue_scope(pkg::Scope scope);
+    void set_queue_interactive(bool interactive);
+
+    [[nodiscard]] pkg::Scope queue_scope() const noexcept { return queue_scope_; }
+
+    [[nodiscard]] bool queue_interactive() const noexcept { return queue_interactive_; }
+
+    [[nodiscard]] pkg::Request queue_request() const;
+
+    [[nodiscard]] bool queue_waits_for_windows() const noexcept { return queue_waiting_; }
+
+    void refresh_status(Done<pkg::Status> done = {});
+    void refresh_sources(Done<pkg::Status> done = {});
+    void search(const SearchQuery& query, Done<QVector<pkg::SearchHit>> done);
+    void show(const QString& id, const QString& source, bool versions, Done<pkg::Details> done);
+    void refresh_installed(Done<QVector<pkg::Installed>> done = {});
+    void refresh_jobs(Done<QVector<pkg::Job>> done = {});
+    void fetch_job(const QString& id, Done<pkg::Job> done);
+    void job_log(const QString& job, int item, qint64 offset, Done<pkg::LogChunk> done);
+
+    void run(const pkg::Request& request, Done<QString> done);
+    void run_queue(Done<QString> done = {});
+    void cancel(const QString& job, std::optional<int> item, Done<bool> done = {});
+    void retry(const QString& job, const QVector<int>& items, std::optional<pkg::Scope> scope,
+               Done<QString> done = {});
+    void bootstrap(Done<QString> done = {});
+    void forget_job(const QString& job);
+
+    [[nodiscard]] PackState pack_state(const pkg::Pack& pack) const;
+    Reply<pkg::Pack> create_pack(const pkg::Pack& pack);
+    Reply<pkg::Pack> add_to_pack(const QString& name, const QVector<pkg::PackRef>& refs);
+    Reply<pkg::Pack> remove_from_pack(const QString& name, const QStringList& ids);
+    Reply<pkg::Pack> rename_pack(const QString& from, const QString& to);
+    Reply<bool> delete_pack(const QString& name);
+    Reply<pkg::Pack> import_pack(const QString& path, const QString& name = {});
+    Reply<QString> export_pack(const QString& name, const QString& path);
+    Reply<pkg::Pack> save_queue_as_pack(const QString& name, const QString& description);
+    void save_installed_as_pack(const QString& name, const QString& description,
+                                Done<pkg::Pack> done);
+    void apply_pack(const QString& name, pkg::Scope scope, bool interactive, Done<QString> done);
+
+Q_SIGNALS:
+    void online_changed(bool online);
+    void status_changed();
+    void installed_changed();
+    void jobs_changed();
+    void job_updated(const QString& job);
+    void job_finished(const QString& job);
+    void queue_changed();
+    void packs_changed();
+    void start_windows_requested();
+
+private:
+    template<typename T>
+    void finish(const Done<T>& done, Reply<T> reply);
+    template<typename T>
+    bool refuse_offline(const Done<T>& done, bool recheck = false);
+    template<typename R>
+    R failed(const link::AgentReply& reply);
+    void call(const char* cmd, nlohmann::json params, std::chrono::milliseconds timeout,
+              std::function<void(const link::AgentReply&)> handle);
+    void start_ops(const QVector<pkg::Op>& ops, pkg::Scope scope, bool interactive,
+                   Done<QString> done);
+    void with_installed(std::function<void()> then);
+    void merge_job(const pkg::Job& job);
+    [[nodiscard]] QVector<pkg::Op> ops_for(const pkg::Request& request, QString* error,
+                                           Failure* failure) const;
+
+    link::AgentRpcClient& rpc_;
+    pkg::PackageCatalog catalog_;
+    pkg::PackStore packs_;
+    link::EventSubscription job_sub_;
+    QString origin_ = QStringLiteral("manager");
+    QString user_name_;
+    bool online_ = false;
+    pkg::Status status_;
+    QDateTime status_at_;
+    QVector<pkg::Installed> installed_;
+    QDateTime installed_at_;
+    bool installed_pending_ = false;
+    QVector<std::function<void()>> installed_waiters_;
+    QVector<pkg::Job> jobs_;
+    QVector<pkg::PackRef> queue_;
+    pkg::Scope queue_scope_ = pkg::Scope::Default;
+    bool queue_interactive_ = false;
+    bool queue_waiting_ = false;
+};
+
+}  // namespace lsw::host::services
