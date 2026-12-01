@@ -21,10 +21,11 @@ namespace lsw::host::services::winget {
 // once instead of reading each package's versions and manifest first. Two sources, tried in
 // order:
 //   - the icon a manifest names on cdn.winget.microsoft.com, the same CDN as the catalog;
-//   - the site icon of the package's homepage from Google's favicon service, which tells Google
-//     the site, so third_party turns it off.
-// LSW ships no icons. Store apps' and installed apps' own icons may later come from Windows:
-// PackagesService::logo is where such a source would go.
+//   - the site icon of the package's homepage from Google's favicon service (as www. too), and
+//     when it has none the site's own /favicon.ico; both tell someone the site, so third_party
+//     turns them off.
+// Microsoft Store apps take the logo the Store's own catalog (displaycatalog.mp.microsoft.com)
+// lists for them. LSW ships no icons. Installed apps' own icons may later come from Windows.
 class PackageLogos : public QObject {
     Q_OBJECT
 public:
@@ -58,6 +59,11 @@ public:
 
     // The logo from icon_url, else from domain's site icon (when third_party), else empty.
     void fetch(const QString& icon_url, const QString& domain, Done done);
+    // A Microsoft Store app's logo (product id such as 9NKSQGP7F2NH), from the Store's catalog.
+    void store(const QString& product_id, Done done);
+    [[nodiscard]] static QString store_catalog_url(const QString& product_id);
+    // The best logo of a display catalog answer for a kSize tile: https url, or empty.
+    [[nodiscard]] static QString store_logo_url(const QByteArray& catalog_json);
 
     [[nodiscard]] static QString favicon_url(const QString& domain);
 

@@ -722,6 +722,7 @@ void logo_tests() {
     missing.status = 404;
     fetcher->answer(PackageLogos::favicon_url(QStringLiteral("nowhere.example")), missing);
     fetcher->answer(PackageLogos::favicon_url(QStringLiteral("www.nowhere.example")), missing);
+    fetcher->answer(QStringLiteral("https://nowhere.example/favicon.ico"), missing);
     got.reset();
     logos.fetch({}, QStringLiteral("nowhere.example"), [&](const QByteArray& d) { got = d; });
     wait_for([&] { return got.has_value(); });
@@ -755,7 +756,7 @@ void logo_tests() {
     {
         QFile none(key_file);
         check(none.open(QIODevice::WriteOnly | QIODevice::Truncate), "the 404 file is there");
-        none.write("404404200404");
+        none.write("2 404");
         none.flush();
         none.setFileTime(QDateTime::currentDateTime().addSecs(-7 * 3600),
                          QFileDevice::FileModificationTime);
@@ -774,6 +775,71 @@ void logo_tests() {
     logos.fetch({}, QStringLiteral("gigabyte.com"), [&](const QByteArray& d) { got = d; });
     wait_for([&] { return got.has_value(); });
     check(got && !got->isEmpty(), "a site the favicon service knows only as www. still shows");
+
+    // The favicon service has nothing either way: the site's own favicon.ico.
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("epicgames.com")), missing);
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("www.epicgames.com")), missing);
+    fetcher->answer(QStringLiteral("https://epicgames.com/favicon.ico"), image);
+    QFile::remove(QDir(logos.dir()).filePath(
+        QString::fromLatin1(
+            QCryptographicHash::hash("site:epicgames.com", QCryptographicHash::Sha1).toHex()) +
+        QStringLiteral(".img")));
+    got.reset();
+    logos.fetch({}, QStringLiteral("epicgames.com"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "the site's own favicon.ico when the service has none");
+    logos.set_third_party(false);
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("unseen.example"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && got->isEmpty() && fetcher->asked().isEmpty(),
+          "with site icons off, neither Google nor the site is asked");
+    logos.set_third_party(true);
+
+    // A Microsoft Store app: the Store's catalog names its logo.
+    const QByteArray catalog_json = R"({"Products":[{"LocalizedProperties":[{"Images":[
+        {"ImagePurpose":"Tile","Width":150,"Height":150,"Uri":"//store-images.s-microsoft.com/t150"},
+        {"ImagePurpose":"Logo","Width":50,"Height":50,"Uri":"//store-images.s-microsoft.com/l50"},
+        {"ImagePurpose":"Logo","Width":100,"Height":100,"Uri":"//store-images.s-microsoft.com/l100"},
+        {"ImagePurpose":"Logo","Width":75,"Height":75,"Uri":"//store-images.s-microsoft.com/l75"},
+        {"ImagePurpose":"Screenshot","Width":64,"Height":64,"Uri":"//x/shot"}]}]}]})";
+    check(PackageLogos::store_logo_url(catalog_json) ==
+              QLatin1String("https://store-images.s-microsoft.com/l75"),
+          "the Store's smallest Logo at least 64 wide, as https");
+    check(PackageLogos::store_logo_url("{}").isEmpty() &&
+              PackageLogos::store_logo_url("not json").isEmpty(),
+          "an answer without products names none");
+    WebFetcher::Response listing;
+    listing.status = 200;
+    listing.body = catalog_json;
+    fetcher->answer(PackageLogos::store_catalog_url(QStringLiteral("9NKSQGP7F2NH")), listing);
+    fetcher->answer(QStringLiteral("https://store-images.s-microsoft.com/l75"), image);
+    got.reset();
+    logos.store(QStringLiteral("9NKSQGP7F2NH"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "a Store app's logo from the Store's catalog");
+    fetcher->clear_asked();
+    got.reset();
+    logos.store(QStringLiteral("9NKSQGP7F2NH"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty() && fetcher->asked().isEmpty(), "then from the disk cache");
+
+    // A .none an earlier version wrote (a bare status) is not believed: asked again.
+    const QString old_none = QDir(logos.dir()).filePath(
+        QString::fromLatin1(
+            QCryptographicHash::hash("site:old.example", QCryptographicHash::Sha1).toHex()) +
+        QStringLiteral(".none"));
+    {
+        QFile none(old_none);
+        check(none.open(QIODevice::WriteOnly | QIODevice::Truncate), "an old .none file");
+        none.write("404");
+    }
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("old.example")), image);
+    got.reset();
+    logos.fetch({}, QStringLiteral("old.example"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "a fresh 404 an earlier version remembered is asked again");
 
     logos.set_third_party(false);
     fetcher->clear_asked();

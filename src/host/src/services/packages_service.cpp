@@ -22,6 +22,19 @@ namespace lsw::host::services {
 
 namespace {
 
+// A Microsoft Store product id (9NKSQGP7F2NH, XP89DCGQ3K6VLD): 12 or 14 capital letters and
+// digits, starting with 9 or X. winget ids always have a dot.
+bool looks_like_store_id(const QString& id) {
+    if ((id.size() != 12 && id.size() != 14) || (id.front() != QLatin1Char('9') &&
+                                                 id.front() != QLatin1Char('X'))) {
+        return false;
+    }
+    return std::all_of(id.begin(), id.end(), [](QChar c) {
+        return (c >= QLatin1Char('A') && c <= QLatin1Char('Z')) ||
+               (c >= QLatin1Char('0') && c <= QLatin1Char('9'));
+    });
+}
+
 using nlohmann::json;
 using namespace std::chrono_literals;
 
@@ -1641,11 +1654,13 @@ void PackagesService::tags(const QString& category, int limit, bool all_scripts,
 
 void PackagesService::logo(const QString& id, const QString& source, Done<QByteArray> done) {
     using R = Reply<QByteArray>;
-    if (source == QLatin1String("msstore")) {
-        // Store apps and apps installed outside winget have no manifest to name a site. Their
-        // own icons could come from Windows (a future agent call); until then they keep their
-        // initials.
-        finish(done, R{Failure::None, {}, {}});
+    if (source == QLatin1String("msstore") || looks_like_store_id(id)) {
+        // Store apps have no manifest to name a site: the Store's own catalog lists their logo.
+        logos_.store(id, [done](const QByteArray& image) {
+            if (done) {
+                done(R{Failure::None, {}, image});
+            }
+        });
         return;
     }
     with_index([this, id, done](const std::shared_ptr<const winget::Index>& index) {

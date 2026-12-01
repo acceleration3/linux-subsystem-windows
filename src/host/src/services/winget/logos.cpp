@@ -27,6 +27,9 @@ bool write_file(const QString& path, const QByteArray& data) {
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
 }
 
+// Marks a .none file this version wrote, before its status.
+const QByteArray kNoneMark = QByteArrayLiteral("2 ");
+
 bool is_image(const QByteArray& data) {
     return !data.isEmpty() && !QImage::fromData(data).isNull();
 }
@@ -170,7 +173,19 @@ void PackageLogos::site_icon(const QString& domain, Done done) {
                         return;
                     }
                     const QString www = QStringLiteral("www.") + domain;
-                    from_source(key_of(QStringLiteral("site"), www), QUrl(favicon_url(www)), done);
+                    from_source(key_of(QStringLiteral("site"), www), QUrl(favicon_url(www)),
+                                [this, domain, done](const QByteArray& again) {
+                                    if (!again.isEmpty()) {
+                                        done(again);
+                                        return;
+                                    }
+                                    // The favicon service answers some sites only now and
+                                    // then (epicgames.com): the site's own icon last.
+                                    from_source(key_of(QStringLiteral("own"), domain),
+                                                QUrl(QStringLiteral("https://%1/favicon.ico")
+                                                         .arg(domain)),
+                                                done);
+                                });
                 });
 }
 
@@ -205,8 +220,12 @@ void PackageLogos::from_source(const QString& key, const QUrl& url, Done done) {
 }
 
 std::chrono::seconds PackageLogos::none_lasts(const QByteArray& status) const {
-    // Files of earlier versions hold several statuses run together: the first one counts.
-    const int code = status.left(3).toInt();
+    // Files earlier versions wrote (a bare status, believed for a week, before a 404 was asked
+    // twice) are not believed at all: asked again.
+    if (!status.startsWith(kNoneMark)) {
+        return std::chrono::seconds{0};
+    }
+    const int code = status.mid(kNoneMark.size(), 3).toInt();
     if (code == 404 || code == 410) {
         return retry_not_found_;
     }
@@ -239,12 +258,99 @@ void PackageLogos::ask(const QString& key, const QUrl& url, int attempt) {
                           }
                           // An answer without an image: remember it for a while. No answer at
                           // all (no network) is asked again next time.
-                          write_file(none_path, QByteArray::number(code));
+                          write_file(none_path, kNoneMark + QByteArray::number(code));
                       }
                       auto waiters = pending_.take(key);
                       for (auto& waiter : waiters) {
                           waiter(data);
                       }
+                  });
+}
+
+QString PackageLogos::store_catalog_url(const QString& product_id) {
+    QUrl url(QStringLiteral("https://displaycatalog.mp.microsoft.com/v7.0/products"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("bigIds"), product_id);
+    query.addQueryItem(QStringLiteral("market"), QStringLiteral("US"));
+    query.addQueryItem(QStringLiteral("languages"), QStringLiteral("en-us,neutral"));
+    url.setQuery(query);
+    return url.toString();
+}
+
+QString PackageLogos::store_logo_url(const QByteArray& catalog_json) {
+    const auto doc = nlohmann::json::parse(catalog_json.constData(),
+                                           catalog_json.constData() + catalog_json.size(), nullptr,
+                                           false);
+    if (!doc.is_object()) {
+        return {};
+    }
+    const auto products = doc.find("Products");
+    if (products == doc.end() || !products->is_array() || products->empty()) {
+        return {};
+    }
+    // The smallest Logo (then Tile) at least kSize wide, else the largest there is.
+    QString best;
+    int best_width = 0;
+    int best_rank = 99;
+    const auto consider = [&](const nlohmann::json& image) {
+        if (!image.is_object()) {
+            return;
+        }
+        const std::string purpose = image.value("ImagePurpose", std::string{});
+        const int rank = purpose == "Logo" ? 0 : purpose == "Tile" ? 1 : 99;
+        if (rank == 99 || !image.contains("Uri") || !image["Uri"].is_string()) {
+            return;
+        }
+        const int width = image.value("Width", 0);
+        QString uri = QString::fromStdString(image["Uri"].get<std::string>());
+        if (uri.startsWith(QLatin1String("//"))) {
+            uri.prepend(QLatin1String("https:"));
+        }
+        if (!uri.startsWith(QLatin1String("https://"))) {
+            return;
+        }
+        const bool fits = width >= kSize;
+        const bool best_fits = best_width >= kSize;
+        const bool better = best.isEmpty() || rank < best_rank ||
+                            (rank == best_rank &&
+                             ((fits && (!best_fits || width < best_width)) ||
+                              (!fits && !best_fits && width > best_width)));
+        if (better) {
+            best = uri;
+            best_width = width;
+            best_rank = rank;
+        }
+    };
+    for (const auto& localized : products->front().value("LocalizedProperties",
+                                                         nlohmann::json::array())) {
+        for (const auto& image : localized.value("Images", nlohmann::json::array())) {
+            consider(image);
+        }
+    }
+    return best;
+}
+
+void PackageLogos::store(const QString& product_id, Done done) {
+    const QString key = key_of(QStringLiteral("store"), product_id);
+    const QString image_path = QDir(dir()).filePath(key + QStringLiteral(".img"));
+    QFile image(image_path);
+    if (image.open(QIODevice::ReadOnly)) {
+        const QByteArray data = image.readAll();
+        if (is_image(data)) {
+            QTimer::singleShot(0, this, [done, data] { done(data); });
+            return;
+        }
+    }
+    // The catalog names the image; the image is kept under the product's own key.
+    fetcher_->get(QUrl(store_catalog_url(product_id)), {}, this,
+                  [this, key, done](const WebFetcher::Response& response) {
+                      const QString url =
+                          response.ok() ? store_logo_url(response.body) : QString{};
+                      if (url.isEmpty()) {
+                          done({});
+                          return;
+                      }
+                      from_source(key, QUrl(url), done);
                   });
 }
 
