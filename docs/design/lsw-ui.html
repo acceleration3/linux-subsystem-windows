@@ -819,6 +819,29 @@ kbd{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--fg-faint);
   font-family:"JetBrains Mono",monospace;font-weight:700;font-size:12px;color:#0d0f14}
 .pk-ic.sm{width:26px;height:26px;border-radius:6px;font-size:10px}
 .pk-ic.lg{width:60px;height:60px;border-radius:14px;font-size:21px}
+/* a logo: the site icon of the package's homepage, on a light plate so dark icons stay visible */
+.pk-ic.logo{background:#e9edf4;padding:5px}
+.pk-ic.logo svg{width:100%;height:100%}
+.pk-ic.sm.logo{padding:4px}
+.pk-mode{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pk-mode .meta{font-size:11.5px;color:var(--fg-faint)}
+.pk-tagrow{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.pk-tagrow .lbl{font-size:11px;color:var(--fg-faint);margin-right:2px}
+.pk-tagrow .pk-tag{cursor:pointer}
+.pk-tagrow .pk-tag:hover{color:var(--fg);border-color:#39415a}
+.pk-tagrow .pk-tag.on{color:var(--amber);border-color:var(--amber-dim);background:var(--amber-wash)}
+.pk-letters{display:flex;gap:3px;flex-wrap:wrap}
+.pk-letters button{font-family:"JetBrains Mono",monospace;font-size:11px;width:24px;height:22px;border:1px solid var(--line);
+  border-radius:4px;color:var(--fg-dim);background:#0f131a}
+.pk-letters button.on{color:var(--amber);border-color:var(--amber-dim);background:var(--amber-wash)}
+.pk-pager{display:flex;align-items:center;justify-content:center;gap:12px;font-size:12px;color:var(--fg-dim);padding:4px 0}
+.pk-pager .btn{padding:3px 10px;font-size:12px}
+.pk-pubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}
+.pk-pub{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r-md);
+  background:var(--surface);font-size:12.5px;cursor:pointer}
+.pk-pub:hover{border-color:#39415a;background:#181d27}
+.pk-pub .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-pub .o{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--fg-faint)}
 .pkc{display:flex;flex-direction:column;gap:9px;padding:10px 10px 9px;border:1px solid var(--line);
   border-radius:var(--r-md);background:var(--surface);cursor:pointer;text-align:left;width:100%}
 .pkc:hover{border-color:#39415a;background:#181d27}
@@ -1024,6 +1047,7 @@ button.toggle{padding:0;cursor:pointer}
       <h2>Packages (winget)</h2>
       <ul>
         <li><button data-view="m-pkg">Discover and install</button></li>
+        <li><button data-view="m-pkg-browse">Browse all of winget</button></li>
         <li><button data-view="m-pkg-detail">Package details</button></li>
         <li><button data-view="m-pkg-installed">Installed and updates</button></li>
         <li><button data-view="m-pkg-activity">Activity</button></li>
@@ -2214,7 +2238,7 @@ button.toggle{padding:0;cursor:pointer}
                 <button class="on" role="tab" aria-selected="true">Discover</button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
-                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">2</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
               </span>
               <span class="meta">same from a terminal: <code>lsw pkg</code></span>
@@ -2224,6 +2248,13 @@ button.toggle{padding:0;cursor:pointer}
               <input id="pkSearch" type="search" placeholder="Search by name, id, publisher or tag" aria-label="Search packages" autocomplete="off" spellcheck="false">
               <kbd>/</kbd>
             </label>
+            <div class="pk-mode">
+              <span class="seg" role="tablist" aria-label="What to show">
+                <button class="on" role="tab" aria-selected="true">LSW picks</button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-browse">Browse all of winget</button>
+              </span>
+              <span class="meta">16,591 packages in winget's index on this computer &middot; refreshed 3 h ago &middot; works with Windows off</span>
+            </div>
             <div class="pk-cats" id="pkCats" role="group" aria-label="Category"></div>
           </div>
           <div class="pk-body">
@@ -2231,7 +2262,7 @@ button.toggle{padding:0;cursor:pointer}
               <div class="pk-sh">
                 <span class="nm" id="pkHead">Popular</span>
                 <span class="meta" id="pkCount"></span>
-                <span class="sort">Sort <span class="input select sm" style="display:inline-flex;padding:1px 8px;font-size:11.5px;margin-left:4px">Popular</span></span>
+                <span class="sort">Sort <span class="input select sm" style="display:inline-flex;padding:1px 8px;font-size:11.5px;margin-left:4px">Suggested</span></span>
               </div>
               <div id="pkNote"></div>
               <div class="pk-grid" id="pkGrid"></div>
@@ -2262,7 +2293,7 @@ button.toggle{padding:0;cursor:pointer}
           <div class="statusbar">
             <span><b>winget</b> 1.9.25200 in Windows</span>
             <span class="sep"></span>
-            <span><b>catalog</b> LSW picks + live <code>winget search</code></span>
+            <span><b>catalog</b> LSW picks + winget's index on this computer</span>
             <span class="sep"></span>
             <span><b>runs as</b> lsw, elevated only when a package needs it</span>
           </div>
@@ -2292,6 +2323,214 @@ button.toggle{padding:0;cursor:pointer}
           <span style="display:flex;gap:8px"><button class="btn quiet">What gets installed</button><button class="btn primary">Install App Installer</button></span>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section data-view="m-pkg-browse" hidden>
+    <div class="stage-head">
+      <span class="eyebrow">Manager &middot; Packages (winget)</span>
+      <h1>Browse all of winget</h1>
+    </div>
+    <div class="frame" style="max-width:1180px">
+      <div class="titlebar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="t"><img class="logo" src="../../packaging/lsw-manager.svg" alt="">LSW</span>
+        <span class="spacer mono">1180 &times; 760</span>
+      </div>
+      <div class="mgr2">
+        <aside class="nav">
+          <div class="id">
+            <span class="n">lsw</span>
+            <span class="m">Windows 11 Pro 26200<br>8 cores &middot; 8 GiB &middot; 60 GiB<br>AMD Radeon RX 9070 XT +1 render</span>
+          </div>
+          <ul data-nav="packages"></ul>
+          <div class="power">
+            <span class="badge">OFF</span>
+            <button class="btn go">Start the guest</button>
+            <span class="ver">LSW 0.3.3</span>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="cbar">
+            <h4>Packages</h4>
+            <span class="sub">winget's index on this computer &middot; 16,591 packages &middot; refreshed 3 h ago</span>
+            <span class="acts">
+              <button class="btn quiet">Import a pack</button>
+              <button class="icon-btn" title="Refresh winget's index" aria-label="Refresh winget's index"><svg class="ico"><use href="#i-refresh"/></svg></button>
+            </span>
+          </div>
+          <div class="pk-top">
+            <div class="pk-tabs">
+              <span class="seg" role="tablist" aria-label="Packages">
+                <button class="on" role="tab" aria-selected="true" data-go="m-pkg">Discover</button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">2</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity</button>
+              </span>
+              <span class="meta">same from a terminal: <code>lsw pkg browse browsers --sort name</code></span>
+            </div>
+            <label class="pk-search">
+              <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" placeholder="Search all of winget by name, id, moniker, tag or command" aria-label="Search all of winget" autocomplete="off" spellcheck="false">
+              <kbd>/</kbd>
+            </label>
+            <div class="pk-mode">
+              <span class="seg" role="tablist" aria-label="What to show">
+                <button role="tab" aria-selected="false" data-go="m-pkg">LSW picks</button>
+                <button class="on" role="tab" aria-selected="true">Browse all of winget</button>
+              </span>
+              <span class="meta">from winget's own tags, sorted into categories; a package can sit in more than one</span>
+            </div>
+            <div class="pk-cats" role="group" aria-label="Category">
+              <button class="pk-cat on" aria-pressed="true">Browsers<span class="o">412</span></button>
+              <button class="pk-cat">Video<span class="o">688</span></button>
+              <button class="pk-cat">Audio and music<span class="o">731</span></button>
+              <button class="pk-cat">Games<span class="o">402</span></button>
+              <button class="pk-cat">Developer tools<span class="o">3,880</span></button>
+              <button class="pk-cat">Hardware and drivers<span class="o">326</span></button>
+              <button class="pk-cat">Office and productivity<span class="o">1,544</span></button>
+              <button class="pk-cat">Communication<span class="o">771</span></button>
+              <button class="pk-cat">Graphics and design<span class="o">812</span></button>
+              <button class="pk-cat">Security and privacy<span class="o">905</span></button>
+              <button class="pk-cat">Networking<span class="o">1,010</span></button>
+              <button class="pk-cat">Files and cloud<span class="o">1,226</span></button>
+              <button class="pk-cat">Utilities<span class="o">2,075</span></button>
+              <button class="pk-cat">System<span class="o">1,031</span></button>
+              <button class="pk-cat">Education and science<span class="o">412</span></button>
+              <button class="pk-cat">AI<span class="o">1,322</span></button>
+              <button class="pk-cat">A&ndash;Z</button>
+              <button class="pk-cat">Publishers</button>
+            </div>
+          </div>
+          <div class="pk-body">
+            <div class="pk-list">
+              <div class="pk-sh">
+                <span class="nm">Browsers</span>
+                <span class="meta">412 packages &middot; language builds of one browser count once</span>
+                <span class="sort">Sort <span class="input select sm" style="display:inline-flex;padding:1px 8px;font-size:11.5px;margin-left:4px">Name</span></span>
+              </div>
+              <div class="pk-tagrow" role="group" aria-label="Tags in Browsers">
+                <span class="lbl">tags</span>
+                <span class="pk-tag">chromium<span class="o"> 93</span></span>
+                <span class="pk-tag on">privacy<span class="o"> 61</span></span>
+                <span class="pk-tag">gecko<span class="o"> 24</span></span>
+                <span class="pk-tag">webkit<span class="o"> 7</span></span>
+                <span class="pk-tag">tor<span class="o"> 6</span></span>
+                <span class="pk-tag">ad-blocker<span class="o"> 5</span></span>
+                <span class="pk-tag">portable<span class="o"> 18</span></span>
+              </div>
+              <div class="pk-grid">
+                <div class="pkc have" tabindex="0" role="button" aria-pressed="false">
+                  <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ff7139"/><circle cx="12" cy="12" r="5" fill="#9059ff"/></svg></span>
+                    <span class="who"><span class="n">Mozilla Firefox</span><span class="p">Mozilla &middot; <span class="why">browser, gecko, privacy</span></span></span>
+                    <span class="pk-add" title="Installed"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span></span>
+                  <span class="row"><span class="id">Mozilla.Firefox</span><span class="pill done">Installed</span></span>
+                </div>
+                <div class="pkc sel" tabindex="0" role="button" aria-pressed="true">
+                  <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="#fb542b"/></svg></span>
+                    <span class="who"><span class="n">Brave</span><span class="p">Brave &middot; <span class="why">chromium, privacy</span></span></span>
+                    <span class="pk-add" title="Remove Brave"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span></span>
+                  <span class="row"><span class="id">Brave.Brave</span><span class="v">1.86.142</span></span>
+                </div>
+                <div class="pkc" tabindex="0" role="button" aria-pressed="false">
+                  <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#7d4698"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg></span>
+                    <span class="who"><span class="n">Tor Browser</span><span class="p">TorProject &middot; <span class="why">privacy, tor</span></span></span>
+                    <span class="pk-add" title="Add Tor Browser"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span></span>
+                  <span class="row"><span class="id">TorProject.TorBrowser</span><span class="v">15.0.2</span></span>
+                </div>
+                <div class="pkc" tabindex="0" role="button" aria-pressed="false">
+                  <span class="row"><span class="pk-ic" style="background:#5ad1e0">LW</span>
+                    <span class="who"><span class="n">LibreWolf</span><span class="p">LibreWolf &middot; <span class="why">no site icon: the initials tile stays</span></span></span>
+                    <span class="pk-add" title="Add LibreWolf"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span></span>
+                  <span class="row"><span class="id">LibreWolf.LibreWolf</span><span class="v">146.0-2</span></span>
+                </div>
+                <div class="pkc" tabindex="0" role="button" aria-pressed="false">
+                  <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ff1b2d"/><ellipse cx="12" cy="12" rx="4" ry="7" fill="#fff"/></svg></span>
+                    <span class="who"><span class="n">Opera</span><span class="p">Opera &middot; <span class="why">chromium</span></span></span>
+                    <span class="pk-add" title="Add Opera"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span></span>
+                  <span class="row"><span class="id">Opera.Opera</span><span class="v">125.0.5729.21</span></span>
+                </div>
+                <div class="pkc" tabindex="0" role="button" aria-pressed="false">
+                  <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 16 0z" fill="#ef3939"/><path d="M4 12h16l-8 8z" fill="#3ba55d"/></svg></span>
+                    <span class="who"><span class="n">Vivaldi</span><span class="p">Vivaldi &middot; <span class="why">chromium</span></span></span>
+                    <span class="pk-add" title="Add Vivaldi"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span></span>
+                  <span class="row"><span class="id">Vivaldi.Vivaldi</span><span class="v">7.7.3851.61</span></span>
+                </div>
+              </div>
+              <div class="pk-pager">
+                <button class="btn quiet" disabled>&lsaquo; Previous</button>
+                <span>Page 1 of 2 &middot; 61 packages</span>
+                <button class="btn quiet">Next &rsaquo;</button>
+              </div>
+            </div>
+            <aside class="pk-q" aria-label="Install queue">
+              <header>
+                <span class="nm">Queue</span>
+                <span class="pk-n">1</span>
+                <button class="btn quiet">Clear</button>
+              </header>
+              <div class="pk-qlist">
+                <div class="pk-qi"><span class="pk-ic sm logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="#fb542b"/></svg></span>
+                  <span class="who"><span class="n">Brave</span><span class="v">latest &middot; 1.86.142</span></span>
+                  <button class="x" aria-label="Remove Brave">&times;</button></div>
+              </div>
+              <div class="pk-qopts">
+                <div class="r"><span>Install for</span><span class="seg"><button class="on">lsw</button><button>All users</button></span></div>
+                <div class="r"><span>Show installer windows</span><button class="toggle" role="switch" aria-checked="false" aria-label="Show installer windows"><i></i></button></div>
+                <div class="pk-cmd"><span class="p">$</span><span class="t">lsw pkg install Brave.Brave</span><button title="Copy the command">Copy</button></div>
+              </div>
+              <div class="pk-qfoot">
+                <button class="btn">Save as pack</button>
+                <button class="btn go">Start Windows and install 1</button>
+              </div>
+            </aside>
+          </div>
+          <div class="statusbar">
+            <span><b>catalog</b> winget's index, read on this computer: Windows can stay off</span>
+            <span class="sep"></span>
+            <span><b>logos</b> site icons through Google <span class="toggle on" role="switch" aria-checked="true" aria-label="Logos from site icons" style="vertical-align:middle;margin-left:4px"><i></i></span></span>
+            <span class="sep"></span>
+            <span><b>installed</b> asks Windows when it runs</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">A&ndash;Z and Publishers</h3>
+    <div class="frame" style="max-width:860px">
+      <div class="content">
+        <div class="areas" style="gap:12px">
+          <div class="pk-letters" role="group" aria-label="First letter">
+            <button>#</button><button>A</button><button>B</button><button>C</button><button>D</button><button>E</button><button>F</button><button>G</button><button>H</button><button>I</button><button>J</button><button>K</button><button>L</button><button class="on">M</button><button>N</button><button>O</button><button>P</button><button>Q</button><button>R</button><button>S</button><button>T</button><button>U</button><button>V</button><button>W</button><button>X</button><button>Y</button><button>Z</button>
+          </div>
+          <div class="pk-sh"><span class="nm">Publishers</span><span class="meta">the part of the id before the first dot &middot; 9,412 &middot; most packages first</span></div>
+          <label class="pk-search sm"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Filter publishers" aria-label="Filter publishers"></label>
+          <div class="pk-pubs">
+            <span class="pk-pub"><span class="n">Microsoft</span><span class="o">412</span></span>
+            <span class="pk-pub"><span class="n">Mozilla</span><span class="o">398</span></span>
+            <span class="pk-pub"><span class="n">JetBrains</span><span class="o">61</span></span>
+            <span class="pk-pub"><span class="n">Google</span><span class="o">48</span></span>
+            <span class="pk-pub"><span class="n">Adobe</span><span class="o">22</span></span>
+            <span class="pk-pub"><span class="n">Logitech</span><span class="o">9</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:26px 0 12px;font-size:14px">Where the pieces come from</h3>
+    <div class="frame" style="max-width:860px">
+      <table class="tbl pk-tbl">
+        <thead><tr><th>Piece</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td>Names, ids, versions, tags, search</td><td>winget's own index (<span class="mono">source2.msix</span> from cdn.winget.microsoft.com), kept in <span class="mono">~/.cache/lsw/winget</span>, refreshed at most once a day and on <span class="mono">lsw pkg sources --refresh</span>.</td></tr>
+          <tr><td>Details, versions, release date</td><td>The package's manifest from the same CDN, fetched when you open it, checked against its SHA-256 and kept.</td></tr>
+          <tr><td>Installed, updates, pins</td><td>Windows, when it runs.</td></tr>
+          <tr><td>Logos</td><td>The manifest's own icon when it has one, otherwise the site icon of the package's homepage from Google's favicon service. That tells Google which sites you browse, so <b>logos</b> turns it off; the initials tile stays. Store apps' and installed apps' own icons may later come from Windows.</td></tr>
+          <tr><td>Microsoft Store apps</td><td>Still searched in Windows: <span class="mono">--source msstore</span>.</td></tr>
+          <tr><td>Popularity</td><td>None: winget publishes no download counts, so nothing is sorted by it.</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -2431,7 +2670,7 @@ button.toggle{padding:0;cursor:pointer}
                 <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
                 <button role="tab" aria-selected="false">Installed<span class="o">41</span></button>
                 <button class="on" role="tab" aria-selected="true">Updates<span class="o">6</span></button>
-                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">2</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
               </span>
             </div>
@@ -2560,7 +2799,7 @@ button.toggle{padding:0;cursor:pointer}
                 <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
-                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">6</span></button>
+                <button role="tab" aria-selected="false" data-go="m-pkg-packs">Packs<span class="o">2</span></button>
                 <button class="on" role="tab" aria-selected="true">Activity<span class="o" style="color:var(--info)">2</span></button>
               </span>
               <span class="meta">follow from a terminal: <code>lsw pkg jobs --follow</code></span>
@@ -2663,7 +2902,7 @@ Starting package install...<span class="caret"></span></pre>
                 <button role="tab" aria-selected="false" data-go="m-pkg">Discover</button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Installed<span class="o">41</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-installed">Updates<span class="o" style="color:var(--amber)">6</span></button>
-                <button class="on" role="tab" aria-selected="true">Packs<span class="o">6</span></button>
+                <button class="on" role="tab" aria-selected="true">Packs<span class="o">2</span></button>
                 <button role="tab" aria-selected="false" data-go="m-pkg-activity">Activity<span class="o" style="color:var(--info)">2</span></button>
               </span>
             </div>
@@ -2692,37 +2931,7 @@ Starting package install...<span class="caret"></span></pre>
               </button>
             </div>
 
-            <div class="pk-sh" style="margin-top:8px"><span class="nm">Starter packs</span><span class="meta">come with LSW &middot; all Windows-only</span></div>
-            <div class="pk-packs">
-              <div class="pk-pack">
-                <div class="hd"><span class="n">Office and school</span><span class="d">Microsoft 365, Teams, a PDF reader and cloud sync that Linux has no desktop app for.</span></div>
-                <div class="pk-stack">
-                  <span class="pk-ic sm" style="background:#f2794a">M3</span><span class="pk-ic sm" style="background:#8b93f0">MT</span><span class="pk-ic sm" style="background:#f2555a">AR</span><span class="pk-ic sm" style="background:#5aa9f0">OD</span><span class="pk-ic sm" style="background:#ffc857">GD</span>
-                </div>
-                <div class="ft"><span class="meta">5 packages &middot; 2 installed</span><button class="btn">View</button><button class="btn primary">Install 3</button></div>
-              </div>
-              <div class="pk-pack">
-                <div class="hd"><span class="n">Creative</span><span class="d">Adobe, Autodesk and the video editors with no Linux build.</span></div>
-                <div class="pk-stack">
-                  <span class="pk-ic sm" style="background:#f2555a">AC</span><span class="pk-ic sm" style="background:#ff9f45">AF</span><span class="pk-ic sm" style="background:#c0c7d4">CC</span><span class="pk-ic sm" style="background:#5ad1e0">Fi</span><span class="pk-ic sm" style="background:#5aa9f0">PN</span>
-                </div>
-                <div class="ft"><span class="meta">5 packages</span><button class="btn">View</button><button class="btn primary">Install 5</button></div>
-              </div>
-              <div class="pk-pack">
-                <div class="hd"><span class="n">Game launchers</span><span class="d">The stores whose games Steam does not carry. Games run on this computer's GPU through LSW's graphics.</span></div>
-                <div class="pk-stack">
-                  <span class="pk-ic sm" style="background:#c0c7d4">EG</span><span class="pk-ic sm" style="background:#f2555a">EA</span><span class="pk-ic sm" style="background:#5aa9f0">UC</span><span class="pk-ic sm" style="background:#a78bfa">GG</span><span class="pk-ic sm" style="background:#ffc857">RG</span>
-                </div>
-                <div class="ft"><span class="meta">5 packages &middot; 1 installed</span><button class="btn">View</button><button class="btn primary">Install 4</button></div>
-              </div>
-              <div class="pk-pack">
-                <div class="hd"><span class="n">RGB and peripherals</span><span class="d">Lighting, mice, keyboards, Stream Deck. Pass each device to Windows on the USB page.</span></div>
-                <div class="pk-stack">
-                  <span class="pk-ic sm" style="background:#5ad1e0">LG</span><span class="pk-ic sm" style="background:#ffd75e">iC</span><span class="pk-ic sm" style="background:#4ec98a">RS</span><span class="pk-ic sm" style="background:#f2794a">SG</span><span class="pk-ic sm" style="background:#5ad1e0">SR</span><span class="more">+5</span>
-                </div>
-                <div class="ft"><span class="meta">10 packages &middot; 1 installed</span><button class="btn">View</button><button class="btn primary">Install 9</button></div>
-              </div>
-            </div>
+            <p class="pk-body-text" style="font-size:12.5px">LSW ships no packs of its own: a pack is yours, made from the queue (Save as pack), from Installed (Export as pack), by New pack, or imported from a file someone gave you.</p>
           </div>
         </div>
       </div>
@@ -2743,7 +2952,15 @@ Starting package install...<span class="caret"></span></pre>
 <span class="h">ID                            NAME                    VERSION         SOURCE   INSTALLED</span>
 Adobe.CreativeCloud           Adobe Creative Cloud    6.4.0.361       winget   <span class="ok">6.3.0.207</span>
 Adobe.Acrobat.Reader.64-bit   Adobe Acrobat Reader    24.005.20320    winget
-<span class="h">2 from LSW's catalog &middot; --all adds the rest of winget &middot; lsw pkg show &lt;id&gt; for one</span>
+<span class="h">2 from LSW's catalog &middot; --all adds the rest of winget, Windows off or not &middot; lsw pkg show &lt;id&gt; for one</span>
+
+<span class="p">~ $</span> lsw pkg browse browsers --tag privacy --count 4
+<span class="h">ID                      NAME              PUBLISHER    VERSION</span>
+Brave.Brave             Brave             Brave        1.86.142
+LibreWolf.LibreWolf     LibreWolf         LibreWolf    146.0-2
+Mozilla.Firefox         Mozilla Firefox   Mozilla      160.0.1
+TorProject.TorBrowser   Tor Browser       TorProject   15.0.2
+<span class="h">page 1 of 16 &middot; 61 in Browsers tagged privacy &middot; --page 2 for more</span>
 
 <span class="p">~ $</span> lsw pkg install Microsoft.Office Logitech.GHUB --scope machine
 <span class="b">Install 2 packages</span> for all users in Windows (lsw)
@@ -2779,19 +2996,22 @@ Corsair.iCUE.5
       <table class="tbl pk-tbl">
         <thead><tr><th>Command</th><th>Does</th></tr></thead>
         <tbody>
-          <tr><td class="v">lsw pkg search &lt;query&gt; [--category C] [--all] [--source winget|msstore] [--exact]</td><td>Searches LSW's catalog of Windows-only apps by name, id, publisher and tag; works with Windows off. <span class="mono">--all</span> also runs <span class="mono">winget search</span> in Windows for everything else.</td></tr>
-          <tr><td class="v">lsw pkg show &lt;id&gt; [--versions]</td><td>Everything the details page shows: publisher, license, installer, scope, dependencies, links, and whether and which version is installed.</td></tr>
+          <tr><td class="v">lsw pkg search &lt;query&gt; [--category C] [--all] [--source winget|msstore] [--exact]</td><td>Searches LSW's catalog of Windows-only apps by name, id, publisher and tag; works with Windows off. <span class="mono">--all</span> also searches all of winget in its index on this computer, Windows off or not; <span class="mono">--source msstore</span> asks winget in Windows for Store apps.</td></tr>
+          <tr><td class="v">lsw pkg browse [&lt;category&gt;] [--tag T] [--publisher P] [--letter L] [--sort name|publisher|released] [--page N] [--count N]</td><td>The Browse view: all of winget by category, tag, publisher or first letter, a page at a time. <span class="mono">--sort released</span> fetches each manifest, so it takes a list of at most 200.</td></tr>
+          <tr><td class="v">lsw pkg categories &middot; publishers [&lt;filter&gt;] &middot; tags [&lt;category&gt;]</td><td>Browse's category chips with their counts, its publishers, and the tags inside a category.</td></tr>
+          <tr><td class="v">lsw pkg logo &lt;id&gt; [&lt;file&gt;] &middot; logos [on|off]</td><td>Writes a package's logo as the manager shows it; <span class="mono">logos off</span> stops asking Google for site icons.</td></tr>
+          <tr><td class="v">lsw pkg show &lt;id&gt; [--versions]</td><td>Everything the details page shows: publisher, license, installer, scope, dependencies, links, release date, and, when Windows runs, whether and which version is installed. Reads the manifest on this computer, so Windows can stay off.</td></tr>
           <tr><td class="v">lsw pkg install &lt;id&gt;[@version]... [--scope user|machine] [--interactive]</td><td>Queues the packages as one job in Windows and follows it until it ends. <span class="mono">--detach</span> returns at once.</td></tr>
           <tr><td class="v">lsw pkg list [--upgradable|--pinned|--all]</td><td>What winget sees installed. <span class="mono">--all</span> adds what Windows lists that winget can't match.</td></tr>
           <tr><td class="v">lsw pkg upgrade [&lt;id&gt;...|--all]</td><td>Updates the named packages, or every one with an update that is not pinned.</td></tr>
           <tr><td class="v">lsw pkg uninstall &lt;id&gt;...</td><td>Removes packages. Refuses LSW's own agent and drivers.</td></tr>
           <tr><td class="v">lsw pkg pin &lt;id&gt; [--version V] &middot; unpin &lt;id&gt;</td><td>Keeps a package at its version: upgrade --all and Update all skip it.</td></tr>
-          <tr><td class="v">lsw pkg pack list|show|apply|export|import &lt;name|file&gt;</td><td>Packs: <span class="mono">export --installed</span> writes Installed as a pack, <span class="mono">apply</span> installs whatever of a pack is missing, <span class="mono">import</span> takes a <span class="mono">winget export</span> JSON too.</td></tr>
+          <tr><td class="v">lsw pkg pack list|show|apply|export|import &lt;name|file&gt;</td><td>Your packs (LSW ships none): <span class="mono">export --installed</span> writes Installed as a pack, <span class="mono">apply</span> installs whatever of a pack is missing, <span class="mono">import</span> takes a <span class="mono">winget export</span> JSON too.</td></tr>
           <tr><td class="v">lsw pkg pack new|add|remove|rename|describe|delete &lt;name&gt; ...</td><td>Makes and edits your packs, as the Packs page's New pack and Edit do.</td></tr>
           <tr><td class="v">lsw pkg jobs [--follow] [&lt;job&gt;] &middot; cancel &lt;job&gt; [&lt;item&gt;]</td><td>Jobs from the manager and the CLI alike.</td></tr>
           <tr><td class="v">lsw pkg log &lt;job&gt; [&lt;item&gt;] [--follow]</td><td>An item's winget output, as Activity's log pane shows it.</td></tr>
           <tr><td class="v">lsw pkg retry &lt;job&gt; [&lt;item&gt;...] [--scope user|machine]</td><td>Runs the failed items again; <span class="mono">--scope user</span> is Activity's Retry as the user.</td></tr>
-          <tr><td class="v">lsw pkg sources [--refresh]</td><td>winget's sources in Windows, and when each was last refreshed.</td></tr>
+          <tr><td class="v">lsw pkg sources [--refresh]</td><td>winget's index on this computer and winget's sources in Windows, and when each was last refreshed; <span class="mono">--refresh</span> refreshes both.</td></tr>
           <tr><td class="v">lsw pkg status &middot; bootstrap</td><td>Whether winget works in Windows and why not; <span class="mono">bootstrap</span> installs App Installer when it is missing.</td></tr>
         </tbody>
       </table>
@@ -4704,7 +4924,9 @@ Corsair.iCUE.5
     more.innerHTML = q
       ? (list.length ? "" : '<div class="pk-none">Nothing in LSW’s catalog matches.</div>') +
         '<button class="pk-more"><svg class="ico" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg>' +
-        "Search all of winget for “" + search.value.trim() + '”<span class="meta">runs winget search in Windows</span></button>'
+        "Search all of winget for “" + search.value.trim() + '”<span class="meta">winget\'s index on this computer, Windows can stay off</span></button>' +
+        '<button class="pk-more"><svg class="ico" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg>' +
+        "Search the Microsoft Store for “" + search.value.trim() + '”<span class="meta">runs winget search --source msstore in Windows</span></button>'
       : "";
   }
 
