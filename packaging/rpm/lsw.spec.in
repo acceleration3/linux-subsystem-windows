@@ -8,7 +8,7 @@ Name:           lsw
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        Linux Subsystem for Windows: Windows applications as native windows
-License:        Apache-2.0 AND GPL-2.0-only AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause AND GPL-3.0-only AND LicenseRef-WinFsp-FLOSS-exception
+License:        Apache-2.0 AND GPL-2.0-only AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause AND GPL-3.0-only AND LicenseRef-WinFsp-FLOSS-exception AND MIT
 URL:            https://github.com/acceleration3/linux-subsystem-windows
 ExclusiveArch:  x86_64
 

@@ -180,6 +180,14 @@ std::shared_ptr<const GuestBundle::Contents> GuestBundle::collect(const QString&
     if (!gathering.add_file(GuestSwapScript::kGuestAgent, agent, &error)) {
         return fail(error);
     }
+    const QString metadata = platform::AgentExePath::winget_metadata();
+    if (metadata.isEmpty()) {
+        LSW_WARN("update: no {} beside the agent (or $LSW_WINGET_METADATA); the guest keeps what it "
+                 "has, and without one its agent runs winget.exe for everything",
+                 platform::AgentExePath::kWingetMetadataFile);
+    } else if (!gathering.add_file(GuestSwapScript::kGuestMetadata, metadata, &error)) {
+        return fail(error);
+    }
     const QString script = platform::GuestUpdateScript::locate();
     if (script.isEmpty()) {
         return fail(QStringLiteral("cannot find lsw-guest-update.ps1; set "

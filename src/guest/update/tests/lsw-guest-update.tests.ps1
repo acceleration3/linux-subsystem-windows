@@ -19,6 +19,7 @@ $PendingDir = Join-Path $Lsw 'pending-loaders'
 $Marker = 'C:\av\installed.sha256'
 $SessionKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
 $SharesPseudo = 'C:\ProgramData\LSW\update\shares.txt'
+$WingetMetadata = 'C:\ProgramData\LSW\Microsoft.Management.Deployment.winmd'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $StepNames = @('verify', 'stop', 'agent and mirror', 'driver', 'loaders', 'shared folders', 'network driver', 'balloon driver', 'service and firewall', 'start')
 
@@ -134,6 +135,7 @@ function Enumerate-Installed {
     $paths = @(
         'C:\ProgramData\LSW\lsw-agent.exe', 'C:\ProgramData\LSW\remotewin-guest.exe',
         'C:\ProgramData\LSW\lsw-guest-update.ps1', 'C:\av\provision.ps1', 'C:\av\adapters.txt')
+    if (Test-Path -LiteralPath $WingetMetadata -PathType Leaf) { $paths += $WingetMetadata }
     foreach ($dir in @('C:\av\package', 'C:\av\loaders', 'C:\ProgramData\LSW\virtiofs')) {
         $paths += @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force | ForEach-Object { $_.FullName })
     }
@@ -511,6 +513,34 @@ function Scenario-J {
     }
 }
 
+function Scenario-L {
+    if (-not $script:Orig.ContainsKey($WingetMetadata)) {
+        Check 'l. the guest has winget''s COM API metadata to test with' $false ('no ' + $WingetMetadata + '; deploy an agent that ships it first')
+        return
+    }
+    # A guest installed before the agent shipped the metadata: the update must bring it.
+    Remove-Item -LiteralPath $WingetMetadata -Force
+    $st = New-Stage 'l'
+    $run = Invoke-Update $st
+    Check 'l. exit 0 and result ok' ($run.ExitCode -eq 0 -and $run.Result.ok -eq $true) (Format-Steps $run.Result)
+    Check-Steps 'l.' $run @{ 'stop' = 'done'; 'agent and mirror' = 'done'; 'start' = 'done' }
+    Check 'l. the metadata is placed beside the agent' ((Sha $WingetMetadata) -eq $script:Orig[$WingetMetadata]) ('sha ' + (Sha $WingetMetadata))
+    Check 'l. the log names it' ($run.Log -match [regex]::Escape('placed ' + $WingetMetadata)) 'no "placed" line'
+    Check 'l. nothing was kept for a file that was not there' (-not (Test-Path -LiteralPath (Join-Path $PreviousDir 'Microsoft.Management.Deployment.winmd')))
+    Check 'l. agent answering on 5102 afterwards' (Wait-Agent 90)
+
+    # Only the metadata differs: the agent is stopped for it and the old one kept.
+    [System.IO.File]::WriteAllText($WingetMetadata, 'stale', $Utf8)
+    $stale = Sha $WingetMetadata
+    $st2 = New-Stage 'l2'
+    $run2 = Invoke-Update $st2
+    Check 'l. a stale metadata alone is replaced' ($run2.ExitCode -eq 0 -and (Sha $WingetMetadata) -eq $script:Orig[$WingetMetadata]) (Format-Steps $run2.Result)
+    Check-Steps 'l. (stale)' $run2 @{ 'stop' = 'done'; 'agent and mirror' = 'done'; 'start' = 'done' }
+    Check 'l. the stale one was kept in previous\' ((Sha (Join-Path $PreviousDir 'Microsoft.Management.Deployment.winmd')) -eq $stale) 'not kept'
+    Check 'l. agent answering on 5102 after the second run' (Wait-Agent 90)
+    Check-Recovery 'l'
+}
+
 function Run-Scenario([string] $Letter, [string] $Title, [scriptblock] $Body) {
     if ($Only -and $Only.IndexOf($Letter) -lt 0) { return }
     Say ('--- ' + $Letter + ': ' + $Title)
@@ -550,6 +580,7 @@ try {
     Run-Scenario 'h' 'loader held open in System32' { Scenario-H }
     Run-Scenario 'i' 'a second instance while one runs' { Scenario-I }
     Run-Scenario 'j' '-Version, -Release, culture-proof timestamps' { Scenario-J }
+    Run-Scenario 'l' 'winget metadata missing or stale beside the agent' { Scenario-L }
     Run-Scenario 'g' 'driver marker missing' { Scenario-G }
     Run-Scenario 'e' 'forced run with the current files' { Scenario-E }
 }

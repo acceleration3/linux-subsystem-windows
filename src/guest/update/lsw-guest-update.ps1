@@ -21,6 +21,9 @@ $Previous = Join-Path $Root 'previous'
 $Pending = Join-Path $Root 'pending-loaders'
 $AgentExe = Join-Path $Root 'lsw-agent.exe'
 $MirrorExe = Join-Path $Root 'remotewin-guest.exe'
+# winget's COM API metadata: lsw-agent.exe --winget reads it beside itself. It goes with the agent:
+# placed while the agent is stopped, kept in previous\ and put back with it.
+$WingetMetadata = Join-Path $Root 'Microsoft.Management.Deployment.winmd'
 $ServiceName = 'lsw-agent'
 $AgentPort = 5102
 $DriverMarker = 'C:\av\installed.sha256'
@@ -289,7 +292,7 @@ function Step-Verify {
 }
 
 function Agent-Files-Differ {
-    $ours = @($AgentExe, $MirrorExe) | Where-Object { $script:Manifest.ContainsKey($_) }
+    $ours = @($AgentExe, $MirrorExe, $WingetMetadata) | Where-Object { $script:Manifest.ContainsKey($_) }
     return @($ours | Where-Object { $Force -or -not (Is-Current $_ $_) }).Count -gt 0
 }
 
@@ -303,7 +306,7 @@ function Step-Stop {
 
 function Step-AgentAndMirror {
     $update = $Root + '\lsw-guest-update.ps1'
-    $ours = @($AgentExe, $MirrorExe) | Where-Object { $script:Manifest.ContainsKey($_) }
+    $ours = @($AgentExe, $MirrorExe, $WingetMetadata) | Where-Object { $script:Manifest.ContainsKey($_) }
     $differs = @($ours | Where-Object { $Force -or -not (Is-Current $_ $_) })
     if ($differs.Count -gt 0) {
         New-Item -ItemType Directory -Force -Path $Previous | Out-Null
@@ -689,7 +692,7 @@ function Step-Start {
         Kill-Processes 'remotewin-guest'
         Stop-Agent
         Kill-Processes 'remotewin-guest'
-        foreach ($path in @($AgentExe, $MirrorExe)) {
+        foreach ($path in @($AgentExe, $MirrorExe, $WingetMetadata)) {
             $kept = Join-Path $Previous (Split-Path -Leaf $path)
             if (Test-Path -LiteralPath $kept) { Copy-Retry $kept $path }
         }

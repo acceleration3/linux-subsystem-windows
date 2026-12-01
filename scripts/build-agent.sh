@@ -47,6 +47,13 @@ if [[ ! -f "${EXE}" ]]; then
 fi
 echo ">>> Built ${EXE} ($(stat -c%s "${EXE}") bytes)"
 
+WINMD="${BUILD}/src/agent/Microsoft.Management.Deployment.winmd"
+if [[ ! -f "${WINMD}" ]]; then
+    echo "!!! Build did not put ${WINMD} beside the agent (lsw-agent --winget needs it)" >&2
+    exit 1
+fi
+echo ">>> Beside it ${WINMD} ($(stat -c%s "${WINMD}") bytes)"
+
 MIRROR="${BUILD}/remotewin/source/guest/remotewin-guest.exe"
 if [[ ! -f "${MIRROR}" ]]; then
     echo "!!! Build did not produce ${MIRROR}" >&2

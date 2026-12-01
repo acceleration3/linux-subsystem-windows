@@ -12,6 +12,7 @@ pkgbase = lsw-bin
 	license = BSD-3-Clause
 	license = GPL-3.0-only
 	license = LicenseRef-WinFsp-FLOSS-exception
+	license = MIT
 	depends = qt6-base>=6.12
 	depends = libvirt
 	depends = libisofs

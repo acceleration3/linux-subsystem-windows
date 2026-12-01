@@ -134,6 +134,23 @@ void swaps_the_mirror_aside() {
           "with no mirror to send, the script leaves the guest's alone");
     check(agent_only.find("sc.exe start lsw-agent") != std::string::npos,
           "and still swaps the agent");
+    check(agent_only.find("winmd") == std::string::npos,
+          "with no winget metadata to send, the guest's is left alone");
+
+    const std::string with_metadata = GuestSwapScript{40123, true, true}.text();
+    const auto fetched = with_metadata.find("http://10.0.2.2:40123/Microsoft.Management.Deployment.winmd");
+    const auto stopped = with_metadata.find("sc.exe stop lsw-agent");
+    const auto placed = with_metadata.find(R"(move /Y "%WMNEW%" "%WM%")");
+    const auto started = with_metadata.find("sc.exe start lsw-agent");
+    check(fetched != std::string::npos && fetched < stopped,
+          "the winget metadata is fetched while the old agent still runs");
+    check(placed != std::string::npos && stopped < placed && placed < started,
+          "and moved beside the agent once it has stopped, before it starts again");
+    check(with_metadata.find("winget metadata download failed, keeping the old one") != std::string::npos,
+          "a failed metadata download keeps the old one");
+    check(std::string{GuestSwapScript::kGuestMetadata} ==
+              "C:\\ProgramData\\LSW\\Microsoft.Management.Deployment.winmd",
+          "the metadata lands next to lsw-agent.exe");
 }
 
 }

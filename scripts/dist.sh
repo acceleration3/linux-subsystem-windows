@@ -280,6 +280,9 @@ install -Dm644 "${ROOT}/external/accel-virt/third_party/dxvk/LICENSE"         "$
 install -Dm644 "${ROOT}/external/accel-virt/third_party/vkd3d-proton/LICENSE" "${licenses}/vkd3d-proton-LICENSE"
 install -Dm644 "${ROOT}/packaging/licenses/virtio-win-LICENSE"                "${licenses}/virtio-win-LICENSE"
 install -Dm644 "${ROOT}/packaging/licenses/winfsp-LICENSE"                    "${licenses}/winfsp-LICENSE"
+install -Dm644 "${ROOT}/packaging/licenses/winget-cli-LICENSE"                "${licenses}/winget-cli-LICENSE"
+[[ -f "${STAGE}/usr/share/lsw/guest/lsw-guest-agent.exe" && -f "${STAGE}/usr/share/lsw/guest/Microsoft.Management.Deployment.winmd" ]] \
+    || fail "the staged guest tree has no agent, or no winget metadata beside it"
 for f in viofs.inf viofs.sys viofs.cat virtiofs.exe lsw-shares.ps1; do
     [[ -f "${STAGE}/usr/share/lsw/guest/virtiofs/${f}" ]] \
         || fail "the staged guest tree has no virtiofs/${f}"

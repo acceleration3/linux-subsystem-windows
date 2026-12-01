@@ -59,6 +59,7 @@ class Tree {
 public:
     Tree() {
         write("agent.exe", "agent");
+        write("Microsoft.Management.Deployment.winmd", "winmd");
         write("update.ps1", "update script");
         write("drivers/provision.ps1", "provision");
         write("drivers/package/avgpu.sys", "sys");
@@ -172,6 +173,24 @@ int main(int argc, char** argv) {
               && has(base, "C:\\ProgramData\\LSW\\virtiofs\\lsw-shares.ps1")
               && has(base, "C:\\ProgramData\\LSW\\virtiofs\\winfsp.msi"),
           "every file is at its guest path");
+    check(has(base, "C:\\ProgramData\\LSW\\Microsoft.Management.Deployment.winmd"),
+          "winget's COM API metadata found beside the agent goes beside it in the guest");
+    {
+        tree.remove("Microsoft.Management.Deployment.winmd");
+        const Contents without = collect();
+        check(without->error.isEmpty() && !has(without, "C:\\ProgramData\\LSW\\Microsoft.Management.Deployment.winmd"),
+              "without the metadata the bundle is made, and leaves the guest's alone");
+        tree.write("other.winmd", "winmd");
+        qputenv("LSW_WINGET_METADATA", tree.path("other.winmd"));
+        check(has(collect(), "C:\\ProgramData\\LSW\\Microsoft.Management.Deployment.winmd"),
+              "$LSW_WINGET_METADATA names the metadata");
+        qunsetenv("LSW_WINGET_METADATA");
+        tree.write("Microsoft.Management.Deployment.winmd", "winmd");
+        check(collect()->release == base->release, "the metadata back gives the release back");
+        tree.write("Microsoft.Management.Deployment.winmd", "winme");
+        check(collect()->release != base->release, "one changed byte in the metadata gives another release");
+        tree.write("Microsoft.Management.Deployment.winmd", "winmd");
+    }
     check(has(base, "C:\\av\\adapters.txt") && has(base, GuestBundle::kSharesGuestPath),
           "adapters.txt and the mount list are in the bundle");
     check(std::string{GuestBundle::kSharesGuestPath} == "C:\\ProgramData\\LSW\\update\\shares.txt",

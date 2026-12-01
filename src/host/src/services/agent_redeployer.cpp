@@ -70,16 +70,28 @@ AgentRedeployer::Shipped AgentRedeployer::shipped() {
         return out;
     }
     out.agent = read_whole(agent_path, &out.error);
+    if (const QString metadata_path = platform::AgentExePath::winget_metadata(); metadata_path.isEmpty()) {
+        out.note = std::string{platform::AgentExePath::kWingetMetadataFile} +
+                   " not found beside the agent (or $LSW_WINGET_METADATA); the guest's was left as it is, "
+                   "and without one the agent runs winget.exe for everything. ";
+    } else {
+        std::string metadata_error;
+        out.metadata = read_whole(metadata_path, &metadata_error);
+        if (out.metadata.isEmpty()) {
+            out.note = std::string{platform::AgentExePath::kWingetMetadataFile} + ": " + metadata_error +
+                       "; the guest's was left as it is. ";
+        }
+    }
     const QString mirror_path = platform::MirrorExePaths::guest();
     if (mirror_path.isEmpty()) {
-        out.note = "remotewin-guest.exe not found here (set $LSW_REMOTEWIN_GUEST or run "
+        out.note += "remotewin-guest.exe not found here (set $LSW_REMOTEWIN_GUEST or run "
                    "scripts/build-agent.sh); the guest's was left as it is";
         return out;
     }
     std::string mirror_error;
     out.mirror = read_whole(mirror_path, &mirror_error);
     if (out.mirror.isEmpty()) {
-        out.note = "remotewin-guest.exe: " + mirror_error + "; the guest's was left as it is";
+        out.note += "remotewin-guest.exe: " + mirror_error + "; the guest's was left as it is";
     }
     return out;
 }
@@ -111,6 +123,11 @@ AgentRedeployer::Outcome AgentRedeployer::swap() {
     if (!binaries.mirror.isEmpty()) {
         files.emplace(GuestSwapScript::kMirrorFile, binaries.mirror);
     }
+    const std::string metadata_hash = binaries.metadata.isEmpty() ? std::string{}
+                                                                  : sha256(binaries.metadata);
+    if (!binaries.metadata.isEmpty()) {
+        files.emplace(GuestSwapScript::kMetadataFile, binaries.metadata);
+    }
 
     const Answering before = answering(agent_);
     if (!before.ok) {
@@ -127,7 +144,7 @@ AgentRedeployer::Outcome AgentRedeployer::swap() {
 
     const auto ack = agent_.request(linkproto::cmd::kRunScript, {
         {"name", "redeploy agent"},
-        {"script", GuestSwapScript{binary_server.port(), !binaries.mirror.isEmpty()}.text()},
+        {"script", GuestSwapScript{binary_server.port(), !binaries.mirror.isEmpty(), !binaries.metadata.isEmpty()}.text()},
     });
     if (!ack.ok) {
         return {false, "redeploy_agent: run_script RPC failed: " + ack.error};
@@ -159,6 +176,9 @@ AgentRedeployer::Outcome AgentRedeployer::swap() {
     if (!mirror_hash.empty()) {
         paths.push_back(GuestSwapScript::kGuestMirror);
     }
+    if (!metadata_hash.empty()) {
+        paths.push_back(GuestSwapScript::kGuestMetadata);
+    }
     const auto hashes = agent_.request(linkproto::cmd::kFileHashes, {{"paths", paths}});
     if (!hashes.ok) {
         return {false, "redeploy_agent: the new agent answers but not file_hashes (" +
@@ -173,13 +193,18 @@ AgentRedeployer::Outcome AgentRedeployer::swap() {
         return {false, "redeploy_agent: an agent restarted, but C:\\ProgramData\\LSW\\lsw-agent.exe "
                        "is not the one served. Check lsw-swap.log there"};
     }
+    if (!metadata_hash.empty() && in_guest(GuestSwapScript::kGuestMetadata) != metadata_hash) {
+        return {false, "redeploy_agent: the agent was swapped, but "
+                       "Microsoft.Management.Deployment.winmd in the guest is not the one served. "
+                       "Check lsw-swap.log there"};
+    }
     std::string mirror_note = binaries.note;
     if (!mirror_hash.empty()) {
         if (in_guest(GuestSwapScript::kGuestMirror) != mirror_hash) {
             return {false, "redeploy_agent: the agent was swapped, but remotewin-guest.exe in the "
                            "guest is not the one served. Check lsw-swap.log there"};
         }
-        mirror_note = "remotewin-guest.exe swapped; mirrors started from now on run it, running "
+        mirror_note += "remotewin-guest.exe swapped; mirrors started from now on run it, running "
                       "ones keep the old one";
     }
     return {true, "redeploy_agent: success, agent_version '" + before.version + "' -> '" +

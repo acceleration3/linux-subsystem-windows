@@ -17,6 +17,8 @@ public:
     struct Shipped {
         QByteArray agent;
         QByteArray mirror;
+        // winget's COM API metadata, placed beside the agent; empty when none was found.
+        QByteArray metadata;
         std::string error;
         std::string note;
     };

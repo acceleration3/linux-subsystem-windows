@@ -29,6 +29,16 @@ if errorlevel 1 ( echo [swap] mirror move failed >> "%LOG%" ) else ( echo [swap]
 :mirror_done
 )BAT";
 
+// Fetched before the agent stops, moved in once it has: its --winget processes read the file.
+constexpr std::string_view kMetadataFetch = R"BAT(set WM=%DIR%\Microsoft.Management.Deployment.winmd
+set WMNEW=%DIR%\Microsoft.Management.Deployment.winmd.new
+curl.exe --fail -L -o "%WMNEW%" http://10.0.2.2:__PORT__/Microsoft.Management.Deployment.winmd >> "%LOG%" 2>&1
+if errorlevel 1 ( echo [swap] winget metadata download failed, keeping the old one >> "%LOG%" & del /Q "%WMNEW%" >nul 2>&1 )
+)BAT";
+
+constexpr std::string_view kMetadataPlace = R"BAT(if exist "%WMNEW%" ( move /Y "%WMNEW%" "%WM%" >> "%LOG%" 2>&1 && echo [swap] winget metadata placed >> "%LOG%" )
+)BAT";
+
 constexpr std::string_view kAgent = R"BAT(ping -n 2 127.0.0.1 >nul
 echo [swap] stopping the service >> "%LOG%"
 sc.exe stop lsw-agent >> "%LOG%" 2>&1
@@ -46,7 +56,9 @@ ping -n 3 127.0.0.1 >nul
 echo [swap] moving binary >> "%LOG%"
 move /Y "%NEW%" "%EXE%" >> "%LOG%" 2>&1
 if errorlevel 1 ( echo [swap] move failed, retrying >> "%LOG%" & ping -n 4 127.0.0.1 >nul & move /Y "%NEW%" "%EXE%" >> "%LOG%" 2>&1 )
-echo [swap] starting the service >> "%LOG%"
+)BAT";
+
+constexpr std::string_view kStart = R"BAT(echo [swap] starting the service >> "%LOG%"
 sc.exe start lsw-agent >> "%LOG%" 2>&1
 echo [swap] done >> "%LOG%"
 exit /b 0
@@ -59,7 +71,14 @@ std::string GuestSwapScript::text() const {
     if (with_mirror_) {
         script += kMirror;
     }
+    if (with_metadata_) {
+        script += kMetadataFetch;
+    }
     script += kAgent;
+    if (with_metadata_) {
+        script += kMetadataPlace;
+    }
+    script += kStart;
     const std::string needle{"__PORT__"};
     const std::string port = std::to_string(port_);
     for (auto pos = script.find(needle); pos != std::string::npos;
