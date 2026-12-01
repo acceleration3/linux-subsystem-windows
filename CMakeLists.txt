@@ -125,7 +125,7 @@ if(LSW_BUILD_MANAGER AND LSW_BUILD_ACCEL_VIRT)
 endif()
 
 if(LSW_BUILD_MANAGER)
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Network DBus Concurrent Xml)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Network DBus Concurrent Xml Sql)
     find_package(PkgConfig REQUIRED)
     find_package(ZLIB REQUIRED)
     pkg_check_modules(LIBVIRT REQUIRED IMPORTED_TARGET libvirt)

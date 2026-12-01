@@ -1,0 +1,118 @@
+#include "lsw/host/services/winget/logos.hpp"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QSaveFile>
+#include <QTimer>
+#include <QUrlQuery>
+
+namespace lsw::host::services::winget {
+
+namespace {
+
+QString key_of(const QString& kind, const QString& what) {
+    return QString::fromLatin1(QCryptographicHash::hash((kind + QLatin1Char(':') + what).toUtf8(),
+                                                        QCryptographicHash::Sha1)
+                                   .toHex());
+}
+
+bool write_file(const QString& path, const QByteArray& data) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+}
+
+bool is_image(const QByteArray& data) {
+    return !data.isEmpty() && !QImage::fromData(data).isNull();
+}
+
+}  // namespace
+
+PackageLogos::PackageLogos(QString cache_root, std::shared_ptr<WebFetcher> fetcher, QObject* parent)
+    : QObject(parent), root_(std::move(cache_root)), fetcher_(std::move(fetcher)) {}
+
+QString PackageLogos::dir() const {
+    return QDir(root_).filePath(QStringLiteral("logos/v%1").arg(kLayout));
+}
+
+QString PackageLogos::favicon_url(const QString& domain) {
+    QUrl url(QStringLiteral("https://www.google.com/s2/favicons"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("domain"), domain);
+    query.addQueryItem(QStringLiteral("sz"), QString::number(kSize));
+    url.setQuery(query);
+    return url.toString();
+}
+
+void PackageLogos::fetch(const QString& icon_url, const QString& domain, Done done) {
+    const bool site = third_party_ && !domain.isEmpty();
+    if (icon_url.isEmpty() && !site) {
+        QTimer::singleShot(0, this, [done] { done({}); });
+        return;
+    }
+    if (icon_url.isEmpty()) {
+        from_source(key_of(QStringLiteral("site"), domain), QUrl(favicon_url(domain)),
+                    std::move(done));
+        return;
+    }
+    // The manifest's icon first; a miss falls back to the site icon when that is allowed.
+    from_source(key_of(QStringLiteral("icon"), icon_url), QUrl(icon_url),
+                [this, site, domain, done](const QByteArray& image) {
+                    if (!image.isEmpty() || !site) {
+                        done(image);
+                        return;
+                    }
+                    from_source(key_of(QStringLiteral("site"), domain), QUrl(favicon_url(domain)),
+                                done);
+                });
+}
+
+void PackageLogos::from_source(const QString& key, const QUrl& url, Done done) {
+    const QString image_path = QDir(dir()).filePath(key + QStringLiteral(".img"));
+    const QString none_path = QDir(dir()).filePath(key + QStringLiteral(".none"));
+    QFile image(image_path);
+    if (image.open(QIODevice::ReadOnly)) {
+        const QByteArray data = image.readAll();
+        if (is_image(data)) {
+            QTimer::singleShot(0, this, [done, data] { done(data); });
+            return;
+        }
+        image.close();
+        QFile::remove(image_path);
+    }
+    const QFileInfo none(none_path);
+    if (none.exists() &&
+        none.lastModified().secsTo(QDateTime::currentDateTime()) <
+            std::chrono::duration_cast<std::chrono::seconds>(retry_none_).count()) {
+        QTimer::singleShot(0, this, [done] { done({}); });
+        return;
+    }
+    auto& waiting = pending_[key];
+    waiting.push_back(std::move(done));
+    if (waiting.size() > 1) {
+        return;
+    }
+    fetcher_->get(url, {}, this,
+                  [this, key, image_path, none_path](const WebFetcher::Response& response) {
+                      QByteArray data;
+                      if (response.ok() && is_image(response.body)) {
+                          data = response.body;
+                          write_file(image_path, data);
+                          QFile::remove(none_path);
+                      } else if (response.status != 0) {
+                          // An answer without an image: remember it. No answer at all (no
+                          // network) is asked again next time.
+                          write_file(none_path, QByteArray::number(response.status));
+                      }
+                      auto waiters = pending_.take(key);
+                      for (auto& waiter : waiters) {
+                          waiter(data);
+                      }
+                  });
+}
+
+}  // namespace lsw::host::services::winget

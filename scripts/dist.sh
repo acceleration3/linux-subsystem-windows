@@ -39,7 +39,7 @@ DEPS_ARCH=(
 DEPS_DEB=(
     build-essential dpkg-dev fakeroot git file findutils tar patch ca-certificates cmake ninja-build python3 python3-venv meson
     glslang-tools spirv-tools-dev clang lld llvm libsdl3-dev wine64-tools
-    qt6-base-dev libvirt-dev libvulkan-dev libisofs-dev libvncserver-dev
+    qt6-base-dev libqt6sql6-sqlite libvirt-dev libvulkan-dev libisofs-dev libvncserver-dev
     libxcb1-dev libwim-dev libhivex-dev zlib1g-dev libspdlog-dev libfmt-dev nlohmann-json3-dev
     libwayland-dev wayland-protocols libxkbcommon-dev libdrm-dev pkgconf
     ocl-icd-opencl-dev libglvnd-dev

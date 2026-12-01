@@ -1,0 +1,611 @@
+#include "fake_fetcher.hpp"
+#include "lsw/host/platform/zip_extractor.hpp"
+#include "lsw/host/services/winget/catalog.hpp"
+#include "lsw/host/services/winget/categories.hpp"
+#include "lsw/host/services/winget/index.hpp"
+#include "lsw/host/services/winget/logos.hpp"
+#include "lsw/host/services/winget/manifest.hpp"
+#include "lsw/host/services/winget/mszip.hpp"
+#include "lsw/host/services/winget/yaml_lite.hpp"
+
+#include <QBuffer>
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
+#include <QTemporaryDir>
+#include <QThread>
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <memory>
+
+using namespace lsw::host::services::winget;
+using nlohmann::json;
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool ok, const char* label) {
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL", label);
+    if (!ok) {
+        ++g_failures;
+    }
+}
+
+QString fixture(const QString& name) {
+    return QDir(QStringLiteral(LSW_WINGET_FIXTURES)).filePath(name);
+}
+
+QByteArray read(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+bool wait_for(const std::function<bool()>& done, int timeout_ms = 10000) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!done()) {
+        if (timer.elapsed() > timeout_ms) {
+            return false;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(2);
+    }
+    return true;
+}
+
+const QString kCdn = QStringLiteral("https://cdn.winget.microsoft.com/cache/");
+
+void mszip_tests() {
+    const auto small =
+        mszip_decode(read(fixture(QStringLiteral("voidtools.Everything.versionData.mszyml"))));
+    check(small && small->startsWith("sV: 1.0"), "a one-block versionData decodes");
+    check(small && small->size() == 1607, "to the size its header names");
+    const auto big =
+        mszip_decode(read(fixture(QStringLiteral("JanDeDobbeleer.OhMyPosh.versionData.mszyml"))));
+    check(big && big->size() == 121008, "a four-block versionData decodes, each block on the last");
+    check(big && big->contains("v: 33.4.1") && big->endsWith("\n"), "to whole YAML");
+    QByteArray broken = read(fixture(QStringLiteral("JanDeDobbeleer.OhMyPosh.versionData.mszyml")));
+    broken[200] = static_cast<char>(broken[200] ^ 0x5a);
+    check(!mszip_decode(broken), "a corrupt block is refused, not half-decoded");
+    check(!mszip_decode(QByteArray("not mszip at all, twenty-four bytes plus")),
+          "a wrong magic is refused");
+    check(!mszip_decode(broken.left(100)), "a truncated file is refused");
+}
+
+void yaml_tests() {
+    const QByteArray text = "# comment\r\n"
+                            "Name: plain value # trailing comment\r\n"
+                            "Quoted: \"a \\\"b\\\" \\u00e9\\x41\"\r\n"
+                            "Single: 'it''s'\r\n"
+                            "Folded: 'one\r\n"
+                            "  two\r\n"
+                            "\r\n"
+                            "  three'\r\n"
+                            "Plain: first line\r\n"
+                            "  second line\r\n"
+                            "Double: \"left\\nright\r\n"
+                            "  joined\"\r\n"
+                            "Literal: |\r\n"
+                            "  keep\r\n"
+                            "    indent\r\n"
+                            "Fold: >-\r\n"
+                            "  a\r\n"
+                            "  b\r\n"
+                            "Empty:\r\n"
+                            "Null: ~\r\n"
+                            "Flow: [x, 'y', \"z\"]\r\n"
+                            "None: []\r\n"
+                            "Map: {}\r\n"
+                            "List:\r\n"
+                            "- one\r\n"
+                            "- key: v\r\n"
+                            "  other: w\r\n"
+                            "  nested:\r\n"
+                            "  - deep\r\n"
+                            "-\r\n"
+                            "  k: late\r\n"
+                            "Inner:\r\n"
+                            "  Child: c\r\n"
+                            "  'Quoted key': q\r\n"
+                            "Url: https://example.org/a:b\r\n";
+    QString error;
+    const auto doc = parse_yaml(text, &error);
+    check(doc.has_value(), "a YAML sample parses");
+    if (!doc) {
+        std::printf("     %s\n", qPrintable(error));
+        return;
+    }
+    const json& d = *doc;
+    check(d["Name"] == "plain value", "a plain value drops its comment");
+    check(d["Quoted"] == "a \"b\" \xC3\xA9"
+                         "A",
+          "double quotes decode \\\", \\u and \\x");
+    check(d["Single"] == "it's", "single quotes decode ''");
+    check(d["Folded"] == "one two\nthree", "a quoted scalar folds lines and keeps an empty one");
+    check(d["Plain"] == "first line second line", "a plain scalar folds its lines");
+    check(d["Double"] == "left\nright joined", "a double-quoted scalar folds over lines");
+    check(d["Literal"] == "keep\n  indent\n", "a literal block keeps its lines");
+    check(d["Fold"] == "a b", "a folded block with - strips its end");
+    check(d["Empty"].is_null() && d["Null"].is_null(), "empty and ~ are null");
+    check(d["Flow"] == json::array({"x", "y", "z"}), "a flow sequence");
+    check(d["None"] == json::array() && d["Map"] == json::object(), "empty flow collections");
+    check(d["List"].size() == 3 && d["List"][0] == "one", "a sequence at the key's indent");
+    check(d["List"][1]["other"] == "w" && d["List"][1]["nested"][0] == "deep",
+          "a mapping in a sequence item, with a nested sequence");
+    check(d["List"][2]["k"] == "late", "an item whose mapping starts on the next line");
+    check(d["Inner"]["Child"] == "c" && d["Inner"]["Quoted key"] == "q", "nested and quoted keys");
+    check(d["Url"] == "https://example.org/a:b", "a colon without a space is text");
+    check(!parse_yaml("a: &anchor x\n"), "anchors are refused");
+    check(!parse_yaml("a: \"never closed\n"), "an unclosed quote fails");
+    check(!parse_yaml("a:\n  b: c\n d: e\n"), "a bad indentation fails");
+}
+
+void manifest_tests() {
+    QString error;
+    const auto vlc =
+        Manifest::from_yaml(read(fixture(QStringLiteral("VideoLAN.VLC.manifest.yaml"))), &error);
+    check(vlc.has_value(), "VLC's merged manifest parses");
+    if (vlc) {
+        const auto& d = vlc->details;
+        check(d.id == QLatin1String("VideoLAN.VLC") && d.publisher == QLatin1String("VideoLAN"),
+              "its id and publisher");
+        check(d.description.startsWith(QLatin1String("VLC is a free and open source")) &&
+                  d.description.contains(QLatin1String("\n\nSimple, fast and powerful")),
+              "its multi-line double-quoted description keeps its \\n");
+        check(!d.architectures.isEmpty() && !d.installer_type.isEmpty(), "its installers");
+        check(d.origin == QLatin1String("index"), "details say they come from the index");
+        check(vlc->logo_domain() == QLatin1String("videolan.org"), "its logo domain is its site");
+    }
+    const auto toys = Manifest::from_yaml(
+        read(fixture(QStringLiteral("Microsoft.PowerToys.manifest.yaml"))), &error);
+    check(toys.has_value(), "PowerToys' manifest parses");
+    if (toys) {
+        const auto& d = toys->details;
+        check(d.description.contains(QLatin1String("productivity.\nInspired")),
+              "a single-quoted description keeps its paragraph break");
+        check(d.scopes.contains(QLatin1String("user")) &&
+                  d.scopes.contains(QLatin1String("machine")),
+              "scopes from every installer");
+        check(d.architectures == QStringList({QStringLiteral("x64"), QStringLiteral("arm64")}),
+              "architectures once each");
+        check(d.installer_type == QLatin1String("burn"), "the root installer type");
+        check(d.release_date == QLatin1String("2026-11-06"), "the release date");
+        check(d.tags.contains(QLatin1String("fancyzones")), "tags");
+        check(toys->icon_url.startsWith(QLatin1String("https://cdn.winget.microsoft.com/icons/")),
+              "the manifest's own icon");
+        check(toys->logo_domain().isEmpty(), "github.com stands for no package's logo");
+    }
+    const auto everything =
+        Manifest::from_yaml(read(fixture(QStringLiteral("voidtools.Everything.manifest.yaml"))));
+    check(everything && everything->details.publisher == QLatin1String("voidtools") &&
+              everything->logo_domain() == QLatin1String("voidtools.com"),
+          "Everything's manifest and logo domain");
+    check(!Manifest::from_yaml("Name: no id\n"), "a manifest without PackageIdentifier is refused");
+
+    const auto vd =
+        mszip_decode(read(fixture(QStringLiteral("JanDeDobbeleer.OhMyPosh.versionData.mszyml"))));
+    const auto versions = vd ? parse_version_data(*vd) : std::nullopt;
+    check(versions && versions->size() > 100, "OhMyPosh's versionData lists its versions");
+    check(versions && versions->front().version == QLatin1String("33.4.1") &&
+              versions->front().path.startsWith(QLatin1String("manifests/j/JanDeDobbeleer/")) &&
+              versions->front().sha256.size() == 64,
+          "newest first, with path and SHA-256");
+    check(logo_domain_of(QStringLiteral("https://www.mozilla.org/firefox/")) ==
+              QLatin1String("mozilla.org"),
+          "www. goes from a logo domain");
+    check(logo_domain_of(QStringLiteral("https://gitlab.com/x/y")).isEmpty() &&
+              logo_domain_of(QStringLiteral("ftp://example.org")).isEmpty(),
+          "code hosts and other schemes give no logo domain");
+}
+
+void category_tests() {
+    check(Categories::all().size() == 16, "sixteen categories");
+    check(Categories::normalize_tag(QStringLiteral("  #Web_Browser ")) ==
+              QLatin1String("web-browser"),
+          "a tag folds case, #, spaces and underscores");
+    check(Categories::normalize_tag(QStringLiteral("Large  Language--Model")) ==
+              QLatin1String("large-language-model"),
+          "repeated separators fold");
+    const auto browsers = Categories::bit(Categories::find(QStringLiteral("browsers")));
+    for (const char* tag : {"browser", "Web Browser", "webbrowser", "浏览器", "网页浏览器", "火狐",
+                            "navegador", "браузер", "firefox", "chromium-browser"}) {
+        if ((Categories::of_tag(QString::fromUtf8(tag)) & browsers) == 0) {
+            std::printf("     %s is not a browser tag\n", tag);
+            check(false, "every browser spelling maps to Browsers");
+            return;
+        }
+    }
+    check(true, "every browser spelling maps to Browsers");
+    const auto ai = Categories::bit(Categories::find(QStringLiteral("AI")));
+    check((Categories::of_tag(QStringLiteral("人工智能")) & ai) != 0 &&
+              (Categories::of_tag(QStringLiteral("large_language_model")) & ai) != 0,
+          "Chinese and English AI tags map to AI");
+    const auto video = Categories::bit(Categories::find(QStringLiteral("video")));
+    const auto audio = Categories::bit(Categories::find(QStringLiteral("audio")));
+    check((Categories::of_tag(QStringLiteral("multimedia")) & video) != 0 &&
+              (Categories::of_tag(QStringLiteral("multimedia")) & audio) != 0,
+          "a tag can mean two categories");
+    check((Categories::of_tag(QStringLiteral("video-converter")) & video) != 0,
+          "a compound tag maps by its telling word");
+    check(Categories::of_tag(QStringLiteral("windows")) == 0 &&
+              Categories::of_tag(QStringLiteral("electron")) == 0,
+          "words every package carries map nowhere");
+    check(Categories::find(QStringLiteral("Office")) ==
+                  Categories::find(QStringLiteral("office")) &&
+              Categories::find(QStringLiteral("audio and music")) >= 0 &&
+              Categories::find(QStringLiteral("nothing")) == -1,
+          "categories are found by key, label or first word");
+}
+
+std::shared_ptr<const Index> fixture_index(QTemporaryDir& temp) {
+    QString why;
+    const QString out = temp.filePath(QStringLiteral("unpacked"));
+    QFile::copy(fixture(QStringLiteral("source2.msix")), temp.filePath(QStringLiteral("s.msix")));
+    check(lsw::host::platform::ZipExtractor::extract(temp.filePath(QStringLiteral("s.msix")), out,
+                                                     why),
+          "the fixture package unpacks");
+    return Index::load(QDir(out).filePath(QStringLiteral("Public/index.db")), &why);
+}
+
+void index_tests() {
+    QTemporaryDir temp;
+    const auto index = fixture_index(temp);
+    check(index != nullptr, "the fixture index loads");
+    if (!index) {
+        return;
+    }
+    check(index->size() == 49, "with its 49 packages");
+    const IndexEntry* firefox = index->find(QStringLiteral("mozilla.firefox"));
+    check(firefox != nullptr && firefox->name == QLatin1String("Mozilla Firefox (en-US)") &&
+              firefox->publisher == QLatin1String("Mozilla") && firefox->hash8.size() == 8,
+          "a package by id in any case, with publisher and hash");
+    const IndexEntry* af = index->find(QStringLiteral("Mozilla.Firefox.DeveloperEdition.af"));
+    const IndexEntry* exe = index->find(QStringLiteral("Google.Chrome.EXE"));
+    const IndexEntry* beta = index->find(QStringLiteral("Google.Chrome.Beta"));
+    check(af != nullptr && af->variant && exe != nullptr && exe->variant,
+          "language and packaging builds are variants");
+    check(beta != nullptr && !beta->variant && firefox != nullptr && !firefox->variant,
+          "a beta and the base package are not");
+    const int browsers = Categories::find(QStringLiteral("browsers"));
+    check(firefox != nullptr && (firefox->categories & Categories::bit(browsers)) != 0,
+          "Firefox sits in Browsers");
+    Index::Filter in_browsers;
+    in_browsers.category = browsers;
+    const auto listed = index->filter(in_browsers);
+    const bool no_variants =
+        std::none_of(listed.begin(), listed.end(), [](const IndexEntry* e) { return e->variant; });
+    check(!listed.isEmpty() && no_variants, "Browse leaves variants out");
+    check(index->category_counts()[browsers] == listed.size(), "the chip counts what it lists");
+    in_browsers.variants = true;
+    check(index->filter(in_browsers).size() > listed.size(), "variants show when asked");
+    const auto hits = index->search(QStringLiteral("firefox"), false, 10);
+    check(!hits.isEmpty() && hits.front().entry->id == QLatin1String("Mozilla.Firefox"),
+          "search puts Firefox itself first");
+    const auto vlc = index->search(QStringLiteral("vlc"), false, 5);
+    check(!vlc.isEmpty() && vlc.front().entry->id == QLatin1String("VideoLAN.VLC"),
+          "a moniker or id part finds VLC");
+    const auto exact = index->search(QStringLiteral("7zip.7zip"), true, 5);
+    check(exact.size() == 1 && exact.front().match == QLatin1String("id"), "exact search by id");
+    check(index->search(QStringLiteral("zzzzqqq"), false, 5).isEmpty(), "nothing for nonsense");
+    Index::Filter by_publisher;
+    by_publisher.publisher = QStringLiteral("mozilla");
+    check(index->filter(by_publisher).size() == 3, "a publisher's packages, variants left out");
+    Index::Filter by_letter;
+    by_letter.letter = QStringLiteral("#");
+    const auto digits = index->filter(by_letter);
+    check(!digits.isEmpty() && digits.front()->id == QLatin1String("7zip.7zip"),
+          "# lists names that start with a digit");
+    const auto publishers = index->publishers();
+    check(!publishers.isEmpty() && publishers.front().name == QLatin1String("Microsoft"),
+          "publishers, most packages first");
+    check(index->publisher_named(QStringLiteral("MOZILLA")) == QLatin1String("Mozilla"),
+          "a publisher in any case");
+    Index::Filter tagged = {};
+    tagged.category = browsers;
+    const auto tags = index->top_tags(tagged, 5);
+    check(!tags.isEmpty() && tags.front().count >= tags.back().count,
+          "a category's tags, most first");
+    tagged.tag = tags.isEmpty() ? QString{} : tags.front().name;
+    check(!index->filter(tagged).isEmpty(), "a tag narrows the category");
+    QFile bad(temp.filePath(QStringLiteral("bad.db")));
+    check(bad.open(QIODevice::WriteOnly), "a scratch file opens");
+    bad.write("this is not sqlite");
+    bad.close();
+    QString why;
+    check(!Index::load(temp.filePath(QStringLiteral("bad.db")), &why) && !why.isEmpty(),
+          "a file that is not an index is refused with a reason");
+
+    // LSW_WINGET_REAL_DB=<index.db> reports on the whole real index (no check depends on it).
+    const QByteArray real = qgetenv("LSW_WINGET_REAL_DB");
+    if (real.isEmpty()) {
+        return;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    const auto whole = Index::load(QString::fromLocal8Bit(real), &why);
+    if (!whole) {
+        std::printf("     the real index does not load: %s\n", qPrintable(why));
+        return;
+    }
+    std::printf("     real index: %d packages in %lld ms\n", whole->size(), timer.elapsed());
+    const auto counts = whole->category_counts();
+    int none = 0;
+    int variants = 0;
+    for (const auto& entry : whole->entries()) {
+        none += (entry.categories == 0 && !entry.variant) ? 1 : 0;
+        variants += entry.variant ? 1 : 0;
+    }
+    for (int i = 0; i < counts.size(); ++i) {
+        std::printf("     %-24s %d\n", qPrintable(Categories::all()[i].label), counts[i]);
+    }
+    std::printf("     in no category: %d, variants: %d\n", none, variants);
+    timer.restart();
+    const auto found = whole->search(QStringLiteral("firefox"), false, 5);
+    std::printf("     search firefox in %lld ms:", timer.elapsed());
+    for (const auto& hit : found) {
+        std::printf(" %s", qPrintable(hit.entry->id));
+    }
+    std::printf("\n");
+}
+
+struct Cdn {
+    FakeFetcher* fetcher = nullptr;
+    QString hash_everything;
+    QString manifest_path;
+};
+
+void serve_everything(FakeFetcher& fetcher, const Index& index) {
+    const IndexEntry* entry = index.find(QStringLiteral("voidtools.Everything"));
+    fetcher.answer_file(
+        kCdn +
+            QStringLiteral("packages/voidtools.Everything/%1/versionData.mszyml").arg(entry->hash8),
+        fixture(QStringLiteral("voidtools.Everything.versionData.mszyml")));
+    const auto vd =
+        mszip_decode(read(fixture(QStringLiteral("voidtools.Everything.versionData.mszyml"))));
+    const auto versions = parse_version_data(*vd);
+    fetcher.answer_file(kCdn + versions->front().path,
+                        fixture(QStringLiteral("voidtools.Everything.manifest.yaml")));
+}
+
+void catalog_tests() {
+    QTemporaryDir cache;
+    auto fetcher = std::make_shared<FakeFetcher>();
+    WebFetcher::Response msix;
+    msix.status = 200;
+    msix.body = read(fixture(QStringLiteral("source2.msix")));
+    msix.headers.insert("etag", "\"0x1\"");
+    msix.headers.insert("last-modified", "Tue, 01 Dec 2026 15:59:56 GMT");
+    fetcher->answer(kCdn + QStringLiteral("source2.msix"), msix);
+
+    {
+        WingetCatalog catalog(cache.path(), fetcher);
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        check(wait_for([&] { return done; }), "the first ensure finishes");
+        check(catalog.state() == WingetCatalog::State::Ready && catalog.index() &&
+                  catalog.index()->size() == 49,
+              "it fetched and read the index");
+        check(QFile::exists(QDir(catalog.dir()).filePath(QStringLiteral("index.db"))) &&
+                  QFile::exists(QDir(catalog.dir()).filePath(QStringLiteral("source.json"))),
+              "and kept it in the versioned cache");
+        check(catalog.dir().endsWith(QLatin1String("winget/v1")), "under winget/v1");
+
+        serve_everything(*fetcher, *catalog.index());
+        std::optional<WingetCatalog::Result<Manifest>> got;
+        catalog.manifest(QStringLiteral("voidtools.everything"), {},
+                         [&](const auto& r) { got = r; });
+        check(wait_for([&] { return got.has_value(); }), "a manifest arrives");
+        check(got && got->value && got->value->details.name == QLatin1String("Everything"),
+              "Everything's manifest, checked against its SHA-256");
+        fetcher->clear_asked();
+        got.reset();
+        catalog.manifest(QStringLiteral("voidtools.Everything"), {},
+                         [&](const auto& r) { got = r; });
+        wait_for([&] { return got.has_value(); });
+        check(got && got->value && fetcher->asked().isEmpty(), "asked again, it costs no request");
+        check(catalog.known_manifest(QStringLiteral("VOIDTOOLS.EVERYTHING")) != nullptr,
+              "the session remembers it");
+    }
+
+    {
+        // A new session reads the cache: no network at all while the index is fresh.
+        fetcher->clear_asked();
+        WingetCatalog catalog(cache.path(), fetcher);
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        wait_for([&] { return done; });
+        check(catalog.state() == WingetCatalog::State::Ready && fetcher->asked().isEmpty(),
+              "a fresh cached index loads without the network");
+        std::optional<WingetCatalog::Result<Manifest>> got;
+        catalog.manifest(QStringLiteral("voidtools.Everything"), {},
+                         [&](const auto& r) { got = r; });
+        wait_for([&] { return got.has_value(); });
+        check(got && got->value && fetcher->asked().isEmpty(),
+              "and so does a manifest it fetched before");
+        std::optional<WingetCatalog::Result<QVector<VersionRef>>> versions;
+        catalog.versions(QStringLiteral("voidtools.Everything"),
+                         [&](const auto& r) { versions = r; });
+        wait_for([&] { return versions.has_value(); });
+        check(versions && versions->value && versions->value->size() > 1, "and its versions");
+    }
+
+    {
+        // A day old: asked again with its ETag and date; 304 keeps it.
+        fetcher->clear_asked();
+        WebFetcher::Response same;
+        same.status = 304;
+        fetcher->answer(kCdn + QStringLiteral("source2.msix"), same);
+        WingetCatalog catalog(cache.path(), fetcher);
+        catalog.set_max_age(std::chrono::seconds(-1));
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        wait_for([&] { return done; });
+        check(wait_for([&] { return fetcher->count(QStringLiteral("source2.msix")) == 1; }),
+              "a stale index is asked for again");
+        check(!fetcher->asked().isEmpty() &&
+                  fetcher->asked().front().headers.value("If-None-Match") == "\"0x1\"" &&
+                  fetcher->asked().front().headers.value("If-Modified-Since").startsWith("Tue"),
+              "with If-None-Match and If-Modified-Since");
+        QCoreApplication::processEvents();
+        check(catalog.state() == WingetCatalog::State::Ready && catalog.index(),
+              "an unchanged index stays");
+    }
+
+    {
+        // A corrupt index on disk is fetched again.
+        QFile db(
+            QDir(cache.filePath(QStringLiteral("winget/v1"))).filePath(QStringLiteral("index.db")));
+        check(db.open(QIODevice::WriteOnly | QIODevice::Truncate), "the cached index opens");
+        db.write("garbage");
+        db.close();
+        fetcher->answer(kCdn + QStringLiteral("source2.msix"), msix);
+        fetcher->clear_asked();
+        WingetCatalog catalog(cache.path(), fetcher);
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        wait_for([&] { return done; });
+        check(catalog.state() == WingetCatalog::State::Ready &&
+                  fetcher->count(QStringLiteral("source2.msix")) == 1,
+              "a corrupt cached index is fetched again");
+    }
+
+    {
+        // Offline with no cache: Failed, with a reason, and no hang.
+        QTemporaryDir empty;
+        auto offline = std::make_shared<FakeFetcher>();
+        WingetCatalog catalog(empty.path(), offline);
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        check(wait_for([&] { return done; }), "offline, ensure still finishes");
+        check(catalog.state() == WingetCatalog::State::Failed && !catalog.error().isEmpty(),
+              "Failed, with why");
+        offline->clear_asked();
+        done = false;
+        catalog.ensure([&] { done = true; });
+        wait_for([&] { return done; });
+        check(offline->asked().isEmpty(), "and it does not ask again at once");
+    }
+
+    {
+        // A manifest whose bytes do not match the index's SHA-256 is refused.
+        QTemporaryDir other;
+        auto liar = std::make_shared<FakeFetcher>();
+        liar->answer(kCdn + QStringLiteral("source2.msix"), msix);
+        WingetCatalog catalog(other.path(), liar);
+        bool done = false;
+        catalog.ensure([&] { done = true; });
+        wait_for([&] { return done; });
+        serve_everything(*liar, *catalog.index());
+        const auto vd =
+            mszip_decode(read(fixture(QStringLiteral("voidtools.Everything.versionData.mszyml"))));
+        WebFetcher::Response tampered;
+        tampered.status = 200;
+        tampered.body =
+            read(fixture(QStringLiteral("voidtools.Everything.manifest.yaml"))) + "# x\r\n";
+        liar->answer(kCdn + parse_version_data(*vd)->front().path, tampered);
+        std::optional<WingetCatalog::Result<Manifest>> got;
+        catalog.manifest(QStringLiteral("voidtools.Everything"), {},
+                         [&](const auto& r) { got = r; });
+        wait_for([&] { return got.has_value(); });
+        check(got && !got->value && got->error.contains(QLatin1String("SHA-256")),
+              "a tampered manifest is refused");
+        got.reset();
+        catalog.manifest(QStringLiteral("Nobody.Nothing"), {}, [&](const auto& r) { got = r; });
+        wait_for([&] { return got.has_value(); });
+        check(got && !got->value, "an id the index lacks is refused");
+    }
+}
+
+QByteArray png() {
+    QImage image(8, 8, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QByteArray out;
+    QBuffer buffer(&out);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return out;
+}
+
+void logo_tests() {
+    QTemporaryDir cache;
+    auto fetcher = std::make_shared<FakeFetcher>();
+    PackageLogos logos(cache.path(), fetcher);
+    WebFetcher::Response image;
+    image.status = 200;
+    image.body = png();
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("videolan.org")), image);
+    std::optional<QByteArray> got;
+    logos.fetch({}, QStringLiteral("videolan.org"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "a site icon from the favicon service");
+    check(PackageLogos::favicon_url(QStringLiteral("videolan.org")) ==
+              QLatin1String("https://www.google.com/s2/favicons?domain=videolan.org&sz=64"),
+          "asked at sz=64");
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("videolan.org"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty() && fetcher->asked().isEmpty(), "then from the disk cache");
+
+    WebFetcher::Response missing;
+    missing.status = 404;
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("nowhere.example")), missing);
+    got.reset();
+    logos.fetch({}, QStringLiteral("nowhere.example"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("nowhere.example"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && got->isEmpty() && fetcher->asked().isEmpty(),
+          "a site without an icon is remembered");
+
+    logos.set_third_party(false);
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("example.org"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && got->isEmpty() && fetcher->asked().isEmpty(),
+          "with third-party logos off, Google is never asked");
+    const QString icon = QStringLiteral("https://cdn.winget.microsoft.com/icons/abc.png");
+    fetcher->answer(icon, image);
+    got.reset();
+    logos.fetch(icon, QStringLiteral("example.org"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty() && fetcher->count(QStringLiteral("google")) == 0,
+          "but the manifest's own icon on winget's CDN still shows");
+    QFile::remove(QDir(logos.dir()).filePath(QStringLiteral("x.img")));
+    // A cached file that is not an image is dropped and fetched again.
+    for (const QString& name : QDir(logos.dir()).entryList({QStringLiteral("*.img")})) {
+        QFile f(QDir(logos.dir()).filePath(name));
+        check(f.open(QIODevice::WriteOnly | QIODevice::Truncate), "a cached logo opens");
+        f.write("not an image");
+    }
+    logos.set_third_party(true);
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("videolan.org"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty() && fetcher->count(QStringLiteral("videolan")) == 1,
+          "a corrupt cached logo is fetched again");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    QGuiApplication app(argc, argv);
+    mszip_tests();
+    yaml_tests();
+    manifest_tests();
+    category_tests();
+    index_tests();
+    catalog_tests();
+    logo_tests();
+    std::printf("%s (%d failures)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

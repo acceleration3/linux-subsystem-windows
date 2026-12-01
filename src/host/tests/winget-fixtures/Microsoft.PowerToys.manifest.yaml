@@ -1,0 +1,78 @@
+Author: Microsoft Corporation
+Copyright: Copyright (c) Microsoft Corporation. All rights reserved.
+CopyrightUrl: https://github.com/microsoft/PowerToys/blob/main/LICENSE
+Description: 'Microsoft PowerToys is a set of utilities for power users to tune and
+  streamline their Windows experience for greater productivity.
+
+  Inspired by the Windows 95 era PowerToys project, this reboot provides power users
+  with ways to squeeze more efficiency out of the Windows 10 shell and customize it
+  for individual workflows.'
+Documentations:
+- DocumentLabel: Wiki
+  DocumentUrl: https://github.com/microsoft/PowerToys/wiki
+Icons:
+- IconFileType: ico
+  IconResolution: custom
+  IconSha256: 637eecfa2f0baaf87677adfbd7164ff9954429cf920e1bd7abebe08f85984e1d
+  IconTheme: default
+  IconUrl: https://cdn.winget.microsoft.com/icons/637eecfa2f0baaf87677adfbd7164ff9954429cf920e1bd7abebe08f85984e1d.ico
+InstallerSwitches:
+  Silent: /quiet /norestart
+  SilentWithProgress: /quiet /norestart
+InstallerType: burn
+Installers:
+- Architecture: x64
+  InstallerSha256: 4B4C49A31E8B7E6A36647CCD3033ACB0AD56C306595A9409E59865C3C27D1CF2
+  InstallerUrl: https://github.com/microsoft/PowerToys/releases/download/v0.102.3101/PowerToysUserSetup-0.102.3101.0-x64.exe
+  Scope: user
+- Architecture: x64
+  ElevationRequirement: elevatesSelf
+  InstallerSha256: F1D24A49346167322EB64A2458BD82810519920D1DA4C0AEB1788E54C345D142
+  InstallerUrl: https://github.com/microsoft/PowerToys/releases/download/v0.102.3101/PowerToysSetup-0.102.3101.0-x64.exe
+  Scope: machine
+- AppsAndFeaturesEntries:
+  - DisplayName: PowerToys (Preview) ARM64
+  Architecture: arm64
+  InstallerSha256: E80D5E784173101BBB4BD95EDE66CF1974C230CA81EBEB16FEBA25FDD5FFCE87
+  InstallerUrl: https://github.com/microsoft/PowerToys/releases/download/v0.102.3101/PowerToysUserSetup-0.102.3101.0-arm64.exe
+  Scope: user
+- AppsAndFeaturesEntries:
+  - DisplayName: PowerToys (Preview) ARM64
+  Architecture: arm64
+  ElevationRequirement: elevatesSelf
+  InstallerSha256: 65663AFB8FA77B4DB257BC9494F66AC91A2B063AE0BFE2CD85E9DE958C92EE8B
+  InstallerUrl: https://github.com/microsoft/PowerToys/releases/download/v0.102.3101/PowerToysSetup-0.102.3101.0-arm64.exe
+  Scope: machine
+License: MIT
+LicenseUrl: https://github.com/microsoft/PowerToys/blob/HEAD/LICENSE
+ManifestType: merged
+ManifestVersion: 1.12.0
+MinimumOSVersion: 10.0.17134.0
+Moniker: powertoys
+PackageIdentifier: Microsoft.PowerToys
+PackageLocale: en-US
+PackageName: PowerToys
+PackageUrl: https://github.com/microsoft/PowerToys
+PackageVersion: 0.102.3101
+Platform:
+- Windows.Desktop
+PrivacyUrl: https://privacy.microsoft.com/en-us/privacystatement
+Publisher: Microsoft Corporation
+PublisherSupportUrl: https://github.com/microsoft/PowerToys/issues
+PublisherUrl: https://github.com/microsoft/PowerToys
+ReleaseDate: 2026-11-06
+ReleaseNotesUrl: https://github.com/microsoft/PowerToys/releases/tag/v0.102.3101
+ShortDescription: Microsoft PowerToys is a set of utilities for power users to tune
+  and streamline their Windows experience for greater productivity.
+Tags:
+- colorpicker
+- fancyzones
+- fileexplorer
+- imageresizer
+- keyboardmanager
+- power-toys
+- powerrename
+- powertoys
+- powertoys-run
+- windows-key-shortcut-guide
+UpgradeBehavior: install

@@ -1,0 +1,148 @@
+Author: David Carpenter
+Copyright: "\xA9 2026 voidtools"
+Description: Everything is a search engine that locates files and folders by filename
+  instantly for Windows. Unlike Windows search Everything initially displays every
+  file and folder on your computer (hence the name Everything). You type in a search
+  filter to limit what files and folders are displayed.
+Documentations:
+- DocumentLabel: FAQ
+  DocumentUrl: https://www.voidtools.com/faq/
+FileExtensions:
+- efu
+Installers:
+- Architecture: x64
+  InstallerSha256: 4E7A80885AAB8566B750C56A2A2B3E7C3C1F4920BCC53777E07F5EEB9E1F7485
+  InstallerSwitches:
+    InstallLocation: INSTALLDIR="<INSTALLPATH>"
+  InstallerType: wix
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x64.msi
+  ProductCode: '{B5F500BB-4625-445D-A2E7-E7FE5E1E7E85}'
+  Scope: machine
+- AppsAndFeaturesEntries:
+  - ProductCode: Everything
+    Publisher: voidtools
+  Architecture: x64
+  InstallerSha256: C42EFAD041D4C0BB4D4AC97AE7CBE89F153EC1FE078772392E749C7F5D5282D3
+  InstallerType: nullsoft
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x64-Setup.exe
+  ProductCode: Everything
+  Scope: machine
+- AppsAndFeaturesEntries:
+  - DisplayName: Everything (x64 portable)
+  Architecture: x64
+  InstallerSha256: 698df475ec44e638f66f1b6a32d28fea613cec78d3b6310e6abe53431eeb940c
+  InstallerType: zip
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x64.zip
+  NestedInstallerFiles:
+  - RelativeFilePath: everything.exe
+  NestedInstallerType: portable
+- Architecture: x86
+  InstallerSha256: 2C8DA8E569A3DDC19CF80F071EDB0545E3D4CECA751B5C5D2515279400705086
+  InstallerSwitches:
+    InstallLocation: INSTALLDIR="<INSTALLPATH>"
+  InstallerType: wix
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x86.msi
+  ProductCode: '{4105858C-9008-4D56-98F3-7DC2498105D0}'
+  Scope: machine
+- AppsAndFeaturesEntries:
+  - ProductCode: Everything
+    Publisher: voidtools
+  Architecture: x86
+  InstallerSha256: 781A31B440045219752A1BB40FBD204B1D96964D4BF56AF01B18E3D549B037AA
+  InstallerType: nullsoft
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x86-Setup.exe
+  ProductCode: Everything
+  Scope: machine
+- AppsAndFeaturesEntries:
+  - DisplayName: Everything (x86 portable)
+  Architecture: x86
+  InstallerSha256: 156db5beb747d69470518a7b9b55af11efc4d3285ddb7cc013c0cc13ced5f237
+  InstallerType: zip
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.x86.zip
+  NestedInstallerFiles:
+  - PortableCommandAlias: everything
+    RelativeFilePath: Everything.exe
+  NestedInstallerType: portable
+- AppsAndFeaturesEntries:
+  - DisplayName: Everything (ARM64 portable)
+  Architecture: arm64
+  InstallerSha256: 23DCA1A64574BF30C9988BBAF5F1D201A0EC7EE9A15E12270AE92A52183CCCC8
+  InstallerType: zip
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.ARM64.zip
+  NestedInstallerFiles:
+  - PortableCommandAlias: everythingarm64
+    RelativeFilePath: EverythingARM64.exe
+  NestedInstallerType: portable
+- AppsAndFeaturesEntries:
+  - DisplayName: Everything (ARM32 portable)
+  Architecture: arm
+  InstallerSha256: 94B85272410089AFA7F513F3CCCC4411BF94994C05ED25A24499165F9112450F
+  InstallerType: zip
+  InstallerUrl: https://www.voidtools.com/Everything-1.4.1.1032.ARM.zip
+  NestedInstallerFiles:
+  - PortableCommandAlias: Everythingarm
+    RelativeFilePath: EverythingARM.exe
+  NestedInstallerType: portable
+License: MIT
+LicenseUrl: https://www.voidtools.com/License.txt
+Localization:
+- Author: David Carpenter
+  Copyright: "\xA9 2026 voidtools"
+  Description: "\u201CEverything\u201D\u662F Windows \u4E0A\u4E00\u6B3E\u641C\u7D22\u5F15\u64CE\uFF0C\u5B83\u80FD\u591F\u57FA\u4E8E\u6587\u4EF6\u540D\u5FEB\u901F\u5B9A\u6587\u4EF6\u548C\u6587\u4EF6\u5939\u4F4D\u7F6E\u3002\u4E0D\u50CF
+    Windows \u5185\u7F6E\u641C\u7D22\uFF0C\u201CEverything\u201D\u9ED8\u8BA4\u663E\u793A\u7535\u8111\u4E0A\u6BCF\u4E2A\u6587\u4EF6\u548C\u6587\u4EF6\u5939\uFF08\u5C31\u5982\u5176\u540D\u201CEverything\u201D\uFF09\u3002\u60A8\u5728\u641C\u7D22\u6846\u8F93\u5165\u7684\u5173\u952E\u8BCD\u5C06\u4F1A\u7B5B\u9009\u663E\u793A\u7684\u6587\u4EF6\u548C\u6587\u4EF6\u5939\u3002"
+  Documentations:
+  - DocumentLabel: "\u5E38\u89C1\u95EE\u9898"
+    DocumentUrl: https://www.voidtools.com/zh-cn/faq/
+  License: MIT
+  LicenseUrl: https://www.voidtools.com/zh-cn/License.txt
+  PackageLocale: zh-CN
+  PackageName: Everything
+  PackageUrl: https://www.voidtools.com/zh-cn/
+  PrivacyUrl: https://www.voidtools.com/zh-cn/privacy/
+  Publisher: voidtools
+  PublisherSupportUrl: https://www.voidtools.com/zh-cn/support/everything/
+  PublisherUrl: https://www.voidtools.com/zh-cn/
+  ReleaseNotesUrl: https://www.voidtools.com/Changes.txt
+  ShortDescription: "\u57FA\u4E8E\u540D\u79F0\u5FEB\u901F\u5B9A\u4F4D\u6587\u4EF6\u548C\u6587\u4EF6\u5939\u3002"
+  Tags:
+  - "\u641C\u7D22"
+  - "\u6587\u4EF6"
+  - "\u6587\u4EF6\u5939"
+  - "\u6587\u4EF6\u641C\u7D22"
+  - "\u6587\u4EF6\u7CFB\u7EDF"
+  - "\u67E5\u627E"
+  - "\u76EE\u5F55"
+  - "\u7D22\u5F15"
+ManifestType: merged
+ManifestVersion: 1.12.0
+Moniker: everything
+PackageIdentifier: voidtools.Everything
+PackageLocale: en-US
+PackageName: Everything
+PackageUrl: https://www.voidtools.com/
+PackageVersion: 1.4.1.1032
+PrivacyUrl: https://www.voidtools.com/privacy
+Protocols:
+- etp
+Publisher: voidtools
+PublisherSupportUrl: https://www.voidtools.com/support/everything/
+PublisherUrl: https://www.voidtools.com/
+ReleaseDate: 2026-01-23
+ReleaseNotes: "fixed a security issue with launching files ending with a dot (.)\n\tfixed
+  an issue with the msi installer not stopping Everything."
+ReleaseNotesUrl: https://www.voidtools.com/Changes.txt
+ShortDescription: Locate files and folders by name instantly.
+Tags:
+- directory
+- etpserver
+- file
+- file-search
+- filesearch
+- filesystem
+- find
+- folder
+- ftpserver
+- httpserver
+- indexing
+- search
+UpgradeBehavior: install

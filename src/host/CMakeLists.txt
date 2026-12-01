@@ -61,7 +61,7 @@ target_include_directories(lsw_host_core PRIVATE $<BUILD_INTERFACE:${_core_embed
     $<BUILD_INTERFACE:${LSW_CLIPBOARD_PROTOCOL_DIR}>)
 target_link_libraries(lsw_host_core
     PUBLIC
-        Qt6::Widgets Qt6::Network Qt6::DBus Qt6::Xml Qt6::Concurrent
+        Qt6::Widgets Qt6::Network Qt6::DBus Qt6::Xml Qt6::Concurrent Qt6::Sql
         PkgConfig::LIBVIRT
         LSW::Base
         LSW::LinkProto

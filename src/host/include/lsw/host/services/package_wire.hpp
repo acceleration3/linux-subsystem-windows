@@ -99,6 +99,12 @@ struct Details {
     QStringList versions;
     std::optional<InstalledRef> installed;
     Pin pin;
+    // From the manifest in the host's copy of winget's index; an agent sends none of them.
+    QString short_description;
+    QString publisher_url;
+    QString release_date;
+    // Where the details came from: "windows" (the agent's winget show) or "index" (the host).
+    QString origin;
 
     [[nodiscard]] static Details from_json(const nlohmann::json& body);
     [[nodiscard]] nlohmann::json to_json() const;

@@ -245,6 +245,13 @@ Details Details::from_json(const json& body) {
     if (const auto it = body.find("pinned"); it != body.end()) {
         out.pin = Pin::from_json(*it);
     }
+    out.short_description = text(body, "short_description");
+    out.publisher_url = text(body, "publisher_url");
+    out.release_date = text(body, "release_date");
+    out.origin = text(body, "origin");
+    if (out.origin.isEmpty()) {
+        out.origin = QStringLiteral("windows");
+    }
     return out;
 }
 
@@ -278,6 +285,10 @@ json Details::to_json() const {
                                         {"scope", installed->scope.toStdString()},
                                         {"source", installed->source.toStdString()}}
                                  : json(nullptr);
+    out["short_description"] = short_description.toStdString();
+    out["publisher_url"] = publisher_url.toStdString();
+    out["release_date"] = release_date.isEmpty() ? json(nullptr) : json(release_date.toStdString());
+    out["origin"] = origin.isEmpty() ? std::string("windows") : origin.toStdString();
     return out;
 }
 
