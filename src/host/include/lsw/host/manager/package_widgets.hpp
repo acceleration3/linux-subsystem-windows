@@ -108,6 +108,8 @@ public:
     [[nodiscard]] const QString& id() const noexcept { return id_; }
 
     [[nodiscard]] PackageTile* tile() const noexcept { return tile_; }
+    // The + that queues it (a click elsewhere on the card opens its details).
+    [[nodiscard]] QWidget* mark() const noexcept;
 
     // New text for the line under the name and the version, once more is known of the package.
     void set_lines(const QString& publisher, const QString& why, const QString& version);
@@ -125,8 +127,11 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
 
 private:
+    [[nodiscard]] bool on_mark(const QPoint& at) const;
+
     QString id_;
     PackageTile* tile_ = nullptr;
     ui::ElidedLabel* sub_ = nullptr;

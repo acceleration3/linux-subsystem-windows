@@ -245,6 +245,8 @@ PackageCard::PackageCard(const Data& data, QWidget* parent) : QFrame(parent), id
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_Hover);
+    setMouseTracking(true);
+    setToolTip(QStringLiteral("Open %1's details").arg(data.name));
     const bool installed = !data.installed.isEmpty();
     const bool update = installed && !data.available.isEmpty();
     installed_only_ = installed && !update;
@@ -332,8 +334,10 @@ QSize PackageCard::minimumSizeHint() const {
 }
 
 void PackageCard::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint())) {
-        if (!installed_only_) {
+    const QPoint at = event->position().toPoint();
+    if (event->button() == Qt::LeftButton && rect().contains(at)) {
+        // The + mark queues it; anywhere else on the card opens its details.
+        if (!installed_only_ && on_mark(at)) {
             Q_EMIT toggled(id_);
         } else {
             Q_EMIT opened(id_);
@@ -342,10 +346,19 @@ void PackageCard::mouseReleaseEvent(QMouseEvent* event) {
     QFrame::mouseReleaseEvent(event);
 }
 
+QWidget* PackageCard::mark() const noexcept {
+    return mark_;
+}
+
+bool PackageCard::on_mark(const QPoint& at) const {
+    // A little more than the mark itself, so it is easy to hit.
+    const QRect mark(mark_->mapTo(this, QPoint(0, 0)), mark_->size());
+    return mark.adjusted(-6, -6, 6, 6).contains(at);
+}
+
 void PackageCard::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        Q_EMIT opened(id_);
-    }
+    // The second press of a double click is a click of its own: nothing more to do.
+    QFrame::mouseDoubleClickEvent(event);
 }
 
 void PackageCard::keyPressEvent(QKeyEvent* event) {
@@ -361,13 +374,18 @@ void PackageCard::keyPressEvent(QKeyEvent* event) {
 }
 
 void PackageCard::enterEvent(QEnterEvent* event) {
-    mark_->set_hovered(true);
     QFrame::enterEvent(event);
 }
 
 void PackageCard::leaveEvent(QEvent* event) {
     mark_->set_hovered(false);
     QFrame::leaveEvent(event);
+}
+
+void PackageCard::mouseMoveEvent(QMouseEvent* event) {
+    // The mark lights up only under the pointer, since a click elsewhere opens the details.
+    mark_->set_hovered(!installed_only_ && on_mark(event->position().toPoint()));
+    QFrame::mouseMoveEvent(event);
 }
 
 CategoryChip::CategoryChip(const QString& label, int count, QWidget* parent)

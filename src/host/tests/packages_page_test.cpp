@@ -314,6 +314,49 @@ void page_tests(const QString& shots) {
     Q_EMIT ghub->toggled(ghub->id());
     settle();
     check(service.queue().size() == 3, "clicking cards queues them in the service");
+
+    // A click on a Discover card's body opens its details; a click on its + queues it.
+    {
+        auto* notion = find<PackageCard>(
+            &page, [](PackageCard* c) { return c->id() == "Notion.Notion"; });
+        const auto click = [](QWidget* w, QPoint at) {
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), w->mapToGlobal(QPointF(at)),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(at),
+                                w->mapToGlobal(QPointF(at)), Qt::LeftButton, Qt::NoButton,
+                                Qt::NoModifier);
+            QCoreApplication::sendEvent(w, &press);
+            QCoreApplication::sendEvent(w, &release);
+        };
+        QString opened;
+        QString toggled;
+        const auto c1 = QObject::connect(notion, &PackageCard::opened,
+                                         [&](const QString& id) { opened = id; });
+        const auto c2 = QObject::connect(notion, &PackageCard::toggled,
+                                         [&](const QString& id) { toggled = id; });
+        click(notion, QPoint(notion->width() / 3, notion->height() - 8));
+        check(opened == "Notion.Notion" && toggled.isEmpty(),
+              "a click on a card's body opens its details, without queueing it");
+        opened.clear();
+        QWidget* mark = notion->mark();
+        click(notion, mark->mapTo(notion, mark->rect().center()));
+        check(toggled == "Notion.Notion" && opened.isEmpty(), "a click on its + queues it");
+        QObject::disconnect(c1);
+        QObject::disconnect(c2);
+        settle();
+        check(service.queued(QStringLiteral("Notion.Notion")), "and the page queued it");
+        // The cards are made again when the queue changes.
+        notion = find<PackageCard>(&page,
+                                   [](PackageCard* c) { return c->id() == "Notion.Notion"; });
+        mark = notion->mark();
+        click(notion, mark->mapTo(notion, mark->rect().center()));
+        settle();
+        check(!service.queued(QStringLiteral("Notion.Notion")), "a second click takes it out");
+        if (page.details()->isVisible()) {
+            Q_EMIT page.details()->back_requested();
+            settle();
+        }
+    }
     check(page.queue_command()->command() == service.queue_request().command_line() &&
               page.queue_command()->command().startsWith("lsw pkg install Microsoft.Office"),
           "the queue's command is the service's own CLI words");
