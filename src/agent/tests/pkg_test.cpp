@@ -7,6 +7,7 @@
 #include "lsw/agent/pkg/winget_exit.hpp"
 #include "lsw/agent/pkg/winget_output.hpp"
 #include "lsw/agent/pkg/winget_stream.hpp"
+#include "lsw/agent/pkg/winget_strings.hpp"
 #include "lsw/agent/pkg/winget_table.hpp"
 
 #include <algorithm>
@@ -211,6 +212,107 @@ void test_found_line() {
           "found matches the id without case");
     check(WingetOutput::installer_exit_code("Installer failed with exit code: 1603\r\n") == 1603,
           "the installer's exit code");
+}
+
+// winget.exe prints in the user's display language: the words the agent reads come from every
+// winget.resw winget ships.
+void test_localized_output() {
+    const auto deps = WingetOutput::show(fixture("show-dependencies-de.txt"));
+    check(deps && deps->id == "Microsoft.WindowsTerminal" && deps->name == "Windows Terminal",
+          "German show: id and name");
+    check(deps->version == "1.25.3131.0" && deps->publisher == "Microsoft Corporation",
+          "German show: version and publisher");
+    check(deps->moniker == "terminal" && deps->license == "MIT" &&
+              deps->homepage == "https://docs.microsoft.com/windows/terminal",
+          "German show: moniker, licence and homepage");
+    check(deps->license_url == "https://github.com/microsoft/terminal/blob/main/LICENSE" &&
+              deps->release_notes_url ==
+                  "https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0",
+          "German show: the two URLs");
+    check(deps->tags.size() == 12 && deps->tags.front() == "cli", "German show: tags");
+    check(deps->installer_type == "msix", "German show: installer type");
+    check(deps->dependencies.size() == 1 && deps->dependencies[0] == "Microsoft.UI.Xaml.2.8",
+          "German show: package dependencies");
+    check(deps->description.rfind("The new Windows Terminal", 0) == 0, "German show: description");
+
+    const auto french = WingetOutput::show(
+        "Trouv\xC3\xA9 jq [jqlang.jq]\r\nVersion\xC2\xA0: 1.8.2\r\nMoniker\xC2\xA0: jq\r\n"
+        "Programme d'installation\xC2\xA0:\r\n  Type du programme d\xE2\x80\x99installation\xC2\xA0: portable\r\n");
+    check(french && french->version == "1.8.2" && french->moniker == "jq" &&
+              french->installer_type == "portable",
+          "French labels end in a no-break space and a colon");
+    const auto chinese = WingetOutput::show(
+        "\xE5\xB7\xB2\xE6\x89\xBE\xE5\x88\xB0 jq [jqlang.jq]\r\n"
+        "\xE7\xBB\xB0\xE5\x8F\xB7: jq\r\n"
+        "\xE6\xA0\x87\xE8\xAE\xB0\xEF\xBC\x9A\r\n  json\r\n"
+        "\xE5\xAE\x89\xE8\xA3\x85\xEF\xBC\x9A\r\n"
+        "  \xE5\xAE\x89\xE8\xA3\x85\xE7\xA8\x8B\xE5\xBA\x8F\xE7\xB1\xBB\xE5\x9E\x8B\xEF\xBC\x9A portable\r\n");
+    check(chinese && chinese->moniker == "jq" && chinese->tags == std::vector<std::string>{"json"} &&
+              chinese->installer_type == "portable",
+          "Chinese labels with a full-width colon");
+
+    const auto upgrades = WingetOutput::installed(
+        "Name          ID                     Version    Verf\xC3\xBCgbar\r\n"
+        "--------------------------------------------------------\r\n"
+        "App Installer Microsoft.AppInstaller 1.29.379.0 1.29.380\r\n");
+    check(upgrades.size() == 1 && upgrades[0].available == std::optional<std::string>{"1.29.380"} &&
+              upgrades[0].source.empty(),
+          "a German Available column without a Source column is not taken for the source");
+    const auto hits = WingetOutput::search(
+        "Name  ID        Version Quelle\r\n--------------------------------\r\n"
+        "jq    jqlang.jq 1.8.2   winget\r\n",
+        "jq", "");
+    check(hits.size() == 1 && hits[0].source == "winget", "a German Source column");
+    const auto stamp = WingetOutput::source_updated(
+        "Bereich       Wert\r\n--------------------------------------------------\r\nName          winget\r\n"
+        "Aktualisiert  2026-12-01 14:07:35.000\r\nDaten         2025-01-01 00:00:00\r\n");
+    check(stamp && stamp->year == 2026 && stamp->hour == 14, "the German Updated row wins");
+
+    check(WingetOutput::installer_exit_code("Installation fehlgeschlagen mit Exitcode: 1603\r\n") == 1603,
+          "a German installer exit code");
+    check(WingetOutput::installer_exit_code(
+              "\xC3\x89\x63hec du programme d\xE2\x80\x99installation avec le code de sortie\xC2\xA0: 1602\r\n") ==
+              1602,
+          "a French installer exit code after a no-break space");
+    check(WingetOutput::installer_exit_code(
+              "Programma di installazione non riuscito con codice di uscita: '-1'\r\n") == -1,
+          "an Italian installer exit code in quotes");
+    check(WingetOutput::installer_exit_code(
+              "\xE5\xAE\x89\xE8\xA3\x85\xE7\xA8\x8B\xE5\xBA\x8F\xE5\xA4\xB1\xE8\xB4\xA5\xEF\xBC\x8C"
+              "\xE9\x80\x80\xE5\x87\xBA\xE4\xBB\xA3\xE7\xA0\x81\xE4\xB8\xBA: 3010\r\n") == 3010,
+          "a Chinese installer exit code");
+    check(!WingetOutput::installer_exit_code("Installation fehlgeschlagen mit Exitcode: \r\n"),
+          "no number, no exit code");
+
+    WingetStream s{"voidtools.Everything"};
+    std::string log;
+    const std::string text = fixture("install-de.txt");
+    const auto downloading = text.find("Download l");
+    log += s.feed(text.substr(0, downloading));
+    check(s.take_changed() && s.name() == "Everything" && s.version() == "1.4.1.1032",
+          "the German found line");
+    const auto hash = text.find("Der Installer-Hash");
+    log += s.feed(text.substr(downloading, hash - downloading));
+    check(s.phase() == WingetStream::Phase::Downloading, "German: downloading");
+    log += s.feed(text.substr(hash));
+    check(s.phase() == WingetStream::Phase::Installing, "German: installing");
+    log += s.finish();
+    check(log.find("Erfolgreich installiert\n") != std::string::npos, "the German result is in the log");
+
+    WingetStream u{"x.y"};
+    (void)u.feed("\xE3\x83\x91\xE3\x83\x83\xE3\x82\xB1\xE3\x83\xBC\xE3\x82\xB8\xE3\x81\xAE"
+                 "\xE3\x82\xA2\xE3\x83\xB3\xE3\x82\xA4\xE3\x83\xB3\xE3\x82\xB9\xE3\x83\x88\xE3\x83\xBC"
+                 "\xE3\x83\xAB\xE3\x82\x92\xE9\x96\x8B\xE5\xA7\x8B\xE3\x81\x97\xE3\x81\xA6\xE3\x81\x84"
+                 "\xE3\x81\xBE\xE3\x81\x99...\r\n");
+    check(u.phase() == WingetStream::Phase::Installing, "Japanese: uninstalling is the install phase");
+
+    check(WingetStrings::starts("  Downloading https://x", WingetStrings::Text::Downloading),
+          "English still reads");
+    check(!WingetStrings::starts("Download", WingetStrings::Text::Downloading), "a shorter line is no match");
+    for (const auto kind : {WingetStrings::Text::Downloading, WingetStrings::Text::StartingInstall,
+                            WingetStrings::Text::InstallerFailed, WingetStrings::Text::TagsLabel}) {
+        check(WingetStrings::all(kind).size() >= 8, "every shipped language has its words");
+    }
 }
 
 void test_stream_progress() {
@@ -845,6 +947,7 @@ void test_job_book_prune_and_list() {
 
 int main() {
     test_table_basics();
+    test_localized_output();
     test_table_wide_characters();
     test_list();
     test_upgrades_with_notes();

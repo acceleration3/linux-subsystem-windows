@@ -46,6 +46,8 @@ add_executable(lsw_agent_pkg_test
     pkg_test.cpp
     ../src/pkg/winget_table.cpp
     ../src/pkg/winget_output.cpp
+    ../src/pkg/winget_strings.cpp
+    ../src/pkg/winget_strings_table.cpp
     ../src/pkg/winget_stream.cpp
     ../src/pkg/winget_exit.cpp
     ../src/pkg/winget_command.cpp

@@ -1,6 +1,7 @@
 #include "lsw/agent/pkg/winget_stream.hpp"
 
 #include "lsw/agent/pkg/winget_output.hpp"
+#include "lsw/agent/pkg/winget_strings.hpp"
 #include "lsw/agent/pkg/winget_table.hpp"
 
 #include <algorithm>
@@ -133,12 +134,13 @@ void WingetStream::look_at(const std::string& line, bool finished) {
         return;
     }
     const std::string t = WingetTable::trim(line);
-    if (starts_with(t, "Downloading ") && phase_ == Phase::Starting) {
+    using Text = WingetStrings::Text;
+    if (WingetStrings::starts(t, Text::Downloading) && phase_ == Phase::Starting) {
         phase_ = Phase::Downloading;
         changed_ = true;
-    } else if ((starts_with(t, "Starting package install") ||
-                starts_with(t, "Starting package uninstall") ||
-                starts_with(t, "Successfully verified installer hash")) &&
+    } else if ((WingetStrings::starts(t, Text::StartingInstall) ||
+                WingetStrings::starts(t, Text::StartingUninstall) ||
+                WingetStrings::starts(t, Text::HashVerified)) &&
                phase_ != Phase::Installing) {
         phase_ = Phase::Installing;
         changed_ = true;

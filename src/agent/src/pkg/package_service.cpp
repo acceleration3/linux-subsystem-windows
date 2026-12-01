@@ -1162,8 +1162,8 @@ nlohmann::json PackageService::show_from_api(const ApiPackage& p, const win::Run
                                              const std::string& winget,
                                              const std::optional<std::string>& source,
                                              bool want_versions) {
-    // The API carries no moniker and no dependencies: winget.exe's show still gives those (its
-    // labels are read in English only, so another language leaves them empty).
+    // The API carries no moniker and no dependencies: winget.exe's show still gives those, its
+    // labels read in every language winget ships (WingetStrings).
     auto shown = std::async(std::launch::async, [&] {
         return WingetRunner::capture(
             as, wide(WingetCommand::command_line(winget, WingetCommand::show(p.id, source, false))));

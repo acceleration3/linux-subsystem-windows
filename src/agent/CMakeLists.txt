@@ -182,6 +182,8 @@ set(_lsw_agent_install_sources
 set(_lsw_agent_pkg_sources
     src/pkg/winget_table.cpp
     src/pkg/winget_output.cpp
+    src/pkg/winget_strings.cpp
+    src/pkg/winget_strings_table.cpp
     src/pkg/winget_stream.cpp
     src/pkg/winget_exit.cpp
     src/pkg/winget_command.cpp

@@ -1,0 +1,7 @@
+Gefunden Everything [voidtools.Everything] Version 1.4.1.1032
+Diese Anwendung wird von ihrem Besitzer an Sie lizenziert.
+Microsoft ist nicht verantwortlich und erteilt keine Lizenzen für Pakete von Drittanbietern.
+Download läuft https://www.voidtools.com/Everything-1.4.1.1032.x64.msi
+Der Installer-Hash wurde erfolgreich überprüft
+Paketinstallation wird gestartet...
+Erfolgreich installiert

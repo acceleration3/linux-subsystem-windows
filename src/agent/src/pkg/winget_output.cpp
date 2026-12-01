@@ -1,5 +1,6 @@
 #include "lsw/agent/pkg/winget_output.hpp"
 
+#include "lsw/agent/pkg/winget_strings.hpp"
 #include "lsw/agent/pkg/winget_table.hpp"
 
 #include <algorithm>
@@ -28,6 +29,16 @@ std::size_t indent_of(std::string_view line) {
         ++n;
     }
     return n;
+}
+
+std::optional<std::size_t> column(const WingetTable& table, WingetStrings::Text header) {
+    const auto& headers = table.headers();
+    for (std::size_t i = 0; i < headers.size(); ++i) {
+        if (WingetStrings::is(headers[i], header)) {
+            return i;
+        }
+    }
+    return std::nullopt;
 }
 
 const std::string& cell(const std::vector<std::string>& row, std::optional<std::size_t> at) {
@@ -94,8 +105,8 @@ std::vector<SearchHit> WingetOutput::search(std::string_view text, std::string_v
     if (!table || table->headers().size() < 3) {
         return out;
     }
-    auto match = table->find({"Match"});
-    auto source = table->find({"Source"});
+    auto match = column(*table, WingetStrings::Text::MatchHeader);
+    auto source = column(*table, WingetStrings::Text::SourceHeader);
     const std::size_t columns = table->headers().size();
     if (!match && !source) {
         if (columns >= 5) {
@@ -133,9 +144,9 @@ std::vector<InstalledEntry> WingetOutput::installed(std::string_view text) {
         return out;
     }
     const std::size_t columns = table->headers().size();
-    auto available = table->find({"Available"});
-    auto source = table->find({"Source"});
-    if (!source && columns >= 4) {
+    auto available = column(*table, WingetStrings::Text::AvailableHeader);
+    auto source = column(*table, WingetStrings::Text::SourceHeader);
+    if (!source && columns >= 4 && available != columns - 1) {
         source = columns - 1;
     }
     if (!available && columns >= 5) {
@@ -200,7 +211,8 @@ std::optional<ShowInfo> WingetOutput::show(std::string_view text) {
     if (first >= all.size()) {
         return std::nullopt;
     }
-    std::string block;
+    using Text = WingetStrings::Text;
+    std::optional<Text> block;
     bool in_package_dependencies = false;
     std::size_t dependency_indent = 0;
     for (std::size_t i = first + 1; i < all.size(); ++i) {
@@ -211,43 +223,57 @@ std::optional<ShowInfo> WingetOutput::show(std::string_view text) {
             if (line.empty()) {
                 continue;
             }
-            const auto colon = line.find(':');
-            if (colon == std::string::npos) {
-                block.clear();
+            const auto labelled = WingetStrings::split_label(line);
+            if (!labelled) {
+                block.reset();
                 continue;
             }
-            const std::string key = lower(line.substr(0, colon));
-            const std::string value = WingetTable::trim(line.substr(colon + 1));
-            block = value.empty() ? key : std::string{};
-            if (key == "version") {
+            const auto key = WingetStrings::label_of(labelled->label);
+            const std::string& value = labelled->value;
+            block = value.empty() ? key : std::nullopt;
+            if (!key) {
+                continue;
+            }
+            switch (*key) {
+            case Text::VersionLabel:
                 info.version = value;
-            } else if (key == "publisher") {
+                break;
+            case Text::PublisherLabel:
                 info.publisher = value;
-            } else if (key == "description") {
+                break;
+            case Text::DescriptionLabel:
                 info.description = value;
-            } else if (key == "license") {
+                break;
+            case Text::LicenseLabel:
                 info.license = value;
-            } else if (key == "license url") {
+                break;
+            case Text::LicenseUrlLabel:
                 info.license_url = value;
-            } else if (key == "homepage") {
+                break;
+            case Text::HomepageLabel:
                 info.homepage = value;
-            } else if (key == "release notes url") {
+                break;
+            case Text::ReleaseNotesUrlLabel:
                 info.release_notes_url = value;
-            } else if (key == "moniker") {
+                break;
+            case Text::MonikerLabel:
                 info.moniker = value;
+                break;
+            default:
+                break;
             }
             continue;
         }
-        if (block == "description") {
+        if (block == Text::DescriptionLabel) {
             if (!info.description.empty()) {
                 info.description += '\n';
             }
             info.description += line;
-        } else if (block == "tags") {
+        } else if (block == Text::TagsLabel) {
             if (!line.empty()) {
                 info.tags.push_back(line);
             }
-        } else if (block == "installer") {
+        } else if (block == Text::InstallerLabel) {
             if (in_package_dependencies && indent > dependency_indent) {
                 const auto space = line.find(' ');
                 if (!line.empty()) {
@@ -260,15 +286,14 @@ std::optional<ShowInfo> WingetOutput::show(std::string_view text) {
             if (!stripped.empty() && stripped.front() == '-') {
                 stripped = WingetTable::trim(stripped.substr(1));
             }
-            const auto colon = stripped.find(':');
-            if (colon == std::string::npos) {
+            const auto labelled = WingetStrings::split_label(stripped);
+            if (!labelled) {
                 continue;
             }
-            const std::string key = lower(stripped.substr(0, colon));
-            const std::string value = WingetTable::trim(stripped.substr(colon + 1));
-            if (key == "installer type") {
-                info.installer_type = value;
-            } else if (key == "package dependencies") {
+            const auto key = WingetStrings::label_of(labelled->label);
+            if (key == Text::InstallerTypeLabel) {
+                info.installer_type = labelled->value;
+            } else if (key == Text::PackageDependenciesLabel) {
                 in_package_dependencies = true;
                 dependency_indent = indent;
             }
@@ -313,7 +338,7 @@ std::optional<LocalStamp> WingetOutput::source_updated(std::string_view text) {
     }
     const std::vector<std::string>* chosen = nullptr;
     for (const auto& row : table->rows()) {
-        if (row.size() >= 2 && WingetTable::iequals(row[0], "Updated")) {
+        if (row.size() >= 2 && WingetStrings::is(row[0], WingetStrings::Text::UpdatedRow)) {
             chosen = &row;
         }
     }
@@ -365,6 +390,9 @@ std::optional<FoundLine> WingetOutput::found(std::string_view text, std::string_
 }
 
 std::optional<int> WingetOutput::installer_exit_code(std::string_view text) {
+    if (const auto code = WingetStrings::number_after(text, WingetStrings::Text::InstallerFailed)) {
+        return code;
+    }
     static const std::regex kCode{R"(exit code:\s*(-?\d+))", std::regex::icase};
     const std::string s{text};
     std::smatch m;

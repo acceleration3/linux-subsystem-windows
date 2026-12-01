@@ -1,0 +1,39 @@
+Gefunden Windows Terminal [Microsoft.WindowsTerminal]
+Version: 1.25.3131.0
+Herausgeber: Microsoft Corporation
+Herausgeber-URL: https://www.microsoft.com
+Herausgeber-Support-URL: https://github.com/microsoft/terminal/issues
+Autor: Microsoft
+Moniker: terminal
+Beschreibung: The new Windows Terminal, a tabbed command line experience for Windows.
+Startseite: https://docs.microsoft.com/windows/terminal
+Lizenz: MIT
+Lizenz-URL: https://github.com/microsoft/terminal/blob/main/LICENSE
+Datenschutz-URL: https://privacy.microsoft.com
+Copyright: Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright-URL: https://github.com/microsoft/terminal/blob/main/LICENSE
+URL der Versionshinweise: https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0
+Dokumentation:
+  Wiki: https://github.com/microsoft/terminal/wiki
+Markierungen:
+  cli
+  cmd
+  command-line
+  command-prompt
+  console
+  developer-tools
+  powershell
+  ps
+  shell
+  terminal
+  utilities
+  wsl
+Installationsprogramm:
+  Installertyp: msix
+  Installer-URL: https://github.com/microsoft/terminal/releases/download/v1.25.3131.0/Microsoft.WindowsTerminal_1.25.3131.0_8wekyb3d8bbwe.msixbundle
+  Sha256-Installer: 86da5797d0cd1c5fb6f93391517ee13b4fad546c8aa31c7cd46d26684dd6d72f
+  Freigabedatum: 2026-11-11
+  Unterstützte Offlineverteilung: true
+  Abhängigkeiten: 
+    - Paketabhängigkeiten: 
+        Microsoft.UI.Xaml.2.8 [>= 8.2306.22001.0]
