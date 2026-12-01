@@ -77,7 +77,7 @@ json job_json(const std::string& id, const std::string& finished, const json& it
 
 void catalog_tests() {
     const pkg::PackageCatalog catalog;
-    check(catalog.entries().size() == 44, "the embedded catalog holds the design's 44 packages");
+    check(catalog.entries().size() == 45, "the embedded catalog holds the design's 45 packages");
     check(catalog.categories().size() == 7, "seven categories");
     check(catalog.count(QStringLiteral("Hardware")) == 16, "Hardware has 16 packages");
     check(catalog.search(QStringLiteral("adobe")).size() == 2,

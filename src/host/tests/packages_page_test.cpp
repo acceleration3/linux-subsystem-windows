@@ -300,7 +300,7 @@ void page_tests(const QString& shots) {
     check(page.summary().contains("winget 1.9.25200"), "the bar shows winget's version");
 
     auto cards = page.findChildren<PackageCard*>();
-    check(cards.size() == 44, "Discover shows the 44 catalog cards");
+    check(cards.size() == 45, "Discover shows the 45 catalog cards");
     auto* office =
         find<PackageCard>(&page, [](PackageCard* c) { return c->id() == "Microsoft.Office"; });
     Q_EMIT office->toggled(office->id());

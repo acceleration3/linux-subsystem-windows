@@ -8,6 +8,7 @@
     {"id": "Notion.Notion", "name": "Notion", "publisher": "Notion Labs", "category": "Office", "why": "web app only on Linux", "tags": ["notes", "wiki", "docs"], "color": "#e4e8f0"},
     {"id": "Evernote.Evernote", "name": "Evernote", "publisher": "Evernote Corporation", "category": "Office", "why": "web app only on Linux", "tags": ["notes"], "color": "#4ec98a"},
     {"id": "Adobe.CreativeCloud", "name": "Adobe Creative Cloud", "publisher": "Adobe", "category": "Creative", "why": "no Linux version", "tags": ["photoshop", "illustrator", "premiere", "lightroom", "after", "effects"], "color": "#f2555a"},
+    {"id": "Canva.Affinity", "name": "Affinity", "publisher": "Canva", "category": "Creative", "why": "no Linux version", "tags": ["photo", "design", "publisher", "illustration", "vector", "serif"], "color": "#5ad1a0"},
     {"id": "Autodesk.Fusion", "name": "Autodesk Fusion", "publisher": "Autodesk", "category": "Creative", "why": "no Linux version", "tags": ["cad", "cam", "3d", "design"], "color": "#ff9f45"},
     {"id": "ByteDance.CapCut", "name": "CapCut", "publisher": "ByteDance", "category": "Creative", "why": "no Linux version", "tags": ["video", "editor"], "color": "#c0c7d4"},
     {"id": "Wondershare.Filmora", "name": "Filmora", "publisher": "Wondershare", "category": "Creative", "why": "no Linux version", "tags": ["video", "editor"], "color": "#5ad1e0"},
