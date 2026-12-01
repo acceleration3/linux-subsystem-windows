@@ -1,5 +1,6 @@
 #include "fake_agent.hpp"
 #include "fake_fetcher.hpp"
+#include "packages_frame.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/manager/nav_rail.hpp"
 #include "lsw/host/manager/package_views.hpp"
@@ -11,6 +12,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QHBoxLayout>
@@ -39,6 +41,13 @@ using lsw::host::ui::Theme;
 using lsw::host::ui::Widgets;
 using nlohmann::json;
 using View = PackagesPage::View;
+using pkg_frame::button;
+using pkg_frame::find;
+using pkg_frame::Frame;
+using pkg_frame::frame_page;
+using pkg_frame::settle;
+using pkg_frame::shoot;
+using pkg_frame::wait_for;
 
 namespace {
 
@@ -49,23 +58,6 @@ void check(bool ok, const std::string& label) {
     if (!ok) {
         ++g_failures;
     }
-}
-
-bool wait_for(const std::function<bool()>& done, int timeout_ms = 4000) {
-    QElapsedTimer timer;
-    timer.start();
-    while (!done()) {
-        if (timer.elapsed() > timeout_ms) {
-            return false;
-        }
-        QApplication::processEvents(QEventLoop::AllEvents, 20);
-        QThread::msleep(2);
-    }
-    return true;
-}
-
-void settle(int ms = 150) {
-    wait_for([] { return false; }, ms);
 }
 
 json last(const FakeAgent& agent, const std::string& cmd) {
@@ -258,95 +250,6 @@ void serve(FakeAgent& agent) {
     agent.on("pkg_cancel", [](const json&) { return json::object(); });
     agent.on("pkg_pin", [](const json&) { return json::object(); });
     agent.on("pkg_bootstrap", [](const json&) { return json{{"job", "boot"}}; });
-}
-
-struct Frame {
-    QWidget window;
-    NavRail* rail = nullptr;
-    QLabel* title = nullptr;
-    QLabel* detail = nullptr;
-    QLabel* status = nullptr;
-    PackagesPage* page = nullptr;
-};
-
-void frame_page(Frame& frame, PackagesService& service) {
-    auto* columns = new QHBoxLayout(&frame.window);
-    columns->setContentsMargins(0, 0, 0, 0);
-    columns->setSpacing(0);
-    frame.rail = new NavRail;
-    frame.rail->set_identity(
-        QStringLiteral("lsw"),
-        QStringLiteral(
-            "Windows 11 Pro 26200\n8 cores · 8 GiB · 60 GiB\nAMD Radeon RX 9070 XT +1 render"));
-    frame.rail->set_agent_online(true);
-    frame.rail->set_running(true);
-    frame.rail->set_guest_provisioned(true);
-    frame.rail->set_current(NavRail::Page::Packages);
-    columns->addWidget(frame.rail);
-    auto* right = new QWidget;
-    auto* column = new QVBoxLayout(right);
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(0);
-    auto* bar = new QWidget;
-    Theme::surface(bar, Theme::Role::kContentBar);
-    auto* bar_row = new QHBoxLayout(bar);
-    bar_row->setContentsMargins(14, 9, 14, 9);
-    bar_row->setSpacing(10);
-    frame.title = new QLabel(QStringLiteral("Packages"));
-    QFont font = frame.title->font();
-    font.setPixelSize(14);
-    font.setWeight(QFont::DemiBold);
-    frame.title->setFont(font);
-    frame.detail = Widgets::meta({});
-    bar_row->addWidget(frame.title);
-    bar_row->addWidget(frame.detail);
-    bar_row->addStretch(1);
-    frame.page = new PackagesPage(service);
-    bar_row->addWidget(frame.page->bar_actions());
-    column->addWidget(bar);
-    column->addWidget(frame.page, 1);
-    auto* strip = new QWidget;
-    Theme::surface(strip, Theme::Role::kStatusStrip);
-    auto* strip_row = new QHBoxLayout(strip);
-    strip_row->setContentsMargins(14, 5, 14, 5);
-    frame.status = Widgets::meta({});
-    strip_row->addWidget(frame.status, 1);
-    column->addWidget(strip);
-    columns->addWidget(right, 1);
-    const auto refresh = [&frame] {
-        frame.detail->setText(frame.page->summary());
-        frame.status->setText(frame.page->status_facts().join(QStringLiteral("   │   ")));
-    };
-    QObject::connect(frame.page, &PackagesPage::summary_changed, frame.page, refresh);
-    QObject::connect(&service, &PackagesService::installed_changed, frame.rail, [&frame, &service] {
-        frame.rail->set_package_updates(service.update_count());
-    });
-    refresh();
-    frame.window.resize(1180, 760);
-    frame.window.show();
-}
-
-void shoot(Frame& frame, const QString& dir, const QString& name) {
-    if (dir.isEmpty()) {
-        return;
-    }
-    settle(250);
-    frame.window.grab().save(QDir(dir).filePath(name + QStringLiteral(".png")));
-}
-
-template<typename T>
-T* find(QWidget* root, const std::function<bool(T*)>& pick) {
-    for (T* widget : root->findChildren<T*>()) {
-        if (pick(widget)) {
-            return widget;
-        }
-    }
-    return nullptr;
-}
-
-QPushButton* button(QWidget* root, const QString& text) {
-    return find<QPushButton>(root,
-                             [&](QPushButton* b) { return b->isVisible() && b->text() == text; });
 }
 
 void page_tests(const QString& shots) {
@@ -607,6 +510,12 @@ void browse_tests(const QString& shots) {
     web->answer(
         lsw::host::services::winget::PackageLogos::favicon_url(QStringLiteral("voidtools.com")),
         icon);
+    web->answer_file(
+        cdn + QStringLiteral(
+                  "packages/Mozilla.Firefox.DeveloperEdition/a5e25d3f/versionData.mszyml"),
+        fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/m/Mozilla/Firefox/DeveloperEdition/162.0/3590"),
+                     fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.manifest.yaml")));
     AgentRpcClient rpc;
     PackagesService service(
         rpc, QDir(config.path()).filePath(QStringLiteral("packs")),
@@ -636,6 +545,42 @@ void browse_tests(const QString& shots) {
     auto* firefox =
         find<PackageCard>(&page, [](PackageCard* c) { return c->id() == "Mozilla.Firefox"; });
     check(firefox != nullptr && firefox->isVisible(), "Firefox has a card");
+    // The rows behind the cards (a card's label may be elided to its width).
+    const auto names = [browse] {
+        QStringList out;
+        for (const auto& row : browse->page().rows) {
+            out << row.name;
+        }
+        return out;
+    };
+    const QStringList shown_names = names();
+    check(shown_names.contains(QStringLiteral("Mozilla Firefox")) &&
+              shown_names.contains(QStringLiteral("Firefox Developer Edition")) &&
+              std::none_of(shown_names.begin(), shown_names.end(),
+                           [](const QString& n) { return n.endsWith(QStringLiteral(")")); }),
+          "cards name a package without its build, (en-US) and the like");
+    check(std::count_if(shown_names.begin(), shown_names.end(),
+                        [](const QString& n) { return n.contains(QStringLiteral("Developer")); }) ==
+              1,
+          "and its language and installer builds have no cards of their own");
+    const auto tag_chips = [&page] {
+        QStringList out;
+        for (auto* chip : page.browse()->findChildren<QAbstractButton*>()) {
+            if (chip->isVisible() && chip->property("letter").isNull()) {
+                out << chip->text();
+            }
+        }
+        return out;
+    };
+    check(wait_for([&] { return tag_chips().contains(QStringLiteral("gecko")); }),
+          "Browsers has its tag chips");
+    const QStringList chips_shown = tag_chips();
+    check(std::all_of(chips_shown.begin(), chips_shown.end(), &PackagesService::readable_tag) &&
+              !chips_shown.contains(QStringLiteral("浏览器")),
+          "none in another script than the UI's");
+    check(!(chips_shown.contains(QStringLiteral("web-browser")) &&
+            chips_shown.contains(QStringLiteral("webbrowser"))),
+          "and one chip for web-browser and webbrowser");
     if (firefox != nullptr) {
         Q_EMIT firefox->toggled(firefox->id());
         settle();
@@ -673,6 +618,21 @@ void browse_tests(const QString& shots) {
               return mid.red() > 180 && mid.green() < 120;
           }),
           "Everything's card shows its logo");
+    auto* everything =
+        find<PackageCard>(&page, [](PackageCard* c) { return c->id() == "voidtools.Everything"; });
+    service.set_third_party_logos(false);
+    check(wait_for([&] { return everything != nullptr && !everything->tile()->has_icon(); }),
+          "turning site icons off takes the site icon off a card on screen");
+    service.set_third_party_logos(true);
+    // Offscreen nothing paints by itself: a grab stands for the screen showing the card.
+    check(wait_for([&] {
+              if (everything == nullptr) {
+                  return false;
+              }
+              (void)everything->grab();
+              return everything->tile()->has_icon();
+          }),
+          "and on brings it back");
     QPixmap logo = LogoBook::pixmap_of(red_png());
     check(!logo.isNull() && logo.width() == 32, "a logo decodes");
     page.browse_to({});
@@ -687,6 +647,49 @@ void browse_tests(const QString& shots) {
     check(page.details()->details()->origin == QStringLiteral("index"),
           "from the manifest on this computer");
     shoot(frame, shots, QStringLiteral("packages-9-details-windows-off"));
+
+    // A package with builds: its details pick one, and the queue and Install take its id.
+    page.open_details(QStringLiteral("Mozilla.Firefox.DeveloperEdition"));
+    check(wait_for([&] {
+              return page.details()->details().has_value() &&
+                     page.details()->details()->builds.size() == 4 &&
+                     page.details()->build_box() != nullptr;
+          }),
+          "details of Firefox Developer Edition offer its four builds");
+    if (QComboBox* builds = page.details()->build_box()) {
+        check(builds->count() == 4 && builds->currentData().toString() ==
+                                          QStringLiteral("Mozilla.Firefox.DeveloperEdition") &&
+                  builds->itemText(0) == QStringLiteral("English (United States)") &&
+                  builds->itemText(3) == QStringLiteral("German"),
+              "named as people say them, the one shown picked");
+        shoot(frame, shots, QStringLiteral("packages-10-details-builds"));
+        builds->setCurrentIndex(3);
+        Q_EMIT builds->activated(3);
+        check(wait_for([&] {
+                  return page.details()->id() ==
+                         QStringLiteral("Mozilla.Firefox.DeveloperEdition.de");
+              }),
+              "picking German shows the German build");
+        check(page.details()->terminal_command().contains(
+                  QStringLiteral("Mozilla.Firefox.DeveloperEdition.de")),
+              "whose command installs it");
+    }
+
+    // With Windows off the queue's button says it starts Windows, in full, at the page's
+    // narrowest and at common widths.
+    page.show_view(View::Discover);
+    service.add_to_queue({QStringLiteral("Mozilla.Firefox.DeveloperEdition.de"), {}, {}});
+    service.add_to_queue({QStringLiteral("VideoLAN.VLC"), {}, {}});
+    for (const int width : {frame.window.minimumSizeHint().width(), 1000, 1280, 1920}) {
+        frame.window.resize(width, 760);
+        settle(150);
+        QPushButton* go = page.install_button();
+        check(go->text() == QStringLiteral("Start Windows and install 3") &&
+                  go->width() >= go->sizeHint().width() && go->toolTip().isEmpty(),
+              "at " + std::to_string(width) + " px the install button shows all of " +
+                  go->text().toStdString());
+    }
+    shoot(frame, shots, QStringLiteral("packages-11-queue-windows-off"));
 }
 
 int main(int argc, char** argv) {

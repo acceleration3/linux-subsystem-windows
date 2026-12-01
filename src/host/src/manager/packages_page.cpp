@@ -5,6 +5,7 @@
 #include "lsw/host/manager/warning_strip.hpp"
 #include "lsw/host/services/packages_service.hpp"
 #include "lsw/host/services/winget/categories.hpp"
+#include "lsw/host/ui/elided_label.hpp"
 #include "lsw/host/ui/flow_layout.hpp"
 #include "lsw/host/ui/line_icon.hpp"
 #include "lsw/host/ui/segmented_control.hpp"
@@ -14,6 +15,7 @@
 
 #include <QComboBox>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -38,6 +40,7 @@ using ui::Widgets;
 namespace pkg = services::pkg;
 
 constexpr int kQueueWidth = 280;
+constexpr int kQueueFootMargin = 12;
 constexpr int kCardWidth = 232;
 
 QString age(const QDateTime& when) {
@@ -545,12 +548,19 @@ QWidget* PackagesPage::build_queue() {
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // The list and its options scroll together: on a short window the options move under the
+    // list instead of the list running over them.
+    auto* inner = new QWidget;
+    auto* inner_column = new QVBoxLayout(inner);
+    inner_column->setContentsMargins(0, 0, 0, 0);
+    inner_column->setSpacing(0);
     auto* list = new QWidget;
     queue_list_ = new QVBoxLayout(list);
     queue_list_->setContentsMargins(6, 6, 6, 6);
     queue_list_->setSpacing(1);
-    scroll->setWidget(list);
-    scroll->setMinimumHeight(150);
+    inner_column->addWidget(list, 1);
+    scroll->setWidget(inner);
+    scroll->setMinimumHeight(120);
     column->addWidget(scroll, 1);
 
     auto* options = new QWidget;
@@ -580,18 +590,19 @@ QWidget* PackagesPage::build_queue() {
             &PackagesService::set_queue_interactive);
     command_ = new CommandBox;
     opts->addWidget(command_);
-    column->addWidget(options);
+    inner_column->addWidget(options);
 
     auto* foot = new QWidget;
     foot->setObjectName(QStringLiteral("PkQueueFoot"));
     foot->setAttribute(Qt::WA_StyledBackground);
-    auto* buttons = new QHBoxLayout(foot);
-    buttons->setContentsMargins(12, 10, 12, 10);
-    buttons->setSpacing(7);
+    queue_foot_ = new QGridLayout(foot);
+    queue_foot_->setContentsMargins(kQueueFootMargin, 10, kQueueFootMargin, 10);
+    queue_foot_->setSpacing(7);
     save_pack_ = Widgets::button(QStringLiteral("Save as pack"));
     go_ = Widgets::button(QStringLiteral("Install"), Theme::Role::kPrimary);
-    buttons->addWidget(save_pack_);
-    buttons->addWidget(go_, 1);
+    queue_foot_->addWidget(save_pack_, 0, 0);
+    queue_foot_->addWidget(go_, 0, 1);
+    queue_foot_->setColumnStretch(1, 1);
     connect(save_pack_, &QPushButton::clicked, this, &PackagesPage::save_queue_as_pack);
     connect(go_, &QPushButton::clicked, this, [this] {
         service_.run_queue([this](const PackagesService::Reply<QString>& reply) {
@@ -631,7 +642,7 @@ QString PackagesPage::name_of(const QString& id) const {
     }
     if (const auto index = service_.winget().index()) {
         if (const auto* entry = index->find(id)) {
-            return entry->name;
+            return entry->title;
         }
     }
     return names_.value(id.toLower(), id);
@@ -982,8 +993,9 @@ void PackagesPage::refresh_queue() {
         line->addWidget(tile);
         auto* who = new QVBoxLayout;
         who->setSpacing(0);
-        auto* title = pk_label(name, "PkQueueName");
-        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        // Elided, with the whole text as a tooltip, rather than cut at the panel's edge.
+        auto* title = new ui::ElidedLabel(name);
+        title->setObjectName(QStringLiteral("PkQueueName"));
         who->addWidget(title);
         const pkg::Installed* have = service_.installed_entry(ref.id);
         QLabel* version = nullptr;
@@ -994,11 +1006,19 @@ void PackagesPage::refresh_queue() {
             Widgets::set_flag(version, "tone", QStringLiteral("amber"));
             ++updates;
         } else {
-            version =
-                pk_label(ref.version.isEmpty() ? QStringLiteral("latest")
-                                               : QStringLiteral("version %1").arg(ref.version),
-                         "PkQueueVersion");
+            QString text = ref.version.isEmpty() ? QStringLiteral("latest")
+                                                 : QStringLiteral("version %1").arg(ref.version);
+            // A package of a family says which build it is: German, MSIX package.
+            if (const auto index = service_.winget().index()) {
+                if (const auto* entry = index->find(ref.id);
+                    entry != nullptr && !entry->build.isEmpty()) {
+                    text += QStringLiteral(" · %1").arg(PackagesService::build_label(entry->build));
+                }
+            }
+            version = new ui::ElidedLabel(text);
+            version->setObjectName(QStringLiteral("PkQueueVersion"));
         }
+        version->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         who->addWidget(version);
         line->addLayout(who, 1);
         auto* remove = new QPushButton(QStringLiteral("×"));
@@ -1052,11 +1072,36 @@ void PackagesPage::refresh_queue() {
     } else if (!queue.isEmpty() && !service_.online()) {
         text = QStringLiteral("Start Windows and %1").arg(text.left(1).toLower() + text.mid(1));
     }
-    go_->setText(text);
+    set_install_text(text);
     const bool blocked =
         service_.status().too_old || (service_.status().known && !service_.status().available);
     go_->setEnabled(!queue.isEmpty() && !service_.queue_waits_for_windows() && !blocked);
     save_pack_->setEnabled(!queue.isEmpty());
+}
+
+void PackagesPage::set_install_text(const QString& text) {
+    // Install beside Save as pack while it fits; a longer one ("Start Windows and install 3")
+    // gets the row to itself above it, and elides only past the whole width.
+    const int room = kQueueWidth - 2 * kQueueFootMargin;
+    go_->setText(text);
+    go_->setToolTip({});
+    const int frame = go_->sizeHint().width() - go_->fontMetrics().horizontalAdvance(text);
+    const bool alone =
+        save_pack_->sizeHint().width() + queue_foot_->horizontalSpacing() + go_->sizeHint().width() >
+        room;
+    queue_foot_->removeWidget(save_pack_);
+    queue_foot_->removeWidget(go_);
+    if (alone) {
+        queue_foot_->addWidget(go_, 0, 0, 1, 2);
+        queue_foot_->addWidget(save_pack_, 1, 0, 1, 2);
+    } else {
+        queue_foot_->addWidget(save_pack_, 0, 0);
+        queue_foot_->addWidget(go_, 0, 1);
+    }
+    if (go_->sizeHint().width() > room) {
+        go_->setText(go_->fontMetrics().elidedText(text, Qt::ElideRight, room - frame));
+        go_->setToolTip(text);
+    }
 }
 
 QString PackagesPage::summary() const {

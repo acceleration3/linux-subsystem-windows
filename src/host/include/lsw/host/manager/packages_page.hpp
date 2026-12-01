@@ -12,6 +12,7 @@
 #include <cstdint>
 
 class QComboBox;
+class QGridLayout;
 class QLabel;
 class QPushButton;
 class QScrollArea;
@@ -113,6 +114,7 @@ private:
     void refresh_banner();
     void refresh_grid();
     void refresh_queue();
+    void set_install_text(const QString& text);
     void refresh_bar();
     void refresh_browse_chips();
     void refresh_index_note();
@@ -183,6 +185,7 @@ private:
     CommandBox* command_ = nullptr;
     QPushButton* save_pack_ = nullptr;
     QPushButton* go_ = nullptr;
+    QGridLayout* queue_foot_ = nullptr;
 
     PackageDetailsView* details_ = nullptr;
     PackagesInstalledView* installed_ = nullptr;

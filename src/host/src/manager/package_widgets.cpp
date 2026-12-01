@@ -25,6 +25,8 @@
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <utility>
 
 namespace lsw::host::manager {
 
@@ -152,6 +154,11 @@ void PackageTile::set_icon(const QPixmap& icon) {
     update();
 }
 
+void PackageTile::when_shown(std::function<void()> shown) {
+    shown_ = std::move(shown);
+    update();
+}
+
 void PackageTile::set_ring(const QColor& ring) {
     ring_ = ring;
     setFixedSize(sizeHint());
@@ -164,6 +171,10 @@ QSize PackageTile::sizeHint() const {
 }
 
 void PackageTile::paintEvent(QPaintEvent*) {
+    if (shown_) {
+        // Painted means on screen: a tile scrolled out of view never asks for its logo.
+        QMetaObject::invokeMethod(this, std::exchange(shown_, nullptr), Qt::QueuedConnection);
+    }
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const qreal radius = size_ == Size::Small ? 6 : size_ == Size::Large ? 14 : 8;
@@ -255,10 +266,10 @@ PackageCard::PackageCard(const Data& data, QWidget* parent) : QFrame(parent), id
     if (!data.why.isEmpty()) {
         sub += (sub.isEmpty() ? QString{} : QStringLiteral(" · ")) + data.why;
     }
-    auto* sub_label = new ui::ElidedLabel(sub);
-    sub_label->setObjectName(QStringLiteral("PkCardSub"));
+    sub_ = new ui::ElidedLabel(sub);
+    sub_->setObjectName(QStringLiteral("PkCardSub"));
     who->addWidget(name);
-    who->addWidget(sub_label);
+    who->addWidget(sub_);
     top->addLayout(who, 1);
     mark_ = new AddMark;
     mark_->set_state(installed_only_ ? AddMark::State::Installed
@@ -288,8 +299,8 @@ PackageCard::PackageCard(const Data& data, QWidget* parent) : QFrame(parent), id
         if (!data.source.isEmpty() && data.source != QLatin1String("winget")) {
             right = (right.isEmpty() ? QString{} : right + QStringLiteral(" · ")) + data.source;
         }
-        auto* version = pk_label(right, "PkVersion");
-        bottom->addWidget(version);
+        version_ = pk_label(right, "PkVersion");
+        bottom->addWidget(version_);
     }
     column->addLayout(bottom);
     for (auto* pill : findChildren<QLabel*>()) {
@@ -297,6 +308,18 @@ PackageCard::PackageCard(const Data& data, QWidget* parent) : QFrame(parent), id
             pill->setStyleSheet(
                 QStringLiteral("font-size: 10px; padding: 1px 7px; border-radius: 8px;"));
         }
+    }
+}
+
+void PackageCard::set_lines(const QString& publisher, const QString& why,
+                            const QString& version) {
+    QString sub = publisher;
+    if (!why.isEmpty()) {
+        sub += (sub.isEmpty() ? QString{} : QStringLiteral(" · ")) + why;
+    }
+    sub_->set_full_text(sub);
+    if (version_ != nullptr) {
+        version_->setText(version);
     }
 }
 
@@ -604,10 +627,18 @@ void JobBar::paintEvent(QPaintEvent*) {
 
 LogoBook::LogoBook(services::PackagesService& service, QObject* parent)
     : QObject(parent), service_(service) {
-    // Turning site icons on or off changes which logos exist: ask again.
+    // Turning site icons on or off changes which logos exist: ask again, for the tiles on screen
+    // too.
     connect(&service_, &services::PackagesService::logos_changed, this, [this] {
         known_.clear();
         none_.clear();
+        const auto shown = std::exchange(shown_, {});
+        for (const auto& tile : shown) {
+            if (!tile.tile.isNull()) {
+                tile.tile->set_icon({});
+                apply(tile.tile, tile.id, tile.source);
+            }
+        }
     });
 }
 
@@ -632,11 +663,39 @@ QPixmap LogoBook::pixmap_of(const QByteArray& data) {
     return best.isNull() ? QPixmap{} : QPixmap::fromImage(best);
 }
 
+QString LogoBook::key_of(const QString& id, const QString& source) {
+    return source + QLatin1Char('/') + id.toLower();
+}
+
 void LogoBook::apply(PackageTile* tile, const QString& id, const QString& source) {
     if (tile == nullptr || id.isEmpty()) {
         return;
     }
-    const QString key = source + QLatin1Char('/') + id.toLower();
+    const QString key = key_of(id, source);
+    if (shown_.size() > 512) {
+        shown_.erase(std::remove_if(shown_.begin(), shown_.end(),
+                                    [](const Shown& s) { return s.tile.isNull(); }),
+                     shown_.end());
+    }
+    shown_.push_back({tile, id, source});
+    if (const auto it = known_.constFind(key); it != known_.constEnd()) {
+        tile->set_icon(*it);
+        return;
+    }
+    if (none_.contains(key)) {
+        return;
+    }
+    QPointer<LogoBook> self(this);
+    QPointer<PackageTile> guard(tile);
+    tile->when_shown([self, guard, id, source] {
+        if (!self.isNull() && !guard.isNull()) {
+            self->want(guard, id, source);
+        }
+    });
+}
+
+void LogoBook::want(PackageTile* tile, const QString& id, const QString& source) {
+    const QString key = key_of(id, source);
     if (const auto it = known_.constFind(key); it != known_.constEnd()) {
         tile->set_icon(*it);
         return;
@@ -646,27 +705,50 @@ void LogoBook::apply(PackageTile* tile, const QString& id, const QString& source
     }
     auto& waiting = waiting_[key];
     waiting.push_back(tile);
-    if (waiting.size() > 1) {
-        return;
+    if (waiting.size() == 1) {
+        queue_.push_back({key, id, source});
+        pump();
     }
-    QPointer<LogoBook> self(this);
-    service_.logo(
-        id, source, [self, key](const services::PackagesService::Reply<QByteArray>& reply) {
-            if (self.isNull()) {
-                return;
-            }
-            const QPixmap pixmap = reply.value.isEmpty() ? QPixmap{} : pixmap_of(reply.value);
-            if (pixmap.isNull()) {
-                self->none_.insert(key);
-            } else {
-                self->known_.insert(key, pixmap);
-            }
-            for (const auto& waiter : self->waiting_.take(key)) {
-                if (!waiter.isNull() && !pixmap.isNull()) {
-                    waiter->set_icon(pixmap);
+}
+
+void LogoBook::pump() {
+    while (in_flight_ < kMaxInFlight && !queue_.empty()) {
+        // The newest first: the page on screen now, not the one scrolled or paged past.
+        const Wanted next = queue_.back();
+        queue_.pop_back();
+        auto& waiting = waiting_[next.key];
+        waiting.erase(std::remove_if(waiting.begin(), waiting.end(),
+                                     [](const QPointer<PackageTile>& t) { return t.isNull(); }),
+                      waiting.end());
+        if (waiting.isEmpty()) {
+            // Every tile that wanted it is gone: not worth a request.
+            waiting_.remove(next.key);
+            continue;
+        }
+        ++in_flight_;
+        QPointer<LogoBook> self(this);
+        const QString key = next.key;
+        service_.logo(
+            next.id, next.source,
+            [self, key](const services::PackagesService::Reply<QByteArray>& reply) {
+                if (self.isNull()) {
+                    return;
                 }
-            }
-        });
+                --self->in_flight_;
+                const QPixmap pixmap = reply.value.isEmpty() ? QPixmap{} : pixmap_of(reply.value);
+                if (pixmap.isNull()) {
+                    self->none_.insert(key);
+                } else {
+                    self->known_.insert(key, pixmap);
+                }
+                for (const auto& waiter : self->waiting_.take(key)) {
+                    if (!waiter.isNull() && !pixmap.isNull()) {
+                        waiter->set_icon(pixmap);
+                    }
+                }
+                self->pump();
+            });
+    }
 }
 
 }  // namespace lsw::host::manager

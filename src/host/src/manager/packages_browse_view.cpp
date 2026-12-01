@@ -31,12 +31,36 @@ constexpr int kPageSize = 60;
 constexpr int kTagChips = 14;
 constexpr int kPublishersShown = 120;
 
-// A card's line of tags: three, those in Latin letters first, since the rest of the card is.
-QString card_tags(QStringList tags) {
-    std::stable_partition(tags.begin(), tags.end(), [](const QString& tag) {
-        return std::all_of(tag.begin(), tag.end(), [](QChar c) { return c.unicode() < 0x250; });
-    });
-    return tags.mid(0, 3).join(QStringLiteral(", "));
+// A card's line of tags: three of those written in the UI's script.
+QString card_tags(const QStringList& tags) {
+    QStringList shown;
+    for (const auto& tag : tags) {
+        if (PackagesService::readable_tag(tag)) {
+            shown << tag;
+        }
+        if (shown.size() == 3) {
+            break;
+        }
+    }
+    return shown.join(QStringLiteral(", "));
+}
+
+struct Lines {
+    QString publisher;
+    QString why;
+    QString version;
+};
+
+// A card's lines: its manifest's publisher and description once this session has read them,
+// else the publisher from the id and its tags.
+Lines lines_of(const PackagesService::BrowseRow& row) {
+    Lines out;
+    out.publisher = row.publisher;
+    out.why = !row.short_description.isEmpty() ? row.short_description : card_tags(row.tags);
+    out.version = row.release_date.isEmpty()
+                      ? row.version
+                      : QStringLiteral("%1 · %2").arg(row.version, row.release_date);
+    return out;
 }
 
 void clear(QLayout* layout) {
@@ -200,6 +224,21 @@ PackagesBrowseView::PackagesBrowseView(PackagesService& service, LogoBook& logos
     connect(&service_, &PackagesService::catalog_changed, this, [this] {
         if (isVisible() && page_.rows.isEmpty() && !busy_) {
             request();
+        }
+    });
+    // A manifest read for a logo or details brings the card its description and release date.
+    connect(&service_, &PackagesService::manifest_read, this, [this](const QString& id) {
+        for (auto& row : page_.rows) {
+            if (row.id.compare(id, Qt::CaseInsensitive) != 0) {
+                continue;
+            }
+            row = service_.browse_row(row.id).value_or(row);
+            for (auto* card : grid_box_->findChildren<PackageCard*>()) {
+                if (card->id() == row.id) {
+                    const Lines lines = lines_of(row);
+                    card->set_lines(lines.publisher, lines.why, lines.version);
+                }
+            }
         }
     });
     connect(&service_, &PackagesService::logos_changed, this, [this] {
@@ -384,19 +423,23 @@ void PackagesBrowseView::render() {
             PackageCard::Data card_data;
             card_data.id = row.id;
             card_data.name = row.name;
-            card_data.publisher = row.publisher;
-            card_data.why =
-                !row.short_description.isEmpty() ? row.short_description : card_tags(row.tags);
+            const Lines lines = lines_of(row);
+            card_data.publisher = lines.publisher;
+            card_data.why = lines.why;
+            card_data.version = lines.version;
             card_data.color = pkg::PackageCatalog::color_for(row.id);
-            card_data.version = row.release_date.isEmpty()
-                                    ? row.version
-                                    : QStringLiteral("%1 · %2").arg(row.version, row.release_date);
             if (const pkg::Installed* have = service_.installed_entry(row.id)) {
                 card_data.installed = have->installed;
                 card_data.available = have->has_update() ? have->available : QString{};
             }
             card_data.queued = service_.queued(row.id);
             auto* card = new PackageCard(card_data);
+            if (row.builds > 0) {
+                card->setToolTip(QStringLiteral("%1 comes in %2 builds (languages, installers): "
+                                                "its details pick one.")
+                                     .arg(row.name)
+                                     .arg(row.builds + 1));
+            }
             logos_.apply(card->tile(), row.id);
             connect(card, &PackageCard::toggled, this, [this](const QString& id) {
                 QMetaObject::invokeMethod(

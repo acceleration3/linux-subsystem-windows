@@ -57,6 +57,11 @@ public:
         return details_;
     }
 
+    [[nodiscard]] bool loading() const noexcept { return loading_; }
+
+    // The build picker, when the package has builds of other languages or installers.
+    [[nodiscard]] QComboBox* build_box() const noexcept { return build_box_; }
+
     [[nodiscard]] QString terminal_command() const;
 
 Q_SIGNALS:
@@ -81,6 +86,7 @@ private:
     QVBoxLayout* root_ = nullptr;
     QWidget* body_ = nullptr;
     QLabel* crumb_ = nullptr;
+    QComboBox* build_box_ = nullptr;
 };
 
 class PackagesInstalledView final : public QWidget {

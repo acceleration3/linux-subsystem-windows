@@ -8,6 +8,7 @@
 #include "lsw/host/ui/widgets.hpp"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -16,6 +17,7 @@
 #include <QScrollArea>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace lsw::host::manager {
 
@@ -132,6 +134,8 @@ void PackageDetailsView::install() {
 
 void PackageDetailsView::render() {
     if (body_ != nullptr) {
+        // Hidden at once: until the event loop deletes it, it would still paint under the new one.
+        body_->hide();
         root_->removeWidget(body_);
         body_->deleteLater();
     }
@@ -207,7 +211,9 @@ void PackageDetailsView::render() {
     hero_row->addWidget(tile);
     auto* who = new QVBoxLayout;
     who->setSpacing(3);
-    who->addWidget(pk_label(name, "PkHeroName"));
+    auto* hero_name = pk_label(name, "PkHeroName");
+    hero_name->setWordWrap(true);
+    who->addWidget(hero_name);
     QStringList facts;
     if (!publisher.isEmpty()) {
         facts << publisher.toHtmlEscaped();
@@ -224,16 +230,26 @@ void PackageDetailsView::render() {
     }
     auto* sub = pk_label(facts.join(QStringLiteral(" · ")), "PkHeroSub");
     sub->setTextFormat(Qt::RichText);
+    // A long short description wraps instead of widening the page past the window.
+    sub->setWordWrap(true);
+    sub->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     who->addWidget(sub);
     QStringList tags = details_ && !details_->tags.isEmpty() ? details_->tags
                        : entry != nullptr                    ? entry->tags
                                                              : QStringList{};
-    if (!tags.isEmpty()) {
+    if (std::any_of(tags.begin(), tags.end(), &PackagesService::readable_tag)) {
         auto* tag_box = new QWidget;
         auto* tag_row = new ui::FlowLayout(tag_box, ui::FlowLayout::Mode::Wrap, 5, 5);
         tag_row->setContentsMargins(0, 4, 0, 0);
-        for (const auto& tag : tags.mid(0, 10)) {
-            tag_row->addWidget(pk_label(tag, "PkTag"));
+        int shown = 0;
+        for (const auto& tag : tags) {
+            if (shown == 10) {
+                break;
+            }
+            if (PackagesService::readable_tag(tag)) {
+                tag_row->addWidget(pk_label(tag, "PkTag"));
+                ++shown;
+            }
         }
         who->addWidget(tag_box);
     }
@@ -375,6 +391,45 @@ void PackageDetailsView::render() {
                                            : QStringLiteral("winget lists no version for it")));
     }
     versions.body->addWidget(chips_box);
+    if (details_ && details_->builds.size() > 1) {
+        // Languages and installer kinds are packages of their own in winget: picking one
+        // shows it, and the queue and Install take its id.
+        auto* build_row = new QHBoxLayout;
+        build_row->setSpacing(8);
+        build_row->addWidget(pk_label(QStringLiteral("Build"), "PkOption"));
+        build_box_ = new QComboBox;
+        build_box_->setObjectName(QStringLiteral("PkBuild"));
+        for (const auto& build : details_->builds) {
+            const QString label = build.build.isEmpty()
+                                      ? QStringLiteral("Standard")
+                                      : PackagesService::build_label(build.build);
+            build_box_->addItem(label, build.id);
+            build_box_->setItemData(build_box_->count() - 1, build.id, Qt::ToolTipRole);
+            if (build.id.compare(id_, Qt::CaseInsensitive) == 0) {
+                build_box_->setCurrentIndex(build_box_->count() - 1);
+            }
+        }
+        build_box_->setMaxVisibleItems(16);
+        build_box_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        build_box_->setToolTip(
+            QStringLiteral("winget keeps each language and installer of %1 as a package of its "
+                           "own; the one picked here is what installs.")
+                .arg(name));
+        connect(build_box_, &QComboBox::activated, this, [this](int index) {
+            const QString id = build_box_->itemData(index).toString();
+            if (!id.isEmpty() && id.compare(id_, Qt::CaseInsensitive) != 0) {
+                QMetaObject::invokeMethod(
+                    this, [this, id] { show_package(id, source_); }, Qt::QueuedConnection);
+            }
+        });
+        build_row->addWidget(build_box_);
+        build_row->addWidget(
+            Widgets::meta(QStringLiteral("%1 builds").arg(details_->builds.size())));
+        build_row->addStretch(1);
+        versions.body->addLayout(build_row);
+    } else {
+        build_box_ = nullptr;
+    }
     if (installed) {
         auto* keep =
             new QCheckBox(QStringLiteral("Keep this version: pin it so Update all skips it"));
@@ -461,6 +516,10 @@ void PackageDetailsView::render() {
             deps << dep.id + (dep.installed ? QStringLiteral(" (installed)") : QString{});
         }
         kv.add(QStringLiteral("Depends on"), deps.join(QStringLiteral(", ")));
+    }
+    // Values wrap: a long dependency list or installer line must not widen the column.
+    for (auto* value : facts_panel.frame->findChildren<QLabel*>()) {
+        value->setWordWrap(true);
     }
     right->addWidget(facts_panel.frame);
 

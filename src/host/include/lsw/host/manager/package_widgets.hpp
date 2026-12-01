@@ -16,6 +16,7 @@
 #include <QVector>
 #include <QWidget>
 #include <cstdint>
+#include <functional>
 
 class QHBoxLayout;
 class QLabel;
@@ -46,6 +47,11 @@ public:
     void set_icon(const QPixmap& icon);
     void set_ring(const QColor& ring);
 
+    [[nodiscard]] bool has_icon() const noexcept { return !icon_.isNull(); }
+
+    // Runs shown once, the first time the tile paints: when it is on screen.
+    void when_shown(std::function<void()> shown);
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] static int side(Size size);
 
@@ -58,6 +64,7 @@ private:
     QColor color_;
     QColor ring_;
     QPixmap icon_;
+    std::function<void()> shown_;
 };
 
 // The add mark on a catalog card: + when not queued, a filled check when queued, a green check
@@ -102,6 +109,9 @@ public:
 
     [[nodiscard]] PackageTile* tile() const noexcept { return tile_; }
 
+    // New text for the line under the name and the version, once more is known of the package.
+    void set_lines(const QString& publisher, const QString& why, const QString& version);
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
 
@@ -119,15 +129,21 @@ protected:
 private:
     QString id_;
     PackageTile* tile_ = nullptr;
+    ui::ElidedLabel* sub_ = nullptr;
+    QLabel* version_ = nullptr;
     AddMark* mark_ = nullptr;
     bool installed_only_ = false;
 };
 
 // The logos the Packages page shows, asked of PackagesService once per package and kept for
-// the session; a tile waiting for one keeps its initials until it comes, and for good when
-// there is none.
+// the session. A tile asks only once it is first painted, so cards scrolled out of view cost
+// nothing; at most kMaxInFlight logos are asked at once, the newest first, and one whose tiles
+// are all gone by its turn is not asked. A tile keeps its initials until its logo comes, and for
+// good when there is none.
 class LogoBook final : public QObject {
 public:
+    static constexpr int kMaxInFlight = 8;
+
     explicit LogoBook(services::PackagesService& service, QObject* parent = nullptr);
 
     void apply(PackageTile* tile, const QString& id, const QString& source = {});
@@ -136,10 +152,29 @@ public:
     [[nodiscard]] static QPixmap pixmap_of(const QByteArray& data);
 
 private:
+    struct Wanted {
+        QString key;
+        QString id;
+        QString source;
+    };
+
+    struct Shown {
+        QPointer<PackageTile> tile;
+        QString id;
+        QString source;
+    };
+
+    [[nodiscard]] static QString key_of(const QString& id, const QString& source);
+    void want(PackageTile* tile, const QString& id, const QString& source);
+    void pump();
+
     services::PackagesService& service_;
     QHash<QString, QPixmap> known_;
     QSet<QString> none_;
     QHash<QString, QVector<QPointer<PackageTile>>> waiting_;
+    QVector<Wanted> queue_;
+    QVector<Shown> shown_;
+    int in_flight_ = 0;
 };
 
 // A chip with its count; a negative count shows none.

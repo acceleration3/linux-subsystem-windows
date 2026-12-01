@@ -893,8 +893,11 @@ button.toggle{padding:0;cursor:pointer}
 .pk-cmd .t{flex:1;min-width:0}
 .pk-cmd button{color:var(--fg-faint);font-family:"Archivo",sans-serif;font-size:11px;align-self:flex-start}
 .pk-cmd button:hover{color:var(--fg)}
-.pk-qfoot{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:7px}
-.pk-qfoot .btn.primary{flex:1;justify-content:center}
+.pk-qfoot{padding:10px 12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap-reverse;gap:7px}
+.pk-qfoot .btn.primary,.pk-qfoot .btn.go{flex:1 1 auto;justify-content:center}
+/* "Start Windows and install 3" does not fit beside Save as pack: it takes the row above it. */
+.pk-qfoot .btn.go{flex-basis:100%}
+.pk-qfoot .btn.go + .btn,.pk-qfoot .btn:has(+ .btn.go){flex:1 1 100%;justify-content:center}
 .pk-hero{display:flex;gap:16px;align-items:center;padding:16px 16px 15px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .pk-hero .who{flex:1;min-width:220px;display:flex;flex-direction:column;gap:3px}
 .pk-hero h2{font-size:20px;font-weight:600;margin:0}
@@ -2407,7 +2410,7 @@ button.toggle{padding:0;cursor:pointer}
             <div class="pk-list">
               <div class="pk-sh">
                 <span class="nm">Browsers</span>
-                <span class="meta">412 packages &middot; language builds of one browser count once</span>
+                <span class="meta">412 packages &middot; a package's language and installer builds count once, under its name without the build</span>
                 <span class="sort" title="Logos come from a manifest's own icon, else from the package's site through Google's favicon service, which tells Google the sites you look at">Site icons <span class="toggle on" role="switch" aria-checked="true" aria-label="Site icons" style="vertical-align:middle;margin:0 10px 0 4px"><i></i></span>Sort <span class="input select sm" style="display:inline-flex;padding:1px 8px;font-size:11.5px;margin-left:4px">Name</span></span>
               </div>
               <div class="pk-tagrow" role="group" aria-label="Tags in Browsers">
@@ -2421,7 +2424,7 @@ button.toggle{padding:0;cursor:pointer}
                 <span class="pk-tag">portable<span class="o"> 18</span></span>
               </div>
               <div class="pk-grid">
-                <div class="pkc have" tabindex="0" role="button" aria-pressed="false">
+                <div class="pkc have" tabindex="0" role="button" aria-pressed="false" title="Mozilla Firefox comes in 102 builds (languages, installers): its details pick one.">
                   <span class="row"><span class="pk-ic logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ff7139"/><circle cx="12" cy="12" r="5" fill="#9059ff"/></svg></span>
                     <span class="who"><span class="n">Mozilla Firefox</span><span class="p">Mozilla &middot; <span class="why">browser, gecko, privacy</span></span></span>
                     <span class="pk-add" title="Installed"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span></span>

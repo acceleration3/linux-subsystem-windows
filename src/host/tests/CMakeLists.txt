@@ -460,5 +460,11 @@ target_link_libraries(lsw_host_winget_catalog_test
 target_compile_definitions(lsw_host_winget_catalog_test PRIVATE QT_NO_KEYWORDS
     LSW_WINGET_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/winget-fixtures")
 add_test(NAME lsw_host_winget_catalog_test COMMAND lsw_host_winget_catalog_test)
+
+# Not a test: drives the Packages page against the real winget CDN (see its header).
+add_executable(lsw_host_packages_live packages_live.cpp)
+target_link_libraries(lsw_host_packages_live
+    PRIVATE lsw_host_manager LSW::CompileOptions nlohmann_json::nlohmann_json)
+target_compile_definitions(lsw_host_packages_live PRIVATE QT_NO_KEYWORDS)
 set_tests_properties(lsw_host_winget_catalog_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
