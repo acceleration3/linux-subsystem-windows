@@ -940,8 +940,9 @@ RestartResult MainWindow::restart_guest(QString* reason) {
 }
 
 void MainWindow::notice_start_refused(const QString& headline) {
+    const QString& why = services_.lifecycle().last_error();
     notices_->post(QStringLiteral("start"), true, headline,
-                   QStringLiteral("The manager's own log says why."),
+                   why.isEmpty() ? QStringLiteral("The manager's own log says why.") : why,
                    {{QStringLiteral("Open the log"), [this] { show_page(NavRail::Page::Log); }}});
 }
 

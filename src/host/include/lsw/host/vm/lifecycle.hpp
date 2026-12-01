@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lsw/host/config/vm_state.hpp"
+#include "lsw/host/platform/kvm_access.hpp"
 #include "lsw/host/vm/domain_description.hpp"
 #include "lsw/host/vm/domain_handle.hpp"
 #include "lsw/host/vm/domain_xml_builder.hpp"
@@ -79,6 +80,7 @@ public:
 
 private:
     int fail(const char* call);
+    [[nodiscard]] bool kvm_usable();
     QString last_error_;
     std::function<void()> before_start_;
     std::function<GpuLogEnv()> gpu_log_env_;
@@ -91,6 +93,7 @@ private:
     [[nodiscard]] bool retarget_host(const QUuid& uuid);
 
     LibvirtConnection& conn_;
+    platform::KvmAccess kvm_;
 };
 
 }

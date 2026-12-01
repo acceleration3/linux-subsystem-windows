@@ -462,9 +462,11 @@ void GuestAppLaunchController::start_vm_and_wait(const QUuid& uuid, const Waitin
     waiting_active_ = true;
     auto& lifecycle = services_.lifecycle();
     int start_error = 0;
+    QString start_reason;
     if (!lifecycle.is_running(uuid)) {
         if (const int rc = services_.start_vm(uuid); rc != 0) {
             start_error = rc;
+            start_reason = lifecycle.last_error();
             LSW_WARN("launch_app({}): lifecycle.start rc={}", first.request.app_id.toStdString(), rc);
         }
     }
@@ -566,9 +568,11 @@ void GuestAppLaunchController::start_vm_and_wait(const QUuid& uuid, const Waitin
         patience->stop();
         wait->deleteLater();
         waiting_active_ = false;
-        splash->fail(QStringLiteral("Windows could not start (error %1). Open the log for details, "
-                                    "then try again.")
-                         .arg(start_error));
+        splash->fail(start_reason.isEmpty()
+                         ? QStringLiteral("Windows could not start (error %1). Open the log for "
+                                          "details, then try again.")
+                               .arg(start_error)
+                         : QStringLiteral("Windows could not start. %1").arg(start_reason));
     }
 }
 

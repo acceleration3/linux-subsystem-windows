@@ -2,6 +2,7 @@
 
 #include "lsw/base/log.hpp"
 #include "lsw/host/config/vm_name.hpp"
+#include "lsw/host/platform/kvm_access.hpp"
 #include "lsw/host/provision/debloat_stager.hpp"
 #include "lsw/host/provision/install/no_prompt_media.hpp"
 #include "lsw/host/provision/install/post_install.hpp"
@@ -71,6 +72,13 @@ void Pipeline::start() {
     }
     started_ = true;
     QTimer::singleShot(0, this, [this] {
+        // Fail before the download rather than at the first boot, an hour later.
+        if (const auto problem = platform::KvmAccess{}.problem()) {
+            emit_failed(inputs_.iso_local_path.isEmpty() ? Step::DownloadingIso
+                                                         : Step::TrimmingImage,
+                        *problem);
+            return;
+        }
         if (inputs_.iso_local_path.isEmpty()) {
             run_download();
         } else {
@@ -418,9 +426,13 @@ void Pipeline::run_start_steady_vm() {
     Q_EMIT step_started(Step::StartingVmVirtio,
                         QStringLiteral("Starting the VM on its accel-virt display..."));
     if (services_.lifecycle().start(record_.uuid, true) != 0) {
+        const QString& why = services_.lifecycle().last_error();
         emit_failed(Step::StartingVmVirtio,
-                    QStringLiteral("libvirt would not start the VM on its steady-state "
-                                   "definition (see manager logs)"));
+                    why.isEmpty() ? QStringLiteral("libvirt would not start the VM on its "
+                                                   "steady-state definition (see manager logs)")
+                                  : QStringLiteral("libvirt would not start the VM on its "
+                                                   "steady-state definition: %1")
+                                        .arg(why));
         return;
     }
     Q_EMIT step_finished(Step::StartingVmVirtio);

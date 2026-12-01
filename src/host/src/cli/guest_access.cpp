@@ -104,7 +104,10 @@ ExitCode LocalGuestAccess::ensure(bool may_start, Output& out, QString* why) {
                                              parts_->manager_settings);
         if (starter.start(*record, std::nullopt, nullptr) != 0) {
             out.progress_done();
-            *why = QStringLiteral("Windows did not start; the manager's log says why");
+            const QString& reason = parts_->lifecycle.last_error();
+            *why = reason.isEmpty()
+                       ? QStringLiteral("Windows did not start; the manager's log says why")
+                       : QStringLiteral("Windows did not start: %1").arg(reason);
             return ExitCode::Offline;
         }
     }

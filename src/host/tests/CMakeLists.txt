@@ -468,3 +468,12 @@ target_link_libraries(lsw_host_packages_live
 target_compile_definitions(lsw_host_packages_live PRIVATE QT_NO_KEYWORDS)
 set_tests_properties(lsw_host_winget_catalog_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+add_executable(lsw_host_kvm_access_test kvm_access_test.cpp)
+target_link_libraries(lsw_host_kvm_access_test
+    PRIVATE
+        lsw_host_core
+        LSW::CompileOptions
+)
+target_compile_definitions(lsw_host_kvm_access_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_kvm_access_test COMMAND lsw_host_kvm_access_test)

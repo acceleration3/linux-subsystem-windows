@@ -65,9 +65,24 @@ int Lifecycle::fail(const char* call) {
     return -1;
 }
 
+bool Lifecycle::kvm_usable() {
+    // Without KVM libvirt refuses the definition with a firmware error that hides the cause.
+    const auto problem = kvm_.problem();
+    if (!problem) {
+        return true;
+    }
+    last_error_ = *problem;
+    LSW_ERROR("{}", last_error_.toStdString());
+    return false;
+}
+
 int Lifecycle::define_and_start(const config::VmRecord& vm, const DomainXmlInputs& inputs) {
+    last_error_.clear();
     if (!conn_.is_open()) {
         LSW_ERROR("libvirt not connected");
+        return -1;
+    }
+    if (!kvm_usable()) {
         return -1;
     }
     DomainXmlInputs filled = inputs;
@@ -92,8 +107,12 @@ int Lifecycle::define_and_start(const config::VmRecord& vm, const DomainXmlInput
 }
 
 int Lifecycle::redefine(const config::VmRecord& vm, const DomainXmlInputs& inputs) {
+    last_error_.clear();
     if (!conn_.is_open()) {
         LSW_ERROR("libvirt not connected");
+        return -1;
+    }
+    if (!kvm_usable()) {
         return -1;
     }
     DomainXmlInputs filled = inputs;
@@ -111,6 +130,7 @@ int Lifecycle::redefine(const config::VmRecord& vm, const DomainXmlInputs& input
 }
 
 int Lifecycle::start(const QUuid& uuid, bool first_boot_done) {
+    last_error_.clear();
     auto dom = lookup(uuid);
     if (!dom.valid()) {
         LSW_ERROR("start: domain {} not found", uuid.toString().toStdString());
@@ -119,6 +139,9 @@ int Lifecycle::start(const QUuid& uuid, bool first_boot_done) {
     if (::virDomainIsActive(dom.raw()) == 1) {
         LSW_DEBUG("start: the VM is already running");
         return 0;
+    }
+    if (!kvm_usable()) {
+        return -1;
     }
     if (first_boot_done) {
         eject_install_media(uuid);
