@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 namespace lsw::host::services::winget {
 
@@ -176,6 +177,14 @@ void WingetCatalog::refresh(std::function<void()> then) {
     if (then) {
         waiters_.push_back(std::move(then));
     }
+    if (!index_ && state_ != State::Loading) {
+        // The copy on disk first: a refresh that fails (no network) keeps it instead of
+        // leaving nothing.
+        state_ = State::Loading;
+        refresh_after_load_ = true;
+        load_from_disk(true);
+        return;
+    }
     if (state_ != State::Ready) {
         state_ = State::Loading;
     }
@@ -196,6 +205,7 @@ void WingetCatalog::load_from_disk(bool then_refresh) {
             [this, watcher, info = *info, then_refresh] {
                 const Extracted result = watcher->result();
                 watcher->deleteLater();
+                const bool forced = std::exchange(refresh_after_load_, false);
                 if (!result.index) {
                     LSW_WARN("packages: the cached winget index does not read ({}); fetching it "
                              "again",
@@ -206,9 +216,9 @@ void WingetCatalog::load_from_disk(bool then_refresh) {
                     return;
                 }
                 fetched_at_ = info.fetched_at;
-                const bool stale = fetched_at_.secsTo(QDateTime::currentDateTimeUtc()) >
-                                   static_cast<qint64>(max_age_.count());
-                if (then_refresh && stale && wait_for_refresh_ && !fetching_) {
+                const bool stale = forced || fetched_at_.secsTo(QDateTime::currentDateTimeUtc()) >
+                                                 static_cast<qint64>(max_age_.count());
+                if (then_refresh && stale && (wait_for_refresh_ || forced) && !fetching_) {
                     // Kept for a failed or 304 answer; the waiters run when the fetch ends.
                     index_ = result.index;
                     fetch_index();
@@ -243,6 +253,7 @@ void WingetCatalog::fetch_index() {
         QUrl(QString::fromLatin1(kCdn) + QStringLiteral("source2.msix")), headers, this,
         [this, info](const WebFetcher::Response& response) {
             if (response.status == 304 && info) {
+                error_.clear();
                 SourceInfo fresh = *info;
                 fresh.fetched_at = QDateTime::currentDateTimeUtc();
                 write_source(fresh);
@@ -265,8 +276,9 @@ void WingetCatalog::fetch_index() {
                               .arg(response.status);
                 LSW_WARN("packages: winget's index was not fetched: {}", why.toStdString());
                 fetching_ = false;
+                // With an index in hand it stays Ready; the error says the refresh failed.
+                error_ = why;
                 if (!index_) {
-                    error_ = why;
                     fetched_at_ = QDateTime::currentDateTimeUtc();
                 }
                 settle();

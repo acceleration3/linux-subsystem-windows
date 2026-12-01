@@ -10,6 +10,10 @@ namespace lsw::host::link {
 class AgentRpcClient;
 }
 
+namespace lsw::host::config {
+struct VmRecord;
+}
+
 namespace lsw::host::cli {
 
 // "Windows runs and its agent answers", for any area that needs the guest. The local
@@ -51,6 +55,8 @@ public:
 private:
     struct Parts;
     [[nodiscard]] bool answers(std::chrono::milliseconds timeout);
+    // libvirt's lsw domain, looked up once; nullptr when there is none (or no libvirt).
+    [[nodiscard]] const config::VmRecord* record();
 
     std::unique_ptr<Parts> parts_;
     std::chrono::seconds wait_limit_{std::chrono::minutes(5)};

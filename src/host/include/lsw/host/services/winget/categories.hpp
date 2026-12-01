@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QLocale>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -39,6 +40,12 @@ public:
     }
 
     [[nodiscard]] static QStringList keys_of(CategoryMask mask);
+
+    // Whether a tag is written in the script of locale's language (浏览器 is not, in English):
+    // Latin letters, digits and signs read in every language, a language's own letters in it.
+    // Tags in other scripts still map to categories and still match a search; front ends only
+    // leave them out of what they list.
+    [[nodiscard]] static bool readable_in(const QString& tag, const QLocale& locale);
 };
 
 }  // namespace lsw::host::services::winget

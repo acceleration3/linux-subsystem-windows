@@ -640,6 +640,12 @@ std::shared_ptr<FakeFetcher> fixture_cdn() {
         fixture(QStringLiteral("voidtools.Everything.versionData.mszyml")));
     web->answer_file(cdn + QStringLiteral("manifests/v/voidtools/Everything/1.4.1.1032/16cd"),
                      fixture(QStringLiteral("voidtools.Everything.manifest.yaml")));
+    web->answer_file(
+        cdn + QStringLiteral(
+                  "packages/Mozilla.Firefox.DeveloperEdition/a5e25d3f/versionData.mszyml"),
+        fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/m/Mozilla/Firefox/DeveloperEdition/162.0/3590"),
+                     fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.manifest.yaml")));
     lsw::host::services::winget::WebFetcher::Response icon;
     icon.status = 200;
     icon.body = tiny_png();
@@ -748,6 +754,62 @@ void host_catalog_tests(QTemporaryDir& dir) {
         [&](auto done) { service.tags(QStringLiteral("browsers"), 5, done); });
     check(tags && tags->ok() && !tags->value.isEmpty() && tags->value.size() <= 5,
           "a category's tags");
+    tags = await<QVector<Count>>(
+        [&](auto done) { service.tags(QStringLiteral("browsers"), 0, done); });
+    check(tags && tags->ok() &&
+              std::all_of(tags->value.begin(), tags->value.end(),
+                          [](const Count& t) { return PackagesService::readable_tag(t.name); }),
+          "the tags listed are in the UI's script");
+    auto all_tags = await<QVector<Count>>(
+        [&](auto done) { service.tags(QStringLiteral("browsers"), 0, true, done); });
+    check(all_tags && all_tags->ok() && tags && all_tags->value.size() > tags->value.size() &&
+              std::any_of(all_tags->value.begin(), all_tags->value.end(),
+                          [](const Count& t) { return t.name == QStringLiteral("浏览器"); }),
+          "every script when asked");
+    query = {};
+    query.category = QStringLiteral("browsers");
+    query.tag = QStringLiteral("浏览器");
+    page = await<PackagesService::BrowsePage>([&](auto done) { service.browse(query, done); });
+    check(page && page->ok() && page->value.total > 0, "a hidden tag still browses");
+
+    check(PackagesService::build_label(QStringLiteral("de")) == QStringLiteral("German") &&
+              PackagesService::build_label(QStringLiteral("pt-BR")) ==
+                  QStringLiteral("Portuguese (Brazil)") &&
+              PackagesService::build_label(QStringLiteral("MSIX")) ==
+                  QStringLiteral("MSIX package") &&
+              PackagesService::build_label(QStringLiteral("64-bit")) == QStringLiteral("64-bit") &&
+              PackagesService::build_label(QStringLiteral("ca-valencia")).startsWith("Catalan"),
+          "builds read as people say them");
+    const auto dev_row = service.browse_row(QStringLiteral("Mozilla.Firefox.DeveloperEdition"));
+    check(dev_row && dev_row->name == QStringLiteral("Firefox Developer Edition") &&
+              dev_row->build == QStringLiteral("en-US") && dev_row->builds == 3 &&
+              dev_row->to_json().at("builds") == 3,
+          "a Browse row names the package without its build and counts the others");
+    auto dev = await<pkg::Details>([&](auto done) {
+        service.show(QStringLiteral("Mozilla.Firefox.DeveloperEdition"), {}, false, done);
+    });
+    check(dev && dev->ok() && dev->value.name == QStringLiteral("Firefox Developer Edition") &&
+              dev->value.build == QStringLiteral("en-US") && dev->value.builds.size() == 4 &&
+              dev->value.builds[3].id == QStringLiteral("Mozilla.Firefox.DeveloperEdition.de"),
+          "details list the package's builds");
+    if (dev && dev->ok()) {
+        const auto back = pkg::Details::from_json(dev->value.to_json());
+        check(back.builds.size() == 4 && back.build == QStringLiteral("en-US") &&
+                  back.builds[2].build == QStringLiteral("af"),
+              "and carry them through JSON");
+    }
+    PackagesService::SearchQuery firefoxes;
+    firefoxes.query = QStringLiteral("firefox");
+    auto hits =
+        await<QVector<pkg::SearchHit>>([&](auto done) { service.search(firefoxes, done); });
+    check(hits && hits->ok() &&
+              std::none_of(hits->value.begin(), hits->value.end(),
+                           [](const pkg::SearchHit& h) {
+                               return h.id.startsWith(
+                                          QStringLiteral("Mozilla.Firefox.DeveloperEdition.")) ||
+                                      h.name.endsWith(QStringLiteral("(en-US)"));
+                           }),
+          "search all of winget shows each package once, without its build in its name");
 
     PackagesService::FindQuery find;
     find.query = QStringLiteral("everything");

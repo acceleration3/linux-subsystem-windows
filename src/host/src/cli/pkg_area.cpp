@@ -168,7 +168,9 @@ public:
     ExitCode run();
 
 private:
-    ExitCode connect();
+    // Starts Windows when it may and waits for it. On failure, with --json, the error is the
+    // document, unless the command writes its own.
+    ExitCode connect(bool document_failure = true);
     // Runs start without Windows first; when only Windows can answer (Offline) and the command
     // may start it, starts it and runs start again.
     template<typename T>
@@ -213,13 +215,18 @@ private:
     Context& ctx_;
     Output& out_;
     PackagesService& service_;
+    QString windows_error_;
 };
 
-ExitCode Session::connect() {
+ExitCode Session::connect(bool document_failure) {
     QString why;
     const ExitCode code = ctx_.guest.ensure(!inv_.no_start, out_, &why);
     if (code != ExitCode::Done) {
         out_.error(why, inv_.no_start ? QString{} : hint_of(Failure::Offline));
+        if (document_failure) {
+            out_.document({{"error", why.toStdString()}});
+        }
+        windows_error_ = why;
         return code;
     }
     service_.set_online(true, false);
@@ -329,12 +336,20 @@ ExitCode Session::sources() {
                     index.value.fetched_at.isValid()
                         ? index.value.fetched_at.toLocalTime().toString(Qt::ISODate)
                         : QStringLiteral("never"),
-                    index.ok() ? QStringLiteral("%1 packages · checked %2")
-                                     .arg(index.value.packages)
-                                     .arg(age(index.value.fetched_at))
-                               : index.error});
+                    !index.ok() ? index.error
+                    : index.value.error.isEmpty()
+                        ? QStringLiteral("%1 packages · checked %2")
+                              .arg(index.value.packages)
+                              .arg(age(index.value.fetched_at))
+                        // The copy kept when a refresh failed: say so.
+                        : QStringLiteral("%1 packages · checked %2 · not refreshed: %3")
+                              .arg(index.value.packages)
+                              .arg(age(index.value.fetched_at), index.value.error)});
     json doc = {{"index", index.value.to_json()}, {"sources", json::array()}};
-    const ExitCode code = connect();
+    const ExitCode code = connect(false);
+    if (code != ExitCode::Done) {
+        doc["error"] = windows_error_.toStdString();
+    }
     if (code == ExitCode::Done) {
         if (refresh) {
             out_.progress(QStringLiteral("Refreshing winget's sources in Windows…"));
@@ -491,6 +506,21 @@ ExitCode Session::show() {
     }
     add(QStringLiteral("Release notes"), d.release_notes_url);
     add(QStringLiteral("Tags"), d.tags.join(QStringLiteral(", ")));
+    if (d.builds.size() > 1) {
+        add(QStringLiteral("Build"), d.build.isEmpty() ? QStringLiteral("standard")
+                                                       : PackagesService::build_label(d.build));
+        QStringList others;
+        for (const auto& build : d.builds) {
+            if (build.id.compare(d.id, Qt::CaseInsensitive) != 0) {
+                others << build.id;
+            }
+        }
+        add(QStringLiteral("Other builds"),
+            others.size() <= 6 ? others.join(QStringLiteral(", "))
+                               : QStringLiteral("%1, … %2 in all (--json lists them)")
+                                     .arg(others.mid(0, 4).join(QStringLiteral(", ")))
+                                     .arg(others.size()));
+    }
     add(QStringLiteral("Versions"), d.versions.join(QStringLiteral(" ")));
     out_.table({QString{}, QString{}}, rows);
     if (!d.description.isEmpty()) {
@@ -1078,7 +1108,10 @@ ExitCode Session::browse() {
     out_.document(page.to_json());
     QVector<QStringList> rows;
     for (const auto& row : page.rows) {
-        QStringList cells{row.id, row.name, row.publisher, row.version};
+        QStringList cells{row.id,
+                          row.builds > 0 ? QStringLiteral("%1 (+%2 builds)").arg(row.name).arg(row.builds)
+                                         : row.name,
+                          row.publisher, row.version};
         if (query.sort == PackagesService::Sort::Released) {
             cells << (row.release_date.isEmpty() ? QStringLiteral("-") : row.release_date);
         }
@@ -1153,7 +1186,10 @@ ExitCode Session::tags() {
         return ExitCode::Usage;
     }
     const auto reply = wait<QVector<PackagesService::Count>>(
-        [&](auto done) { service_.tags(inv_.args.value(0), count, done); });
+        [&](auto done) {
+            service_.tags(inv_.args.value(0), count, inv_.flag(QStringLiteral("all-scripts")),
+                          done);
+        });
     if (!reply.ok()) {
         return report(out_, reply);
     }
@@ -1307,7 +1343,8 @@ QVector<CommandSpec> PkgArea::commands() const {
           opt("sort", "name|publisher|released",
               "The order; released reads each manifest, so it takes at most 200 packages."),
           opt("page", "N", "Page N (1)."), opt("count", "N", "N packages a page (60)."),
-          opt("variants", "", "Also list every language and packaging build.")},
+          opt("variants", "", "Also list every language and installer build of a package on "
+                              "its own line; without it a package's builds fold into it.")},
          0,
          1},
         {QStringLiteral("categories"),
@@ -1324,8 +1361,11 @@ QVector<CommandSpec> PkgArea::commands() const {
          1},
         {QStringLiteral("tags"),
          QStringLiteral("[<category>]"),
-         QStringLiteral("The tags used most in a category, or in all of winget."),
-         {opt("count", "N", "At most N (30).")},
+         QStringLiteral("The tags used most in a category, or in all of winget, spellings that "
+                        "differ only by dashes counted as one; tags in another script than "
+                        "English's are left out, though --tag still takes them."),
+         {opt("count", "N", "At most N (30)."),
+          opt("all-scripts", "", "Also list tags written in other scripts (浏览器).")},
          0,
          1},
         {QStringLiteral("logo"),

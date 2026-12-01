@@ -25,6 +25,16 @@ struct IndexEntry {
     // One build of another package: Mozilla.Firefox.de, "Mozilla Firefox (de)", or
     // Google.Chrome.EXE, "Google Chrome (EXE)". Browse counts and lists the package once.
     bool variant = false;
+    // For a variant, the id of the package it is a build of; empty for every other package.
+    QString base;
+    // The build a package is, when its id or name says: "de", "MSIX", "64-bit", or "en-US" for
+    // Mozilla.Firefox, "Mozilla Firefox (en-US)". Empty for the rest.
+    QString build;
+    // The name without its build: "Mozilla Firefox" for "Mozilla Firefox (en-US)"; the name
+    // itself for the rest. What Browse, search and the queue show.
+    QString title;
+    // How many variants the package heads.
+    int builds = 0;
 };
 
 // winget's source index (Public/index.db of source2.msix, schema 2), read into memory once: the
@@ -63,6 +73,17 @@ public:
 
     [[nodiscard]] const QString& tag_name(int index) const { return tags_[index]; }
 
+    // The package a variant is a build of, else the package itself.
+    [[nodiscard]] const IndexEntry& head_of(const IndexEntry& entry) const;
+
+    // A family's packages: its head first, then its variants by build.
+    [[nodiscard]] QVector<const IndexEntry*> family(const IndexEntry& entry) const;
+
+    // The build a word in a package's id and name is: a language tag (de, en-US, ca-valencia),
+    // an installer kind (EXE, MSI, MSIX, AppX, Portable) or an architecture (x64, 64-bit,
+    // arm64). Channels (Beta, Nightly, EAP) are products of their own, not builds.
+    [[nodiscard]] static bool build_word(const QString& word);
+
     [[nodiscard]] QStringList tag_names(const IndexEntry& entry) const;
 
     // Every word of query must match the id, name, moniker, a tag or a command; the best
@@ -78,7 +99,8 @@ public:
     // Publishers with their package counts, most first, names containing needle.
     [[nodiscard]] QVector<Count> publishers(const QString& needle = {}) const;
 
-    // The tags of the packages filter lets through, most used first.
+    // The tags of the packages filter lets through, most used first, the spellings of one
+    // (web-browser, webbrowser) counted once under the most used.
     [[nodiscard]] QVector<Count> top_tags(const Filter& filter, int limit) const;
 
     // The publisher key as the index spells it (Mozilla for mozilla), empty when unknown.
@@ -88,11 +110,18 @@ public:
 
 private:
     [[nodiscard]] bool passes(const IndexEntry& entry, const Filter& filter, int tag) const;
+    void group_builds();
+    void group_spellings();
+    // The tag id that stands for all spellings of tag, -1 for a tag no package has.
+    [[nodiscard]] int spelling_of(const QString& tag) const;
 
     QVector<IndexEntry> entries_;
     QStringList tags_;
     QHash<QString, int> by_id_;
     QHash<QString, int> tag_ids_;
+    QHash<QString, QVector<int>> variants_;
+    // For each tag, the most used tag spelled the same but for its dashes.
+    QVector<int> spelling_;
     QString written_at_;
 };
 

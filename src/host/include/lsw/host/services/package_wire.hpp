@@ -106,6 +106,17 @@ struct Details {
     // Where the details came from: "windows" (the agent's winget show) or "index" (the host).
     QString origin;
 
+    // One package of a family of builds: Mozilla.Firefox.de, build "de".
+    struct Build {
+        QString id;
+        QString build;
+    };
+
+    // From the host's index: the build this package is ("de", "MSIX", "en-US"), and every
+    // package of its family, the head first. Empty for a package without builds.
+    QString build;
+    QVector<Build> builds;
+
     [[nodiscard]] static Details from_json(const nlohmann::json& body);
     [[nodiscard]] nlohmann::json to_json() const;
 };

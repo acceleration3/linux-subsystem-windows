@@ -1,6 +1,7 @@
 #include "lsw/host/services/winget/categories.hpp"
 
 #include <QHash>
+#include <algorithm>
 #include <QRegularExpression>
 #include <initializer_list>
 
@@ -1085,6 +1086,50 @@ QStringList Categories::keys_of(CategoryMask mask) {
         }
     }
     return out;
+}
+
+bool Categories::readable_in(const QString& tag, const QLocale& locale) {
+    QList<QChar::Script> own;
+    switch (locale.script()) {
+    case QLocale::CyrillicScript:
+        own = {QChar::Script_Cyrillic};
+        break;
+    case QLocale::GreekScript:
+        own = {QChar::Script_Greek};
+        break;
+    case QLocale::ArabicScript:
+        own = {QChar::Script_Arabic};
+        break;
+    case QLocale::HebrewScript:
+        own = {QChar::Script_Hebrew};
+        break;
+    case QLocale::ThaiScript:
+        own = {QChar::Script_Thai};
+        break;
+    case QLocale::DevanagariScript:
+        own = {QChar::Script_Devanagari};
+        break;
+    case QLocale::SimplifiedHanScript:
+    case QLocale::TraditionalHanScript:
+    case QLocale::HanScript:
+        own = {QChar::Script_Han};
+        break;
+    case QLocale::JapaneseScript:
+        own = {QChar::Script_Han, QChar::Script_Hiragana, QChar::Script_Katakana};
+        break;
+    case QLocale::KoreanScript:
+    case QLocale::HangulScript:
+        own = {QChar::Script_Hangul, QChar::Script_Han};
+        break;
+    default:
+        break;
+    }
+    const QList<uint> points = tag.toUcs4();
+    return std::all_of(points.begin(), points.end(), [&own](uint point) {
+        const QChar::Script script = QChar::script(point);
+        return script == QChar::Script_Latin || script == QChar::Script_Common ||
+               script == QChar::Script_Inherited || own.contains(script);
+    });
 }
 
 }  // namespace lsw::host::services::winget

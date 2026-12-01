@@ -3,6 +3,7 @@
 #include <QAtomicInt>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -48,7 +49,7 @@ int score_word(const IndexEntry& entry, const QStringList& tags, const QString& 
     if (same(entry.id, word)) {
         return set("id", 100);
     }
-    if (same(entry.name, word)) {
+    if (same(entry.name, word) || same(entry.title, word)) {
         return set("name", 95);
     }
     if (!entry.moniker.isEmpty() && same(entry.moniker, word)) {
@@ -95,7 +96,159 @@ int score_word(const IndexEntry& entry, const QStringList& tags, const QString& 
     return 0;
 }
 
+// The word in a name's last parentheses, "de" for "Mozilla Firefox (de)"; empty for none.
+QString trailing_word(const QString& name, QString* rest = nullptr) {
+    const QString trimmed = name.trimmed();
+    if (!trimmed.endsWith(QLatin1Char(')'))) {
+        return {};
+    }
+    const qsizetype open = trimmed.lastIndexOf(QLatin1Char('('));
+    if (open <= 0) {
+        return {};
+    }
+    if (rest != nullptr) {
+        *rest = trimmed.left(open).trimmed();
+    }
+    return trimmed.mid(open + 1, trimmed.size() - open - 2).trimmed();
+}
+
+bool is_language_tag(const QString& word) {
+    static const QRegularExpression pattern(
+        QStringLiteral("^[a-z]{2,3}(-([A-Z]{2}|[A-Z][a-z]{3}|[0-9]{3}|[a-z]{4,8}))*$"));
+    return pattern.match(word).hasMatch();
+}
+
+// x64 and 64-bit are one build, as are x86 and 32-bit.
+QString build_key(const QString& word) {
+    const QString lower = word.toLower();
+    if (lower == QLatin1String("x64") || lower == QLatin1String("64-bit") ||
+        lower == QLatin1String("amd64") || lower == QLatin1String("win64")) {
+        return QStringLiteral("x64");
+    }
+    if (lower == QLatin1String("x86") || lower == QLatin1String("32-bit") ||
+        lower == QLatin1String("win32")) {
+        return QStringLiteral("x86");
+    }
+    return lower;
+}
+
+// Which package of a family without a head leads it: the 64-bit build, else English, else
+// an installer before a portable copy.
+int lead_rank(const QString& build) {
+    static const QStringList order{QStringLiteral("x64"), QStringLiteral("en-us"),
+                                   QStringLiteral("msi"), QStringLiteral("exe")};
+    const qsizetype at = order.indexOf(build_key(build));
+    return at < 0 ? static_cast<int>(order.size()) : static_cast<int>(at);
+}
+
 }  // namespace
+
+bool Index::build_word(const QString& word) {
+    static const QStringList kinds{
+        QStringLiteral("exe"),   QStringLiteral("msi"),    QStringLiteral("msix"),
+        QStringLiteral("appx"),  QStringLiteral("portable"), QStringLiteral("zip"),
+        QStringLiteral("x64"),   QStringLiteral("x86"),    QStringLiteral("arm64"),
+        QStringLiteral("arm"),   QStringLiteral("64-bit"), QStringLiteral("32-bit"),
+        QStringLiteral("amd64"), QStringLiteral("win64"),  QStringLiteral("win32")};
+    // Short words that look like a language but name an edition or a channel.
+    static const QStringList editions{QStringLiteral("dev"), QStringLiteral("pro"),
+                                      QStringLiteral("lts"), QStringLiteral("rc"),
+                                      QStringLiteral("ce"),  QStringLiteral("ee"),
+                                      QStringLiteral("se"),  QStringLiteral("eap")};
+    return kinds.contains(word.toLower()) ||
+           (is_language_tag(word) && !editions.contains(word));
+}
+
+void Index::group_spellings() {
+    QVector<int> uses(static_cast<int>(tags_.size()), 0);
+    for (const auto& entry : entries_) {
+        for (const int tag : entry.tags) {
+            ++uses[tag];
+        }
+    }
+    QHash<QString, int> best;
+    for (int tag = 0; tag < tags_.size(); ++tag) {
+        const QString key = QString(tags_[tag]).remove(QLatin1Char('-'));
+        const auto it = best.constFind(key);
+        if (it == best.constEnd() || uses[tag] > uses[*it]) {
+            best.insert(key, tag);
+        }
+    }
+    spelling_.resize(tags_.size());
+    for (int tag = 0; tag < tags_.size(); ++tag) {
+        spelling_[tag] = best.value(QString(tags_[tag]).remove(QLatin1Char('-')), tag);
+    }
+}
+
+void Index::group_builds() {
+    struct Candidate {
+        int row;
+        QString build;
+    };
+    // Packages whose id ends in a build their name repeats, by the id before that build.
+    QHash<QString, QVector<Candidate>> families;
+    for (int i = 0; i < entries_.size(); ++i) {
+        const IndexEntry& entry = entries_[i];
+        const qsizetype dot = entry.id.lastIndexOf(QLatin1Char('.'));
+        if (dot <= 0) {
+            continue;
+        }
+        const QString suffix = entry.id.mid(dot + 1);
+        const QString word = trailing_word(entry.name);
+        if (word.isEmpty() || !build_word(suffix) || !build_word(word) ||
+            build_key(suffix) != build_key(word)) {
+            continue;
+        }
+        families[entry.id.left(dot).toLower()].push_back({i, word});
+    }
+    for (auto it = families.begin(); it != families.end(); ++it) {
+        auto& members = it.value();
+        int head = by_id_.value(it.key(), -1);
+        if (head < 0) {
+            // Builds without a package of their own name: the likeliest one leads.
+            if (members.size() < 2) {
+                continue;
+            }
+            const auto lead = std::min_element(
+                members.begin(), members.end(), [this](const Candidate& a, const Candidate& b) {
+                    const int ra = lead_rank(a.build);
+                    const int rb = lead_rank(b.build);
+                    return ra != rb ? ra < rb
+                                    : entries_[a.row].id.compare(entries_[b.row].id,
+                                                                 Qt::CaseInsensitive) < 0;
+                });
+            head = lead->row;
+            entries_[head].build = lead->build;
+            members.erase(lead);
+        } else {
+            // The head's name may carry its own build: "Mozilla Firefox (en-US)".
+            const QString word = trailing_word(entries_[head].name);
+            if (build_word(word)) {
+                entries_[head].build = word;
+            }
+        }
+        IndexEntry& lead = entries_[head];
+        lead.builds = static_cast<int>(members.size());
+        for (const auto& member : members) {
+            IndexEntry& variant = entries_[member.row];
+            variant.variant = true;
+            variant.base = lead.id;
+            variant.build = member.build;
+        }
+    }
+    // Any name that ends in its build drops it: "Mozilla Firefox (en-US)" is Mozilla Firefox
+    // whether or not the index has its other languages.
+    for (auto& entry : entries_) {
+        QString rest;
+        const QString word = trailing_word(entry.name, &rest);
+        if (entry.build.isEmpty() && build_word(word)) {
+            entry.build = word;
+        }
+        entry.title = !entry.build.isEmpty() && !rest.isEmpty() && word == entry.build
+                          ? rest
+                          : entry.name;
+    }
+}
 
 std::shared_ptr<const Index> Index::load(const QString& path, QString* error) {
     const auto fail = [error](const QString& why) -> std::shared_ptr<const Index> {
@@ -238,23 +391,30 @@ std::shared_ptr<const Index> Index::load(const QString& path, QString* error) {
         for (const int tag : entry.tags) {
             entry.categories |= Categories::of_tag(index->tags_[tag]);
         }
-        const qsizetype dot = entry.id.lastIndexOf(QLatin1Char('.'));
-        if (dot > 0) {
-            const QString suffix = entry.id.mid(dot + 1);
-            const QString base = entry.id.left(dot).toLower();
-            entry.variant = index->by_id_.contains(base) &&
-                            entry.name.endsWith(QLatin1Char('(') + suffix + QLatin1Char(')'),
-                                                Qt::CaseInsensitive);
-        }
     }
+    index->group_spellings();
+    index->group_builds();
     std::sort(index->entries_.begin(), index->entries_.end(),
               [](const IndexEntry& a, const IndexEntry& b) {
-                  const int by_name = a.name.compare(b.name, Qt::CaseInsensitive);
+                  const int by_name = a.title.compare(b.title, Qt::CaseInsensitive);
                   return by_name != 0 ? by_name < 0 : a.id.compare(b.id, Qt::CaseInsensitive) < 0;
               });
     index->by_id_.clear();
     for (int i = 0; i < index->entries_.size(); ++i) {
         index->by_id_.insert(index->entries_[i].id.toLower(), i);
+        if (index->entries_[i].variant) {
+            index->variants_[index->entries_[i].base.toLower()].push_back(i);
+        }
+    }
+    for (auto& rows : index->variants_) {
+        // Installers and architectures first, then the languages.
+        std::sort(rows.begin(), rows.end(), [&index](int a, int b) {
+            const QString& x = index->entries_[a].build;
+            const QString& y = index->entries_[b].build;
+            const bool xl = is_language_tag(x);
+            const bool yl = is_language_tag(y);
+            return xl != yl ? yl : x.compare(y, Qt::CaseInsensitive) < 0;
+        });
     }
     return index;
 }
@@ -262,6 +422,23 @@ std::shared_ptr<const Index> Index::load(const QString& path, QString* error) {
 const IndexEntry* Index::find(const QString& id) const {
     const auto it = by_id_.constFind(id.toLower());
     return it == by_id_.constEnd() ? nullptr : &entries_[*it];
+}
+
+const IndexEntry& Index::head_of(const IndexEntry& entry) const {
+    if (!entry.variant) {
+        return entry;
+    }
+    const IndexEntry* head = find(entry.base);
+    return head != nullptr ? *head : entry;
+}
+
+QVector<const IndexEntry*> Index::family(const IndexEntry& entry) const {
+    const IndexEntry& head = head_of(entry);
+    QVector<const IndexEntry*> out{&head};
+    for (const int row : variants_.value(head.id.toLower())) {
+        out.push_back(&entries_[row]);
+    }
+    return out;
 }
 
 QStringList Index::tag_names(const IndexEntry& entry) const {
@@ -281,12 +458,13 @@ QVector<Index::Hit> Index::search(const QString& query, bool exact, int count) c
     const QString whole = query.trimmed();
     for (const auto& entry : entries_) {
         if (exact) {
-            if (same(entry.id, whole) || same(entry.name, whole) ||
+            const bool named = same(entry.name, whole) || same(entry.title, whole);
+            if (same(entry.id, whole) || named ||
                 (!entry.moniker.isEmpty() && same(entry.moniker, whole))) {
                 hits.push_back({&entry,
-                                same(entry.id, whole)     ? QStringLiteral("id")
-                                : same(entry.name, whole) ? QStringLiteral("name")
-                                                          : QStringLiteral("moniker"),
+                                same(entry.id, whole) ? QStringLiteral("id")
+                                : named               ? QStringLiteral("name")
+                                                      : QStringLiteral("moniker"),
                                 100});
             }
             continue;
@@ -310,15 +488,31 @@ QVector<Index::Hit> Index::search(const QString& query, bool exact, int count) c
         if (!all) {
             continue;
         }
-        if (words.size() > 1 && same(entry.name, whole)) {
+        if (words.size() > 1 && (same(entry.name, whole) || same(entry.title, whole))) {
             total += 100;
             first_match = QStringLiteral("name");
         }
-        if (entry.variant) {
-            total -= 20;
-        }
         hits.push_back({&entry, first_match, total});
     }
+    // A build stands for its package, unless the query is the build's own id.
+    QHash<const IndexEntry*, int> at;
+    QVector<Hit> folded;
+    folded.reserve(hits.size());
+    for (auto& hit : hits) {
+        if (hit.entry->variant && !same(hit.entry->id, whole) && !same(hit.entry->name, whole)) {
+            hit.entry = &head_of(*hit.entry);
+            hit.score -= 20;
+        }
+        const auto seen = at.constFind(hit.entry);
+        if (seen == at.constEnd()) {
+            at.insert(hit.entry, static_cast<int>(folded.size()));
+            folded.push_back(hit);
+        } else if (hit.score > folded[*seen].score) {
+            folded[*seen].score = hit.score;
+            folded[*seen].match = hit.match;
+        }
+    }
+    hits = std::move(folded);
     std::stable_sort(hits.begin(), hits.end(),
                      [](const Hit& a, const Hit& b) { return a.score > b.score; });
     if (count > 0 && hits.size() > count) {
@@ -334,7 +528,9 @@ bool Index::passes(const IndexEntry& entry, const Filter& filter, int tag) const
     if (filter.category >= 0 && (entry.categories & Categories::bit(filter.category)) == 0) {
         return false;
     }
-    if (!filter.tag.isEmpty() && (tag < 0 || !entry.tags.contains(tag))) {
+    if (!filter.tag.isEmpty() &&
+        (tag < 0 || std::none_of(entry.tags.begin(), entry.tags.end(),
+                                 [this, tag](int t) { return spelling_[t] == tag; }))) {
         return false;
     }
     if (!filter.publisher.isEmpty() && !same(entry.publisher, filter.publisher)) {
@@ -343,11 +539,15 @@ bool Index::passes(const IndexEntry& entry, const Filter& filter, int tag) const
     return filter.letter.isEmpty() || letter_of(entry.name) == filter.letter.toUpper();
 }
 
+int Index::spelling_of(const QString& tag) const {
+    const int id = tag_ids_.value(Categories::normalize_tag(tag), -1);
+    return id < 0 ? -1 : spelling_[id];
+}
+
 QVector<const IndexEntry*> Index::filter(const Filter& filter) const {
-    const int tag =
-        filter.tag.isEmpty() ? -1 : tag_ids_.value(Categories::normalize_tag(filter.tag), -2);
+    const int tag = filter.tag.isEmpty() ? -1 : spelling_of(filter.tag);
     QVector<const IndexEntry*> out;
-    if (tag == -2) {
+    if (!filter.tag.isEmpty() && tag < 0) {
         return out;
     }
     for (const auto& entry : entries_) {
@@ -400,14 +600,20 @@ QVector<Index::Count> Index::publishers(const QString& needle) const {
 }
 
 QVector<Index::Count> Index::top_tags(const Filter& filter, int limit) const {
+    // Spellings of one tag (web-browser, webbrowser) count once, under the most used one.
     QHash<int, int> counts;
+    QVector<int> seen;
     for (const IndexEntry* entry : this->filter(filter)) {
+        seen.clear();
         for (const int tag : entry->tags) {
-            ++counts[tag];
+            const int spelling = spelling_[tag];
+            if (!seen.contains(spelling)) {
+                seen.push_back(spelling);
+                ++counts[spelling];
+            }
         }
     }
-    const int chosen =
-        filter.tag.isEmpty() ? -1 : tag_ids_.value(Categories::normalize_tag(filter.tag), -1);
+    const int chosen = filter.tag.isEmpty() ? -1 : spelling_of(filter.tag);
     QVector<Count> out;
     for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
         if (it.key() != chosen && it.value() > 1) {

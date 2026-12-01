@@ -401,10 +401,15 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
             s.publishers(text(args, "filter"), args.value("count", 50),
                          answering<QVector<PackagesService::Count>>(std::move(answer), counts));
         });
-    add("pkg_tags", "The tags used most in a category, or in all of winget (lsw pkg tags).",
-        schema({{"category", kind("string")}, {"count", kind("integer")}}),
+    add("pkg_tags",
+        "The tags used most in a category, or in all of winget, spellings that differ only by "
+        "dashes counted as one; tags in another script than English's only with all_scripts "
+        "(lsw pkg tags).",
+        schema({{"category", kind("string")},
+                {"count", kind("integer")},
+                {"all_scripts", kind("boolean")}}),
         [counts](PackagesService& s, const json& args, Answer answer) {
-            s.tags(text(args, "category"), args.value("count", 30),
+            s.tags(text(args, "category"), args.value("count", 30), flag(args, "all_scripts"),
                    answering<QVector<PackagesService::Count>>(std::move(answer), counts));
         });
     add("pkg_logo",

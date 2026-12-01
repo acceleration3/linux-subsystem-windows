@@ -6,6 +6,7 @@
 #include "lsw/host/link/agent_reply.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/services/guest_starter.hpp"
+#include "lsw/host/vm/domain_importer.hpp"
 #include "lsw/host/vm/libvirt_connection.hpp"
 #include "lsw/host/vm/lifecycle.hpp"
 #include "lsw/linkproto/commands.hpp"
@@ -26,12 +27,26 @@ struct LocalGuestAccess::Parts {
     vm::Lifecycle lifecycle{libvirt};
     link::AgentRpcClient rpc;
     bool libvirt_open = false;
+    bool looked_up = false;
 };
 
-LocalGuestAccess::LocalGuestAccess() : parts_(std::make_unique<Parts>()) {
-    if (const config::VmRecord* record = parts_->vms.primary()) {
-        parts_->rpc.set_target(record->vsock_cid, linkproto::kAgentTcpPort);
+LocalGuestAccess::LocalGuestAccess() : parts_(std::make_unique<Parts>()) {}
+
+const config::VmRecord* LocalGuestAccess::record() {
+    // The VM is libvirt's lsw domain, as the manager finds it at start. Looked up on the first
+    // command that needs Windows, so the ones that do not never open libvirt.
+    if (parts_->vms.primary() == nullptr && !parts_->looked_up) {
+        parts_->looked_up = true;
+        parts_->libvirt_open = parts_->libvirt.open() == 0;
+        if (parts_->libvirt_open) {
+            (void)vm::DomainImporter::import_existing(parts_->libvirt, parts_->settings,
+                                                      parts_->vms);
+        }
+        if (const config::VmRecord* found = parts_->vms.primary()) {
+            parts_->rpc.set_target(found->vsock_cid, linkproto::kAgentTcpPort);
+        }
     }
+    return parts_->vms.primary();
 }
 
 LocalGuestAccess::~LocalGuestAccess() = default;
@@ -50,7 +65,7 @@ QString LocalGuestAccess::cache_dir() const {
 
 bool LocalGuestAccess::answers_now() {
     using namespace std::chrono_literals;
-    return parts_->vms.primary() != nullptr && answers(2s);
+    return record() != nullptr && answers(2s);
 }
 
 QString LocalGuestAccess::guest_user() const {
@@ -63,7 +78,7 @@ bool LocalGuestAccess::answers(std::chrono::milliseconds timeout) {
 
 ExitCode LocalGuestAccess::ensure(bool may_start, Output& out, QString* why) {
     using namespace std::chrono_literals;
-    const config::VmRecord* record = parts_->vms.primary();
+    const config::VmRecord* record = this->record();
     if (record == nullptr) {
         *why = QStringLiteral("LSW has no Windows yet; open the manager to install it");
         return ExitCode::Offline;

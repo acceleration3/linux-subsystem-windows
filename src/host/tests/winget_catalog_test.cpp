@@ -252,6 +252,110 @@ std::shared_ptr<const Index> fixture_index(QTemporaryDir& temp) {
     return Index::load(QDir(out).filePath(QStringLiteral("Public/index.db")), &why);
 }
 
+// Language and installer builds fold into the package they are builds of: one card, one search
+// hit, its name without the build, the builds listed in order.
+void build_tests(const Index& index) {
+    check(Index::build_word(QStringLiteral("de")) && Index::build_word(QStringLiteral("en-US")) &&
+              Index::build_word(QStringLiteral("ca-valencia")) &&
+              Index::build_word(QStringLiteral("MSIX")) &&
+              Index::build_word(QStringLiteral("64-bit")) &&
+              Index::build_word(QStringLiteral("arm64")),
+          "languages, installers and architectures are builds");
+    check(!Index::build_word(QStringLiteral("Beta")) && !Index::build_word(QStringLiteral("EAP")) &&
+              !Index::build_word(QStringLiteral("dev")) &&
+              !Index::build_word(QStringLiteral("Nightly")),
+          "channels and editions are not");
+    const IndexEntry* firefox = index.find(QStringLiteral("Mozilla.Firefox"));
+    check(firefox != nullptr && firefox->title == QLatin1String("Mozilla Firefox") &&
+              firefox->build == QLatin1String("en-US"),
+          "Mozilla Firefox (en-US) is Mozilla Firefox, build en-US");
+    const IndexEntry* dev = index.find(QStringLiteral("Mozilla.Firefox.DeveloperEdition"));
+    check(dev != nullptr && dev->title == QLatin1String("Firefox Developer Edition") &&
+              dev->builds == 3 && !dev->variant,
+          "Firefox Developer Edition heads its three other builds");
+    if (dev != nullptr) {
+        QStringList builds;
+        for (const auto* member : index.family(*dev)) {
+            builds << member->build;
+        }
+        check(builds == QStringList({QStringLiteral("en-US"), QStringLiteral("MSIX"),
+                                     QStringLiteral("af"), QStringLiteral("de")}),
+              "its family: itself, the installer, then the languages");
+    }
+    const IndexEntry* de = index.find(QStringLiteral("Mozilla.Firefox.DeveloperEdition.de"));
+    check(de != nullptr && de->variant && de->base == QLatin1String("Mozilla.Firefox.DeveloperEdition") &&
+              de->title == QLatin1String("Firefox Developer Edition") &&
+              &index.head_of(*de) == dev && index.family(*de).size() == 4,
+          "a language build knows its package");
+    const IndexEntry* chrome = index.find(QStringLiteral("Google.Chrome"));
+    check(chrome != nullptr && chrome->builds == 1 && chrome->build.isEmpty() &&
+              chrome->title == QLatin1String("Google Chrome"),
+          "Google Chrome heads its EXE build and keeps its name");
+    const IndexEntry* reader = index.find(QStringLiteral("Adobe.Acrobat.Reader.64-bit"));
+    check(reader != nullptr && !reader->variant && reader->builds == 0 &&
+              reader->title == QLatin1String("Adobe Acrobat Reader") &&
+              reader->build == QLatin1String("64-bit"),
+          "a package alone in its family still drops the build from its name");
+    const auto hits = index.search(QStringLiteral("developer edition"), false, 20);
+    const auto ids = [&hits] {
+        QStringList out;
+        for (const auto& hit : hits) {
+            out << hit.entry->id;
+        }
+        return out;
+    }();
+    check(ids.count(QStringLiteral("Mozilla.Firefox.DeveloperEdition")) == 1 &&
+              std::none_of(hits.begin(), hits.end(), [](const Index::Hit& h) {
+                  return h.entry->variant;
+              }),
+          "search lists the package once, its builds folded into it");
+    const auto exact =
+        index.search(QStringLiteral("Mozilla.Firefox.DeveloperEdition.de"), false, 5);
+    check(!exact.isEmpty() &&
+              exact.front().entry->id == QLatin1String("Mozilla.Firefox.DeveloperEdition.de"),
+          "a build's own id still finds the build");
+    check(index.search(QStringLiteral("Mozilla Firefox"), true, 5).size() == 1,
+          "the name without its build matches exactly");
+}
+
+// Tags: spellings that differ by dashes are one tag; a tag in another script is kept for
+// search and categories but not shown in English.
+void tag_tests(const Index& index) {
+    const QLocale english(QLocale::English, QLocale::UnitedStates);
+    check(Categories::readable_in(QStringLiteral("web-browser"), english) &&
+              Categories::readable_in(QStringLiteral("nettleser"), english) &&
+              Categories::readable_in(QStringLiteral("c++"), english) &&
+              Categories::readable_in(QStringLiteral("café"), english),
+          "Latin tags read in English");
+    check(!Categories::readable_in(QStringLiteral("浏览器"), english) &&
+              !Categories::readable_in(QStringLiteral("браузер"), english),
+          "Chinese and Cyrillic ones do not");
+    check(Categories::readable_in(QStringLiteral("浏览器"),
+                                  QLocale(QLocale::Chinese, QLocale::China)) &&
+              Categories::readable_in(QStringLiteral("браузер"), QLocale(QLocale::Russian)),
+          "but do in their own language");
+    Index::Filter browsers;
+    browsers.category = Categories::find(QStringLiteral("browsers"));
+    const auto tags = index.top_tags(browsers, 0);
+    const auto has = [&tags](const char* name) {
+        return std::any_of(tags.begin(), tags.end(), [name](const Index::Count& c) {
+            return c.name == QLatin1String(name);
+        });
+    };
+    check(has("web-browser") != has("webbrowser"),
+          "web-browser and webbrowser are one chip");
+    Index::Filter dashed = browsers;
+    dashed.tag = QStringLiteral("webbrowser");
+    Index::Filter plain = browsers;
+    plain.tag = QStringLiteral("web-browser");
+    check(index.filter(dashed).size() == index.filter(plain).size() &&
+              !index.filter(plain).isEmpty(),
+          "either spelling lists the packages of both");
+    Index::Filter chinese = browsers;
+    chinese.tag = QStringLiteral("浏览器");
+    check(!index.filter(chinese).isEmpty(), "a tag in another script still narrows");
+}
+
 void index_tests() {
     QTemporaryDir temp;
     const auto index = fixture_index(temp);
@@ -312,6 +416,8 @@ void index_tests() {
           "a category's tags, most first");
     tagged.tag = tags.isEmpty() ? QString{} : tags.front().name;
     check(!index->filter(tagged).isEmpty(), "a tag narrows the category");
+    build_tests(*index);
+    tag_tests(*index);
     QFile bad(temp.filePath(QStringLiteral("bad.db")));
     check(bad.open(QIODevice::WriteOnly), "a scratch file opens");
     bad.write("this is not sqlite");
@@ -344,6 +450,20 @@ void index_tests() {
         std::printf("     %-24s %d\n", qPrintable(Categories::all()[i].label), counts[i]);
     }
     std::printf("     in no category: %d, variants: %d\n", none, variants);
+    // LSW_WINGET_FAMILIES=1 lists every family of builds, to read the grouping by eye.
+    if (!qEnvironmentVariableIsEmpty("LSW_WINGET_FAMILIES")) {
+        for (const auto& entry : whole->entries()) {
+            if (entry.builds == 0) {
+                continue;
+            }
+            QStringList builds;
+            for (const auto* member : whole->family(entry)) {
+                builds << member->build;
+            }
+            std::printf("     family %s \"%s\" [%s]\n", qPrintable(entry.id),
+                        qPrintable(entry.title), qPrintable(builds.join(QLatin1Char(' '))));
+        }
+    }
     timer.restart();
     const auto found = whole->search(QStringLiteral("firefox"), false, 5);
     std::printf("     search firefox in %lld ms:", timer.elapsed());
@@ -410,6 +530,20 @@ void catalog_tests() {
         check(got && got->value && fetcher->asked().isEmpty(), "asked again, it costs no request");
         check(catalog.known_manifest(QStringLiteral("VOIDTOOLS.EVERYTHING")) != nullptr,
               "the session remembers it");
+    }
+
+    {
+        // A refresh with no network in a new session keeps the copy on disk.
+        auto offline = std::make_shared<FakeFetcher>();
+        WingetCatalog catalog(cache.path(), offline);
+        catalog.set_wait_for_refresh(true);
+        bool done = false;
+        catalog.refresh([&] { done = true; });
+        wait_for([&] { return done; });
+        check(catalog.state() == WingetCatalog::State::Ready && catalog.index() != nullptr &&
+                  catalog.index()->size() == 49 && offline->count("source2.msix") == 1,
+              "a refresh that cannot reach the CDN keeps the cached index");
+        check(!catalog.error().isEmpty(), "and says the refresh failed");
     }
 
     {

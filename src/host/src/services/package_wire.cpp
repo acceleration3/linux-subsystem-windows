@@ -252,6 +252,14 @@ Details Details::from_json(const json& body) {
     if (out.origin.isEmpty()) {
         out.origin = QStringLiteral("windows");
     }
+    out.build = text(body, "build");
+    if (const auto it = body.find("builds"); it != body.end() && it->is_array()) {
+        for (const auto& entry : *it) {
+            if (entry.is_object()) {
+                out.builds.push_back({text(entry, "id"), text(entry, "build")});
+            }
+        }
+    }
     return out;
 }
 
@@ -289,6 +297,15 @@ json Details::to_json() const {
     out["publisher_url"] = publisher_url.toStdString();
     out["release_date"] = release_date.isEmpty() ? json(nullptr) : json(release_date.toStdString());
     out["origin"] = origin.isEmpty() ? std::string("windows") : origin.toStdString();
+    if (!builds.isEmpty()) {
+        json builds_json = json::array();
+        for (const auto& entry : builds) {
+            builds_json.push_back(
+                {{"id", entry.id.toStdString()}, {"build", entry.build.toStdString()}});
+        }
+        out["build"] = build.toStdString();
+        out["builds"] = std::move(builds_json);
+    }
     return out;
 }
 

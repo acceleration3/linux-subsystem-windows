@@ -481,6 +481,17 @@ void PackagesService::show(const QString& id, const QString& source, bool versio
     with_index(
         [this, id, source, versions, done](const std::shared_ptr<const winget::Index>& index) {
             if (!index || index->find(id) == nullptr) {
+                if (index && !online_) {
+                    // Only Windows could still know it, from the Microsoft Store.
+                    finish(done, Reply<pkg::Details>{
+                                     Failure::Offline,
+                                     QStringLiteral("winget's index on this computer has no %1, "
+                                                    "and Windows, which also searches the "
+                                                    "Microsoft Store, is off")
+                                         .arg(id),
+                                     {}});
+                    return;
+                }
                 show_windows(id, source, versions, done);
                 return;
             }
@@ -500,6 +511,7 @@ void PackagesService::show(const QString& id, const QString& source, bool versio
                                      return;
                                  }
                                  auto details = std::make_shared<pkg::Details>(got.value->details);
+                                 add_builds(*details);
                                  const auto answer = [this, details, done] {
                                      fill_installed(*details);
                                      if (done) {
@@ -1202,7 +1214,9 @@ nlohmann::json PackagesService::BrowseRow::to_json() const {
         {"categories", categories_json},
         {"tags", tags_json},
         {"release_date", release_date.isEmpty() ? json(nullptr) : json(release_date.toStdString())},
-        {"short_description", short_description.toStdString()}};
+        {"short_description", short_description.toStdString()},
+        {"build", build.isEmpty() ? json(nullptr) : json(build.toStdString())},
+        {"builds", builds}};
 }
 
 nlohmann::json PackagesService::BrowsePage::to_json() const {
@@ -1268,12 +1282,30 @@ PackagesService::index_search(const winget::Index& index, const SearchQuery& que
     QVector<pkg::SearchHit> hits;
     for (const auto& hit :
          index.search(query.query, query.exact, query.count > 0 ? query.count : 50)) {
-        hits.push_back({hit.entry->id, hit.entry->name, hit.entry->version,
-                        QStringLiteral("winget"), hit.match});
+        hits.push_back({hit.entry->id,
+                        hit.entry->title,
+                        hit.entry->version, QStringLiteral("winget"), hit.match});
     }
     const bool none = hits.isEmpty();
     return {none ? Failure::NoMatch : Failure::None,
             none ? QStringLiteral("winget found nothing") : QString{}, hits};
+}
+
+void PackagesService::add_builds(pkg::Details& details) const {
+    const auto index = winget_.index();
+    const winget::IndexEntry* entry = index ? index->find(details.id) : nullptr;
+    if (entry == nullptr) {
+        return;
+    }
+    const auto family = index->family(*entry);
+    if (family.size() < 2) {
+        return;
+    }
+    details.name = entry->title;
+    details.build = entry->build;
+    for (const auto* member : family) {
+        details.builds.push_back({member->id, member->build});
+    }
 }
 
 void PackagesService::fill_installed(pkg::Details& details) const {
@@ -1289,13 +1321,15 @@ void PackagesService::fill_installed(pkg::Details& details) const {
 PackagesService::BrowseRow PackagesService::row_of(const winget::Index& index,
                                                    const winget::IndexEntry& entry) const {
     BrowseRow row{entry.id,
-                  entry.name,
+                  entry.title,
                   entry.publisher,
                   entry.version,
                   winget::Categories::keys_of(entry.categories),
                   index.tag_names(entry),
                   {},
-                  {}};
+                  {},
+                  entry.build,
+                  entry.builds};
     if (const winget::Manifest* manifest = winget_.known_manifest(entry.id)) {
         row.release_date = manifest->details.release_date;
         row.short_description = manifest->details.short_description;
@@ -1304,6 +1338,15 @@ PackagesService::BrowseRow PackagesService::row_of(const winget::Index& index,
         }
     }
     return row;
+}
+
+std::optional<PackagesService::BrowseRow> PackagesService::browse_row(const QString& id) const {
+    const auto index = winget_.index();
+    const winget::IndexEntry* entry = index ? index->find(id) : nullptr;
+    if (entry == nullptr) {
+        return std::nullopt;
+    }
+    return row_of(*index, *entry);
 }
 
 QString PackagesService::category_key(const QString& word) {
@@ -1518,8 +1561,53 @@ void PackagesService::publishers(const QString& filter, int limit, Done<QVector<
     });
 }
 
-void PackagesService::tags(const QString& category, int limit, Done<QVector<Count>> done) {
-    with_index([this, category, limit, done](const std::shared_ptr<const winget::Index>& index) {
+QLocale PackagesService::ui_locale() {
+    return QLocale(QLocale::English, QLocale::UnitedStates);
+}
+
+bool PackagesService::readable_tag(const QString& tag) {
+    return winget::Categories::readable_in(tag, ui_locale());
+}
+
+QString PackagesService::build_label(const QString& build) {
+    static const QHash<QString, QString> kinds{
+        {QStringLiteral("x64"), QStringLiteral("64-bit")},
+        {QStringLiteral("x86"), QStringLiteral("32-bit")},
+        {QStringLiteral("arm64"), QStringLiteral("ARM64")},
+        {QStringLiteral("exe"), QStringLiteral("EXE installer")},
+        {QStringLiteral("msi"), QStringLiteral("MSI installer")},
+        {QStringLiteral("msix"), QStringLiteral("MSIX package")},
+        {QStringLiteral("appx"), QStringLiteral("AppX package")},
+        {QStringLiteral("portable"), QStringLiteral("Portable")},
+        {QStringLiteral("zip"), QStringLiteral("ZIP archive")}};
+    if (const auto it = kinds.constFind(build.toLower()); it != kinds.constEnd()) {
+        return *it;
+    }
+    if (build.isEmpty() || build.at(0).isUpper() || build.at(0).isDigit()) {
+        return build;
+    }
+    // A language tag: its language, and its country when it names one, in English.
+    const QString language_code = build.section(QLatin1Char('-'), 0, 0);
+    const QLocale::Language language = QLocale::codeToLanguage(language_code);
+    if (language == QLocale::AnyLanguage || language == QLocale::C) {
+        return build;
+    }
+    QString label = QLocale::languageToString(language);
+    const QString region = build.section(QLatin1Char('-'), 1, 1);
+    const QLocale::Territory territory =
+        region.size() == 2 ? QLocale::codeToTerritory(region) : QLocale::AnyTerritory;
+    if (territory != QLocale::AnyTerritory) {
+        label += QStringLiteral(" (%1)").arg(QLocale::territoryToString(territory));
+    } else if (!region.isEmpty()) {
+        label += QStringLiteral(" (%1)").arg(region);
+    }
+    return label;
+}
+
+void PackagesService::tags(const QString& category, int limit, bool all_scripts,
+                           Done<QVector<Count>> done) {
+    with_index([this, category, limit, all_scripts,
+                done](const std::shared_ptr<const winget::Index>& index) {
         using R = Reply<QVector<Count>>;
         if (!index) {
             finish(done, R{Failure::Unavailable, unavailable_text(winget_), {}});
@@ -1536,8 +1624,13 @@ void PackagesService::tags(const QString& category, int limit, Done<QVector<Coun
             }
         }
         QVector<Count> out;
-        for (const auto& tag : index->top_tags(filter, limit)) {
-            out.push_back({tag.name, tag.name, tag.count});
+        for (const auto& tag : index->top_tags(filter, 0)) {
+            if (limit > 0 && out.size() >= limit) {
+                break;
+            }
+            if (all_scripts || readable_tag(tag.name)) {
+                out.push_back({tag.name, tag.name, tag.count});
+            }
         }
         finish(done, R{Failure::None, {}, out});
     });
@@ -1557,13 +1650,14 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
             finish(done, R{Failure::None, {}, {}});
             return;
         }
-        winget_.manifest(id, {}, [this, done](const auto& got) {
+        winget_.manifest(id, {}, [this, id, done](const auto& got) {
             if (!got.value) {
                 if (done) {
                     done(R{Failure::None, {}, {}});
                 }
                 return;
             }
+            Q_EMIT manifest_read(id);
             logos_.fetch(got.value->icon_url, got.value->logo_domain(),
                          [done](const QByteArray& image) {
                              if (done) {

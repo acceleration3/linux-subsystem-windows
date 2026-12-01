@@ -109,6 +109,8 @@ private:
     QDateTime fetched_at_;
     std::chrono::seconds max_age_{std::chrono::hours(24)};
     bool wait_for_refresh_ = false;
+    // refresh() found no index loaded: load the one on disk, then fetch whatever its age.
+    bool refresh_after_load_ = false;
     std::vector<std::function<void()>> waiters_;
     QHash<QString, Manifest> manifests_;
     QHash<QString, std::vector<VersionsDone>> versions_pending_;

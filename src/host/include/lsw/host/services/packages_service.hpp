@@ -9,6 +9,7 @@
 #include "lsw/host/services/winget/logos.hpp"
 
 #include <QDateTime>
+#include <QLocale>
 #include <QObject>
 #include <QString>
 #include <QVector>
@@ -129,6 +130,10 @@ public:
         // From the manifest, only when this session has read it: there is no cheap date.
         QString release_date;
         QString short_description;
+        // The package's own build when it heads a family ("en-US" for Mozilla Firefox), and
+        // how many other builds (languages, installers) it has.
+        QString build;
+        int builds = 0;
 
         [[nodiscard]] nlohmann::json to_json() const;
     };
@@ -265,8 +270,22 @@ public:
     void load_catalog(bool refresh, Done<CatalogStatus> done);
     void browse(const BrowseQuery& query, Done<BrowsePage> done);
     void categories(Done<QVector<Count>> done);
+    // A package's Browse row as the index and the manifests read so far know it.
+    [[nodiscard]] std::optional<BrowseRow> browse_row(const QString& id) const;
     void publishers(const QString& filter, int limit, Done<QVector<Count>> done);
-    void tags(const QString& category, int limit, Done<QVector<Count>> done);
+    // The tags most used in a category (all of winget for none), most first: those written in
+    // the UI's script, or with all_scripts every one.
+    void tags(const QString& category, int limit, bool all_scripts, Done<QVector<Count>> done);
+    void tags(const QString& category, int limit, Done<QVector<Count>> done) {
+        tags(category, limit, false, std::move(done));
+    }
+
+    // The language the manager and lsw speak: English, until they are translated.
+    [[nodiscard]] static QLocale ui_locale();
+    // Whether a tag is written in the UI's script; others still map and still match a search.
+    [[nodiscard]] static bool readable_tag(const QString& tag);
+    // A build as people say it: "German (de)", "English (United States)", "MSIX", "64-bit".
+    [[nodiscard]] static QString build_label(const QString& build);
     // The category key a word names (key, label or its first word), empty for none.
     [[nodiscard]] static QString category_key(const QString& word);
 
@@ -306,6 +325,8 @@ Q_SIGNALS:
     void start_windows_requested();
     void catalog_changed();
     void logos_changed();
+    // This session read a package's manifest (for its logo or its details).
+    void manifest_read(const QString& id);
 
 private:
     template<typename T>
@@ -327,6 +348,7 @@ private:
     void show_windows(const QString& id, const QString& source, bool versions,
                       Done<pkg::Details> done);
     void fill_installed(pkg::Details& details) const;
+    void add_builds(pkg::Details& details) const;
     [[nodiscard]] BrowseRow row_of(const winget::Index& index,
                                    const winget::IndexEntry& entry) const;
     [[nodiscard]] Reply<QVector<pkg::SearchHit>> index_search(const winget::Index& index,

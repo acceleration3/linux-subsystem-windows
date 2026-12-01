@@ -555,6 +555,12 @@ std::shared_ptr<FakeFetcher> fixture_cdn() {
     web->answer(
         lsw::host::services::winget::PackageLogos::favicon_url(QStringLiteral("voidtools.com")),
         icon);
+    web->answer_file(
+        cdn + QStringLiteral(
+                  "packages/Mozilla.Firefox.DeveloperEdition/a5e25d3f/versionData.mszyml"),
+        fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.versionData.mszyml")));
+    web->answer_file(cdn + QStringLiteral("manifests/m/Mozilla/Firefox/DeveloperEdition/162.0/3590"),
+                     fixture(QStringLiteral("Mozilla.Firefox.DeveloperEdition.manifest.yaml")));
     return web;
 }
 
@@ -594,6 +600,34 @@ void catalog_frontend_tests() {
     r = run(off, config.path(), {"tags", "browsers", "--count", "3"});
     check(r.code == ExitCode::Done && r.out.split('\n', Qt::SkipEmptyParts).size() == 3,
           "pkg tags");
+    r = run(off, config.path(), {"tags", "browsers", "--count", "100"});
+    check(r.code == ExitCode::Done && !r.out.contains(QStringLiteral("浏览器")) &&
+              r.out.contains("gecko\t"),
+          "pkg tags leaves out tags in another script");
+    r = run(off, config.path(), {"tags", "browsers", "--count", "100", "--all-scripts"});
+    check(r.code == ExitCode::Done && r.out.contains(QStringLiteral("浏览器")),
+          "and --all-scripts lists them");
+    r = run(off, config.path(), {"browse", "browsers", "--tag", "浏览器", "--json"});
+    check(r.code == ExitCode::Done &&
+              json::parse(r.out.toStdString(), nullptr, false)["total"].get<int>() > 0,
+          "--tag still takes one");
+    r = run(off, config.path(), {"browse", "--publisher", "mozilla"});
+    check(r.code == ExitCode::Done &&
+              r.out.contains("Mozilla.Firefox.DeveloperEdition\tFirefox Developer Edition (+3 "
+                             "builds)\t") &&
+              r.out.contains("Mozilla.Firefox\tMozilla Firefox\t"),
+          "pkg browse names a package without its build and counts the others");
+    r = run(off, config.path(),
+            {"show", "Mozilla.Firefox.DeveloperEdition", "--no-start"});
+    check(r.code == ExitCode::Done &&
+              r.out.contains("Build\tEnglish (United States)") &&
+              r.out.contains("Mozilla.Firefox.DeveloperEdition.de"),
+          "pkg show names the build and the other builds");
+    r = run(off, config.path(),
+            {"show", "Mozilla.Firefox.DeveloperEdition", "--no-start", "--json"});
+    doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(r.code == ExitCode::Done && doc["builds"].size() == 4 && doc["build"] == "en-US",
+          "and --json lists them");
     r = run(off, config.path(), {"search", "everything", "--all", "--no-start"});
     check(r.code == ExitCode::Done &&
               r.out.contains("voidtools.Everything\tEverything\tvoidtools") &&
@@ -623,6 +657,15 @@ void catalog_frontend_tests() {
     check(r.code == ExitCode::Offline && doc["index"]["state"] == "ready" &&
               doc["index"]["packages"] == 49,
           "pkg sources shows the index even with Windows off");
+    check(doc.contains("error") && !doc["error"].get<std::string>().empty(),
+          "and says in it why Windows did not answer");
+    r = run(off, config.path(), {"status", "--no-start", "--json"});
+    doc = json::parse(r.out.toStdString(), nullptr, false);
+    check(r.code == ExitCode::Offline && doc.is_object() && doc.contains("error"),
+          "a command that needs Windows writes its error as the JSON document");
+    r = run(off, config.path(), {"show", "Not.InTheIndex", "--no-start"});
+    check(r.code == ExitCode::Offline && r.err.contains("index on this computer has no"),
+          "show of an id the index lacks says only Windows could still know it");
 
     AgentRpcClient rpc;
     PackagesService service(
@@ -654,6 +697,14 @@ void catalog_frontend_tests() {
     check(ok(t) && body(t).size() == 1 && body(t)[0]["name"] == "Mozilla", "pkg_publishers");
     t = call_tool(tool("pkg_tags"), {{"category", "browsers"}, {"count", 2}});
     check(ok(t) && body(t).size() == 2, "pkg_tags");
+    t = call_tool(tool("pkg_tags"), {{"category", "browsers"}, {"count", 100}});
+    const bool hides = ok(t) && body(t).dump().find("浏览器") == std::string::npos;
+    t = call_tool(tool("pkg_tags"),
+                  {{"category", "browsers"}, {"count", 100}, {"all_scripts", true}});
+    check(hides && ok(t) && body(t).dump().find("浏览器") != std::string::npos,
+          "pkg_tags hides other scripts unless all_scripts");
+    t = call_tool(tool("pkg_show"), {{"id", "Mozilla.Firefox.DeveloperEdition"}});
+    check(ok(t) && body(t)["builds"].size() == 4, "pkg_show lists a package's builds");
     t = call_tool(tool("pkg_logo"), {{"id", "voidtools.Everything"}});
     check(ok(t) && body(t)["data"] == tiny_png().toBase64().toStdString(), "pkg_logo");
     t = call_tool(tool("pkg_logos"), {{"enabled", false}});
