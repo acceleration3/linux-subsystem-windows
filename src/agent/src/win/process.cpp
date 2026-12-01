@@ -1,36 +1,47 @@
 #include "lsw/agent/win/process.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace lsw::agent::win {
 
 namespace {
 constexpr ULONG kProcessDefaultHardErrorMode = 12;
 
-class HandleList {
+class AttributeList {
 public:
-    explicit HandleList(std::vector<HANDLE> handles) : handles_(std::move(handles)) {
+    AttributeList(std::vector<HANDLE> handles, void* pseudo_console)
+        : handles_(std::move(handles)) {
+        const DWORD count = (handles_.empty() ? 0U : 1U) + (pseudo_console != nullptr ? 1U : 0U);
         SIZE_T bytes = 0;
-        ::InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+        ::InitializeProcThreadAttributeList(nullptr, count, 0, &bytes);
         buffer_.resize(bytes);
         auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(buffer_.data());
-        if (::InitializeProcThreadAttributeList(list, 1, 0, &bytes) == FALSE) {
+        if (::InitializeProcThreadAttributeList(list, count, 0, &bytes) == FALSE) {
             return;
         }
         initialised_ = true;
-        ok_ = ::UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                          handles_.data(), handles_.size() * sizeof(HANDLE),
-                                          nullptr, nullptr) != FALSE;
+        ok_ = true;
+        if (!handles_.empty()) {
+            ok_ = ::UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                              handles_.data(), handles_.size() * sizeof(HANDLE),
+                                              nullptr, nullptr) != FALSE;
+        }
+        if (ok_ && pseudo_console != nullptr) {
+            ok_ = ::UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                                              pseudo_console, sizeof(HPCON), nullptr,
+                                              nullptr) != FALSE;
+        }
     }
 
-    ~HandleList() {
+    ~AttributeList() {
         if (initialised_) {
             ::DeleteProcThreadAttributeList(get());
         }
     }
 
-    HandleList(const HandleList&) = delete;
-    HandleList& operator=(const HandleList&) = delete;
+    AttributeList(const AttributeList&) = delete;
+    AttributeList& operator=(const AttributeList&) = delete;
 
     [[nodiscard]] bool ok() const noexcept { return ok_; }
 
@@ -44,6 +55,7 @@ private:
     bool initialised_ = false;
     bool ok_ = false;
 };
+
 
 }
 
@@ -91,9 +103,11 @@ std::optional<SpawnedProcess> Process::spawn(const SpawnOptions& options, DWORD*
         startup.lpDesktop = desktop.data();
     }
 
-    std::optional<HandleList> handle_list;
-    if (options.inherit_handles && !std_handles.empty()) {
-        handle_list.emplace(std_handles);
+    std::optional<AttributeList> handle_list;
+    const bool list_handles = options.inherit_handles && !std_handles.empty();
+    if (list_handles || options.pseudo_console != nullptr) {
+        handle_list.emplace(list_handles ? std_handles : std::vector<HANDLE>{},
+                            options.pseudo_console);
         if (!handle_list->ok()) {
             if (error_out != nullptr) {
                 *error_out = ::GetLastError();

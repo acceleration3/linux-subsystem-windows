@@ -20,6 +20,8 @@ struct SpawnOptions {
     bool hide_window = false;
     HANDLE token = nullptr;
     std::wstring desktop;
+    // An HPCON: the process gets this pseudo console instead of its own.
+    void* pseudo_console = nullptr;
 };
 
 struct SpawnedProcess {
