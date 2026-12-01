@@ -454,16 +454,30 @@ SearchField::SearchField(const QString& placeholder, bool small, QWidget* parent
     edit_->setPlaceholderText(placeholder);
     edit_->setClearButtonEnabled(false);
     edit_->setFrame(false);
+    // The whole height of the field, so a click above or below the text still lands in it.
+    edit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     edit_->installEventFilter(this);
     row->addWidget(edit_, 1);
     if (!small) {
         auto* key = pk_label(QStringLiteral("/"), "PkKbd");
+        key->setAttribute(Qt::WA_TransparentForMouseEvents);
         key->setToolTip(QStringLiteral("Press / to search"));
         key->setFixedHeight(19);
         key->setAlignment(Qt::AlignCenter);
         row->addWidget(key, 0, Qt::AlignVCenter);
     }
     setFocusProxy(edit_);
+}
+
+void SearchField::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        edit_->setFocus(Qt::MouseFocusReason);
+        // Left of the text puts the caret at its start, anywhere else at its end.
+        edit_->setCursorPosition(event->position().x() < edit_->x() ? 0 : edit_->text().size());
+        event->accept();
+        return;
+    }
+    QFrame::mousePressEvent(event);
 }
 
 bool SearchField::eventFilter(QObject* watched, QEvent* event) {

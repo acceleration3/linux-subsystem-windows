@@ -216,6 +216,8 @@ public:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    // A press anywhere on the field, its icon, padding or the / key, types into it.
+    void mousePressEvent(QMouseEvent* event) override;
 
 private:
     QLineEdit* edit_ = nullptr;

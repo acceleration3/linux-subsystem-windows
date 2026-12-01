@@ -315,6 +315,31 @@ void page_tests(const QString& shots) {
     settle();
     check(service.queue().size() == 3, "clicking cards queues them in the service");
 
+    // A press anywhere on the search field, its icon or the / key too, types into it.
+    {
+        auto* field = page.findChild<lsw::host::manager::SearchField*>();
+        page.window()->activateWindow();
+        settle();
+        page.setFocus();
+        // The places outside the text box itself: the icon, the / key, the border.
+        for (const QPoint at : {QPoint(12, field->height() / 2), QPoint(field->width() - 14, 4),
+                                QPoint(field->width() / 2, 0)}) {
+            page.setFocus();
+            settle();
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), field->mapToGlobal(QPointF(at)),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            check(field->childAt(at) == nullptr, "nothing but the field is under it");
+            QCoreApplication::sendEvent(field, &press);
+            settle();
+            check(field->edit()->hasFocus(),
+                  QStringLiteral("a press at %1,%2 of the search field focuses it")
+                      .arg(at.x())
+                      .arg(at.y())
+                      .toStdString()
+                      .c_str());
+        }
+    }
+
     // A click on a Discover card's body opens its details; a click on its + queues it.
     {
         auto* notion = find<PackageCard>(
