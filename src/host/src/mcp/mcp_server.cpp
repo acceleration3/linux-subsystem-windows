@@ -10,6 +10,7 @@
 #include "lsw/host/mcp/tools/launch_tool.hpp"
 #include "lsw/host/mcp/tools/list_apps_tool.hpp"
 #include "lsw/host/mcp/tools/list_windows_tool.hpp"
+#include "lsw/host/mcp/tools/package_tools.hpp"
 #include "lsw/host/mcp/tools/raw_rpc_tool.hpp"
 #include "lsw/host/mcp/tools/recent_logs_tool.hpp"
 #include "lsw/host/mcp/tools/redeploy_agent_tool.hpp"
@@ -24,9 +25,15 @@ namespace lsw::host::mcp {
 McpServer::McpServer(link::AgentRpcClient& rpc, apps::LogStore& log_store,
                      services::GuestUpdate& update, services::StatusHub& status,
                      services::LogCollector& collector, services::LogCleaner& cleaner,
-                     RestartGuestTool::Restarter restarter, QObject* parent)
+                     RestartGuestTool::Restarter restarter, services::PackagesService* packages,
+                     QObject* parent)
     : QObject(parent), agent_(rpc), consoles_(rpc), router_(tools_, agent_), http_(this) {
     register_tools(log_store, update, status, collector, cleaner, std::move(restarter));
+    if (packages != nullptr) {
+        for (auto& tool : PackageTool::all(*packages)) {
+            tools_.add(std::move(tool));
+        }
+    }
     http_.set_handler([this](const std::string& body) -> std::string {
         nlohmann::json request;
         try {

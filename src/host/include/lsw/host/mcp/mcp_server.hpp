@@ -15,6 +15,7 @@ namespace lsw::host::services {
 class GuestUpdate;
 class LogCleaner;
 class LogCollector;
+class PackagesService;
 class StatusHub;
 }
 
@@ -25,7 +26,7 @@ public:
     McpServer(link::AgentRpcClient& rpc, apps::LogStore& log_store, services::GuestUpdate& update,
               services::StatusHub& status, services::LogCollector& collector,
               services::LogCleaner& cleaner, RestartGuestTool::Restarter restarter,
-              QObject* parent = nullptr);
+              services::PackagesService* packages = nullptr, QObject* parent = nullptr);
     ~McpServer() override;
 
     [[nodiscard]] bool listen(std::uint16_t port = 5105);

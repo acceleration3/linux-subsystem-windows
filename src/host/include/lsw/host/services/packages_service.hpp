@@ -48,6 +48,31 @@ public:
         int count = 50;
     };
 
+    // A search over LSW's catalog, and with live set over all of winget too: what `lsw pkg
+    // search`, the pkg_search tool and the page's "Search all of winget" ask.
+    struct FindQuery {
+        QString query;
+        QString category;
+        bool live = false;
+        QString source;
+        bool exact = false;
+        int count = 50;
+    };
+
+    struct Found {
+        QString id;
+        QString name;
+        QString publisher;
+        QString category;
+        QString version;
+        QString source;
+        bool from_catalog = true;
+
+        [[nodiscard]] nlohmann::json to_json() const;
+    };
+
+    enum class Shown : std::uint8_t { Managed, All, Updates, Pinned, NotFromWinget };
+
     struct PackState {
         int total = 0;
         int installed = 0;
@@ -63,7 +88,9 @@ public:
 
     [[nodiscard]] QString user_name() const;
 
-    void set_online(bool online);
+    // prefetch reads the status, installed list and jobs at once, as the manager wants; the CLI
+    // asks only for what its command needs.
+    void set_online(bool online, bool prefetch = true);
 
     [[nodiscard]] bool online() const noexcept { return online_; }
 
@@ -119,6 +146,11 @@ public:
     void refresh_status(Done<pkg::Status> done = {});
     void refresh_sources(Done<pkg::Status> done = {});
     void search(const SearchQuery& query, Done<QVector<pkg::SearchHit>> done);
+    void find(const FindQuery& query, Done<QVector<Found>> done);
+    [[nodiscard]] static bool shows(const pkg::Installed& entry, Shown shown);
+    [[nodiscard]] QVector<pkg::Installed> installed_shown(Shown shown,
+                                                          const QString& filter = {}) const;
+    [[nodiscard]] static nlohmann::json packs_json(const QVector<pkg::Pack>& packs);
     void show(const QString& id, const QString& source, bool versions, Done<pkg::Details> done);
     void refresh_installed(Done<QVector<pkg::Installed>> done = {});
     void refresh_jobs(Done<QVector<pkg::Job>> done = {});

@@ -68,7 +68,7 @@ QString PackagesService::user_name() const {
     return user_name_.isEmpty() ? QStringLiteral("you") : user_name_;
 }
 
-void PackagesService::set_online(bool online) {
+void PackagesService::set_online(bool online, bool prefetch) {
     if (online_ == online) {
         return;
     }
@@ -78,7 +78,7 @@ void PackagesService::set_online(bool online) {
         Q_EMIT status_changed();
     }
     Q_EMIT online_changed(online);
-    if (!online) {
+    if (!online || !prefetch) {
         return;
     }
     refresh_status([this](const Reply<pkg::Status>& reply) {
@@ -319,6 +319,111 @@ void PackagesService::search(const SearchQuery& query, Done<QVector<pkg::SearchH
                     R{hits.isEmpty() ? Failure::NoMatch : Failure::None,
                       hits.isEmpty() ? QStringLiteral("winget found nothing") : QString{}, hits});
          });
+}
+
+nlohmann::json PackagesService::Found::to_json() const {
+    return {{"id", id.toStdString()},
+            {"name", name.toStdString()},
+            {"publisher", publisher.toStdString()},
+            {"category", category.toStdString()},
+            {"version", version.toStdString()},
+            {"source", source.toStdString()},
+            {"from", from_catalog ? "catalog" : "winget"}};
+}
+
+void PackagesService::find(const FindQuery& query, Done<QVector<Found>> done) {
+    QVector<Found> found;
+    for (const auto& entry : catalog_.search(query.query, query.category)) {
+        found.push_back({entry.id,
+                         entry.name,
+                         entry.publisher,
+                         entry.category,
+                         {},
+                         QStringLiteral("winget"),
+                         true});
+    }
+    if (!query.live) {
+        const bool none = found.isEmpty();
+        finish(done,
+               Reply<QVector<Found>>{
+                   none ? Failure::NoMatch : Failure::None,
+                   none ? QStringLiteral("nothing in LSW's catalog matches %1").arg(query.query)
+                        : QString{},
+                   found});
+        return;
+    }
+    search({query.query, query.source, query.exact, query.count},
+           [this, found, done](const Reply<QVector<pkg::SearchHit>>& reply) mutable {
+               if (!reply.ok() && reply.failure != Failure::NoMatch) {
+                   if (done) {
+                       done(Reply<QVector<Found>>{reply.failure, reply.error, {}});
+                   }
+                   return;
+               }
+               for (const auto& hit : reply.value) {
+                   const auto known = std::find_if(found.begin(), found.end(), [&](const Found& f) {
+                       return same_id(f.id, hit.id);
+                   });
+                   if (known != found.end()) {
+                       known->version = hit.version;
+                       continue;
+                   }
+                   const pkg::CatalogEntry* entry = catalog_.find(hit.id);
+                   found.push_back({hit.id,
+                                    hit.name,
+                                    {},
+                                    entry != nullptr ? entry->category : QString{},
+                                    hit.version,
+                                    hit.source,
+                                    false});
+               }
+               const bool none = found.isEmpty();
+               if (done) {
+                   done(Reply<QVector<Found>>{
+                       none ? Failure::NoMatch : Failure::None,
+                       none ? QStringLiteral("winget found nothing") : QString{}, found});
+               }
+           });
+}
+
+bool PackagesService::shows(const pkg::Installed& entry, Shown shown) {
+    switch (shown) {
+    case Shown::Managed:
+        return entry.managed;
+    case Shown::All:
+        return true;
+    case Shown::Updates:
+        return entry.has_update();
+    case Shown::Pinned:
+        return entry.pin.pinned;
+    case Shown::NotFromWinget:
+        return !entry.managed;
+    }
+    return true;
+}
+
+QVector<pkg::Installed> PackagesService::installed_shown(Shown shown, const QString& filter) const {
+    const QString needle = filter.trimmed();
+    QVector<pkg::Installed> out;
+    for (const auto& entry : installed_) {
+        if (shows(entry, shown) &&
+            (needle.isEmpty() || entry.name.contains(needle, Qt::CaseInsensitive) ||
+             entry.id.contains(needle, Qt::CaseInsensitive))) {
+            out.push_back(entry);
+        }
+    }
+    return out;
+}
+
+nlohmann::json PackagesService::packs_json(const QVector<pkg::Pack>& packs) {
+    json out = json::array();
+    for (const auto& pack : packs) {
+        json row = pack.to_json();
+        row.erase("version");
+        row["starter"] = pack.starter;
+        out.push_back(std::move(row));
+    }
+    return out;
 }
 
 void PackagesService::show(const QString& id, const QString& source, bool versions,

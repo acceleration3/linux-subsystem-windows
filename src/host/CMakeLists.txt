@@ -124,6 +124,15 @@ target_link_libraries(lsw_host_wizard
 )
 target_compile_definitions(lsw_host_wizard PRIVATE QT_NO_KEYWORDS)
 
+lsw_host_sources(LSW_CLI_SOURCES cli)
+add_library(lsw_host_cli STATIC ${LSW_CLI_SOURCES})
+target_include_directories(lsw_host_cli PUBLIC ${LSW_HOST_INCLUDE_DIR})
+target_link_libraries(lsw_host_cli
+    PUBLIC  lsw_host_core
+    PRIVATE LSW::CompileOptions nlohmann_json::nlohmann_json
+)
+target_compile_definitions(lsw_host_cli PRIVATE QT_NO_KEYWORDS)
+
 lsw_host_sources(LSW_MANAGER_SOURCES manager mcp)
 add_library(lsw_host_manager STATIC ${LSW_MANAGER_SOURCES})
 target_include_directories(lsw_host_manager PUBLIC ${LSW_HOST_INCLUDE_DIR})
@@ -146,7 +155,7 @@ lsw_host_sources(LSW_APP_SOURCES app)
 add_executable(lsw-manager ${LSW_APP_SOURCES})
 target_include_directories(lsw-manager PRIVATE ${LSW_HOST_INCLUDE_DIR})
 target_link_libraries(lsw-manager
-    PRIVATE LSW::CompileOptions lsw_host_wizard lsw_host_manager
+    PRIVATE LSW::CompileOptions lsw_host_wizard lsw_host_manager lsw_host_cli
 )
 target_compile_definitions(lsw-manager PRIVATE QT_NO_KEYWORDS)
 install(TARGETS lsw-manager

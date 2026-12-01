@@ -1,0 +1,104 @@
+#include "lsw/host/cli/guest_access.hpp"
+
+#include "lsw/host/config/manager_settings.hpp"
+#include "lsw/host/config/settings.hpp"
+#include "lsw/host/config/vm_state.hpp"
+#include "lsw/host/link/agent_reply.hpp"
+#include "lsw/host/link/agent_rpc_client.hpp"
+#include "lsw/host/services/guest_starter.hpp"
+#include "lsw/host/vm/libvirt_connection.hpp"
+#include "lsw/host/vm/lifecycle.hpp"
+#include "lsw/linkproto/commands.hpp"
+#include "lsw/linkproto/envelope.hpp"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QThread>
+#include <nlohmann/json.hpp>
+
+namespace lsw::host::cli {
+
+struct LocalGuestAccess::Parts {
+    config::Settings settings;
+    config::ManagerSettings manager_settings;
+    config::VmState vms;
+    vm::LibvirtConnection libvirt;
+    vm::Lifecycle lifecycle{libvirt};
+    link::AgentRpcClient rpc;
+    bool libvirt_open = false;
+};
+
+LocalGuestAccess::LocalGuestAccess() : parts_(std::make_unique<Parts>()) {
+    if (const config::VmRecord* record = parts_->vms.primary()) {
+        parts_->rpc.set_target(record->vsock_cid, linkproto::kAgentTcpPort);
+    }
+}
+
+LocalGuestAccess::~LocalGuestAccess() = default;
+
+link::AgentRpcClient& LocalGuestAccess::rpc() {
+    return parts_->rpc;
+}
+
+QString LocalGuestAccess::config_dir() const {
+    return parts_->settings.config_dir();
+}
+
+QString LocalGuestAccess::guest_user() const {
+    return parts_->manager_settings.string_value(config::ManagerSettings::Key::kGuestUser);
+}
+
+bool LocalGuestAccess::answers(std::chrono::milliseconds timeout) {
+    return parts_->rpc.request(linkproto::cmd::kSystemInfo, nlohmann::json::object(), timeout).ok;
+}
+
+ExitCode LocalGuestAccess::ensure(bool may_start, Output& out, QString* why) {
+    using namespace std::chrono_literals;
+    const config::VmRecord* record = parts_->vms.primary();
+    if (record == nullptr) {
+        *why = QStringLiteral("LSW has no Windows yet; open the manager to install it");
+        return ExitCode::Offline;
+    }
+    if (answers(3s)) {
+        return ExitCode::Done;
+    }
+    if (!parts_->libvirt_open) {
+        parts_->libvirt_open = parts_->libvirt.open() == 0;
+    }
+    const bool running = parts_->libvirt_open && parts_->lifecycle.is_running(record->uuid);
+    if (!running) {
+        if (!may_start) {
+            *why = QStringLiteral("Windows is off");
+            return ExitCode::Offline;
+        }
+        if (!parts_->libvirt_open) {
+            *why = QStringLiteral("libvirt is not available, so Windows cannot start");
+            return ExitCode::Offline;
+        }
+        out.progress(QStringLiteral("Starting Windows…"));
+        const services::GuestStarter starter(parts_->lifecycle, parts_->settings,
+                                             parts_->manager_settings);
+        if (starter.start(*record, std::nullopt, nullptr) != 0) {
+            out.progress_done();
+            *why = QStringLiteral("Windows did not start; the manager's log says why");
+            return ExitCode::Offline;
+        }
+    }
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < std::chrono::milliseconds(wait_limit_).count()) {
+        out.progress(
+            QStringLiteral("Waiting for Windows to answer… %1 s").arg(timer.elapsed() / 1000));
+        if (answers(3s)) {
+            out.progress_done();
+            return ExitCode::Done;
+        }
+        QCoreApplication::processEvents();
+        QThread::msleep(1000);
+    }
+    out.progress_done();
+    *why = QStringLiteral("Windows did not answer within %1 s").arg(wait_limit_.count());
+    return ExitCode::Offline;
+}
+
+}  // namespace lsw::host::cli

@@ -435,3 +435,10 @@ target_link_libraries(lsw_host_packages_service_test
 target_compile_definitions(lsw_host_packages_service_test PRIVATE QT_NO_KEYWORDS)
 add_test(NAME lsw_host_packages_service_test COMMAND lsw_host_packages_service_test)
 set_tests_properties(lsw_host_packages_service_test PROPERTIES TIMEOUT 60)
+
+add_executable(lsw_host_pkg_frontends_test pkg_frontends_test.cpp ../src/app/cli_parser.cpp)
+target_link_libraries(lsw_host_pkg_frontends_test
+    PRIVATE lsw_host_cli lsw_host_manager LSW::CompileOptions nlohmann_json::nlohmann_json)
+target_compile_definitions(lsw_host_pkg_frontends_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_pkg_frontends_test COMMAND lsw_host_pkg_frontends_test)
+set_tests_properties(lsw_host_pkg_frontends_test PROPERTIES TIMEOUT 120)
