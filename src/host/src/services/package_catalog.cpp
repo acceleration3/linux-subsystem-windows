@@ -79,7 +79,7 @@ PackageCatalog::PackageCatalog(const QByteArray& json) {
         }
         CatalogEntry out{text(entry, "id"),       text(entry, "name"), text(entry, "publisher"),
                          text(entry, "category"), text(entry, "why"),  {},
-                         text(entry, "color")};
+                         text(entry, "color"),    text(entry, "site")};
         if (const auto tags = entry.find("tags"); tags != entry.end() && tags->is_array()) {
             for (const auto& tag : *tags) {
                 if (tag.is_string()) {

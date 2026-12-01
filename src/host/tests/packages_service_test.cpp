@@ -85,6 +85,12 @@ void catalog_tests() {
     check(catalog.search(QStringLiteral("rgb usb"), QStringLiteral("Hardware")).size() >= 8,
           "every word of a query has to match");
     check(catalog.search(QStringLiteral("nothing-like-this")).isEmpty(), "no match is empty");
+    const auto* synapse = catalog.find(QStringLiteral("RazerInc.RazerInstaller.Synapse4"));
+    check(synapse != nullptr && synapse->site == QLatin1String("razer.com"),
+          "Razer Synapse is winget's Synapse 4 id, with razer.com for its logo");
+    check(catalog.find(QStringLiteral("RazerInc.RazerInstaller")) == nullptr &&
+              catalog.find(QStringLiteral("Autodesk.DWGTrueView")) == nullptr,
+          "no pick names an id winget no longer has");
     check(pkg::PackageCatalog::monogram(QStringLiteral("Microsoft 365 Apps")) ==
               QStringLiteral("M3"),
           "monogram of two words");
