@@ -1662,7 +1662,11 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
         // Where its logo came from last time: asked for at once, beside the manifest. The
         // manifest is still read, for the card's description, and corrects the source for the
         // next time when it moved.
-        const auto known = logos_.source_of(id);
+        // A known source that names nothing waits for the manifest, which may name more now.
+        auto known = logos_.source_of(id);
+        if (known && known->icon_url.isEmpty() && known->domain.isEmpty()) {
+            known.reset();
+        }
         if (known) {
             logos_.fetch(known->icon_url, known->domain, deliver);
         }
@@ -1675,11 +1679,22 @@ void PackagesService::logo(const QString& id, const QString& source, Done<QByteA
                                  return;
                              }
                              Q_EMIT manifest_read(id);
-                             const winget::PackageLogos::Source source{
-                                 got.value->icon_url, got.value->logo_domain(), revision};
-                             logos_.remember(id, source);
-                             if (!known) {
-                                 logos_.fetch(source.icon_url, source.domain, deliver);
+                             QString domain = got.value->logo_domain();
+                             if (domain.isEmpty()) {
+                                 if (const auto* pick = catalog_.find(id); pick != nullptr) {
+                                     domain = pick->site;
+                                 }
+                             }
+                             if (domain.isEmpty()) {
+                                 domain = got.value->installer_domain();
+                             }
+                             const winget::PackageLogos::Source found{got.value->icon_url,
+                                                                      domain, revision};
+                             logos_.remember(id, found);
+                             // Asked for at once only when it was not known, or moved.
+                             if (!known || known->icon_url != found.icon_url ||
+                                 known->domain != found.domain) {
+                                 logos_.fetch(found.icon_url, found.domain, deliver);
                              }
                          });
     });

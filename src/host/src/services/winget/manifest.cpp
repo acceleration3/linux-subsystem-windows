@@ -53,6 +53,34 @@ constexpr std::array<const char*, 8> kCodeHosts{{"github.com", "gitlab.com", "so
                                                  "codeberg.org", "bitbucket.org", "gitee.com",
                                                  "sr.ht", "launchpad.net"}};
 
+// Where many publishers' installers are served from: their icon stands for none of them.
+constexpr std::array<const char*, 22> kSharedDownloadHosts{
+    {"githubusercontent.com", "cloudfront.net", "amazonaws.com", "azureedge.net",
+     "akamaized.net", "akamaihd.net", "windows.net", "googleapis.com", "googleusercontent.com",
+     "dropbox.com", "dropboxusercontent.com", "fosshub.com", "softonic.com", "b-cdn.net",
+     "cdn77.org", "digitaloceanspaces.com", "backblazeb2.com", "r2.dev", "sharepoint.com",
+     "1drv.com", "mediafire.com", "jsdelivr.net"}};
+
+// The name a company registers, from a host: dl.razerzone.com is razerzone.com,
+// download.example.co.uk is example.co.uk.
+QString registrable(const QString& host) {
+    const QStringList labels = host.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    if (labels.size() < 2) {
+        return {};
+    }
+    qsizetype keep = 2;
+    static const QStringList kSecondLevel{QStringLiteral("co"),  QStringLiteral("com"),
+                                          QStringLiteral("net"), QStringLiteral("org"),
+                                          QStringLiteral("gov"), QStringLiteral("edu"),
+                                          QStringLiteral("ac"),  QStringLiteral("ne"),
+                                          QStringLiteral("or")};
+    if (labels.size() >= 3 && labels.last().size() == 2 &&
+        kSecondLevel.contains(labels.at(labels.size() - 2))) {
+        keep = 3;
+    }
+    return labels.mid(labels.size() - keep).join(QLatin1Char('.'));
+}
+
 }  // namespace
 
 std::optional<QVector<VersionRef>> parse_version_data(const QByteArray& yaml, QString* error) {
@@ -112,6 +140,7 @@ std::optional<Manifest> Manifest::from_yaml(const QByteArray& yaml, QString* err
     d.license = text(root, "License");
     d.license_url = text(root, "LicenseUrl");
     out.package_url = text(root, "PackageUrl");
+    out.support_url = text(root, "PublisherSupportUrl");
     d.homepage = out.package_url;
     d.publisher_url = text(root, "PublisherUrl");
     d.release_notes_url = text(root, "ReleaseNotesUrl");
@@ -135,6 +164,7 @@ std::optional<Manifest> Manifest::from_yaml(const QByteArray& yaml, QString* err
     if (const json* installers = list(root, "Installers")) {
         for (const auto& installer : *installers) {
             const QString type = text(installer, "InstallerType");
+            add_unique(out.installer_urls, text(installer, "InstallerUrl"));
             add_unique(types, type.isEmpty() ? root_type : type);
             add_unique(d.architectures, text(installer, "Architecture"));
             const QString scope = text(installer, "Scope");
@@ -192,9 +222,29 @@ QString logo_domain_of(const QString& url) {
     return host;
 }
 
+QString Manifest::installer_domain() const {
+    for (const QString& url : installer_urls) {
+        const QString host = logo_domain_of(url);
+        if (host.isEmpty()) {
+            continue;
+        }
+        const QString name = registrable(host);
+        const bool shared = std::any_of(kSharedDownloadHosts.begin(), kSharedDownloadHosts.end(),
+                                        [&](const char* h) { return name == QLatin1String(h); });
+        if (!name.isEmpty() && !shared && logo_domain_of(QStringLiteral("https://") + name) == name) {
+            return name;
+        }
+    }
+    return {};
+}
+
 QString Manifest::logo_domain() const {
-    const QString package = logo_domain_of(package_url);
-    return package.isEmpty() ? logo_domain_of(details.publisher_url) : package;
+    for (const QString* url : {&package_url, &details.publisher_url, &support_url}) {
+        if (QString domain = logo_domain_of(*url); !domain.isEmpty()) {
+            return domain;
+        }
+    }
+    return {};
 }
 
 }  // namespace lsw::host::services::winget

@@ -72,12 +72,20 @@ public:
 
 private:
     void from_source(const QString& key, const QUrl& url, Done done);
+    void ask(const QString& key, const QUrl& url, int attempt);
+    void site_icon(const QString& domain, Done done);
+    // How long an answer without an image is believed: a 404 from the favicon service also
+    // comes when it is busy, so it is asked again within hours, not days.
+    [[nodiscard]] std::chrono::seconds none_lasts(const QByteArray& status) const;
     void load_sources();
 
     QString root_;
     std::shared_ptr<WebFetcher> fetcher_;
     bool third_party_ = true;
     std::chrono::hours retry_none_{24 * 7};
+    std::chrono::seconds retry_not_found_{6 * 3600};
+    std::chrono::seconds retry_busy_{15 * 60};
+    std::chrono::milliseconds retry_soon_{1500};
     QHash<QString, std::vector<Done>> pending_;
     QHash<QString, Source> sources_;
     bool sources_loaded_ = false;

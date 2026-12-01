@@ -147,8 +147,7 @@ void PackageLogos::fetch(const QString& icon_url, const QString& domain, Done do
         return;
     }
     if (icon_url.isEmpty()) {
-        from_source(key_of(QStringLiteral("site"), domain), QUrl(favicon_url(domain)),
-                    std::move(done));
+        site_icon(domain, std::move(done));
         return;
     }
     // The manifest's icon first; a miss falls back to the site icon when that is allowed.
@@ -158,8 +157,20 @@ void PackageLogos::fetch(const QString& icon_url, const QString& domain, Done do
                         done(image);
                         return;
                     }
-                    from_source(key_of(QStringLiteral("site"), domain), QUrl(favicon_url(domain)),
-                                done);
+                    site_icon(domain, done);
+                });
+}
+
+void PackageLogos::site_icon(const QString& domain, Done done) {
+    // The favicon service knows some sites only by their www name (www.gigabyte.com).
+    from_source(key_of(QStringLiteral("site"), domain), QUrl(favicon_url(domain)),
+                [this, domain, done](const QByteArray& image) {
+                    if (!image.isEmpty() || domain.startsWith(QLatin1String("www."))) {
+                        done(image);
+                        return;
+                    }
+                    const QString www = QStringLiteral("www.") + domain;
+                    from_source(key_of(QStringLiteral("site"), www), QUrl(favicon_url(www)), done);
                 });
 }
 
@@ -177,28 +188,58 @@ void PackageLogos::from_source(const QString& key, const QUrl& url, Done done) {
         QFile::remove(image_path);
     }
     const QFileInfo none(none_path);
-    if (none.exists() &&
-        none.lastModified().secsTo(QDateTime::currentDateTime()) <
-            std::chrono::duration_cast<std::chrono::seconds>(retry_none_).count()) {
-        QTimer::singleShot(0, this, [done] { done({}); });
-        return;
+    if (none.exists()) {
+        QFile file(none_path);
+        const QByteArray status = file.open(QIODevice::ReadOnly) ? file.read(16) : QByteArray{};
+        if (none.lastModified().secsTo(QDateTime::currentDateTime()) < none_lasts(status).count()) {
+            QTimer::singleShot(0, this, [done] { done({}); });
+            return;
+        }
     }
     auto& waiting = pending_[key];
     waiting.push_back(std::move(done));
     if (waiting.size() > 1) {
         return;
     }
+    ask(key, url, 0);
+}
+
+std::chrono::seconds PackageLogos::none_lasts(const QByteArray& status) const {
+    // Files of earlier versions hold several statuses run together: the first one counts.
+    const int code = status.left(3).toInt();
+    if (code == 404 || code == 410) {
+        return retry_not_found_;
+    }
+    if (code == 408 || code == 429 || code >= 500) {
+        return retry_busy_;
+    }
+    return std::chrono::duration_cast<std::chrono::seconds>(retry_none_);
+}
+
+void PackageLogos::ask(const QString& key, const QUrl& url, int attempt) {
+    const QString image_path = QDir(dir()).filePath(key + QStringLiteral(".img"));
+    const QString none_path = QDir(dir()).filePath(key + QStringLiteral(".none"));
     fetcher_->get(url, {}, this,
-                  [this, key, image_path, none_path](const WebFetcher::Response& response) {
+                  [this, key, url, attempt, image_path,
+                   none_path](const WebFetcher::Response& response) {
                       QByteArray data;
                       if (response.ok() && is_image(response.body)) {
                           data = response.body;
                           write_file(image_path, data);
                           QFile::remove(none_path);
                       } else if (response.status != 0) {
-                          // An answer without an image: remember it. No answer at all (no
-                          // network) is asked again next time.
-                          write_file(none_path, QByteArray::number(response.status));
+                          const int code = response.status;
+                          // The favicon service answers 404 now and then when asked many at
+                          // once: one more try a moment later before believing it.
+                          if (attempt == 0 &&
+                              (code == 404 || code == 408 || code == 429 || code >= 500)) {
+                              QTimer::singleShot(retry_soon_, this,
+                                                 [this, key, url] { ask(key, url, 1); });
+                              return;
+                          }
+                          // An answer without an image: remember it for a while. No answer at
+                          // all (no network) is asked again next time.
+                          write_file(none_path, QByteArray::number(code));
                       }
                       auto waiters = pending_.take(key);
                       for (auto& waiter : waiters) {

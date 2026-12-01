@@ -4,6 +4,9 @@
 #include "lsw/host/services/winget/categories.hpp"
 #include "lsw/host/services/winget/index.hpp"
 #include "lsw/host/services/winget/logos.hpp"
+
+#include <QCryptographicHash>
+#include <QDateTime>
 #include "lsw/host/services/winget/manifest.hpp"
 #include "lsw/host/services/winget/mszip.hpp"
 #include "lsw/host/services/winget/yaml_lite.hpp"
@@ -186,6 +189,35 @@ void manifest_tests() {
               everything->logo_domain() == QLatin1String("voidtools.com"),
           "Everything's manifest and logo domain");
     check(!Manifest::from_yaml("Name: no id\n"), "a manifest without PackageIdentifier is refused");
+    const auto support_only = Manifest::from_yaml(
+        "PackageIdentifier: Some.Tool\nPackageVersion: 1.0\nPackageName: Tool\nPublisher: Some\n"
+        "PublisherSupportUrl: https://www.some-vendor.example/support\nManifestType: merged\n");
+    check(support_only && support_only->logo_domain() == QLatin1String("some-vendor.example"),
+          "with no PackageUrl or PublisherUrl, PublisherSupportUrl names the logo's site");
+    const auto no_urls = Manifest::from_yaml(
+        "PackageIdentifier: RazerInc.RazerInstaller.Synapse4\nPackageVersion: 4.0\n"
+        "PackageName: Razer Synapse 4\nPublisher: Razer Inc.\nManifestType: merged\n");
+    check(no_urls && no_urls->logo_domain().isEmpty(), "a manifest without any site names none");
+    const auto installer_only = Manifest::from_yaml(
+        "PackageIdentifier: Adobe.Acrobat.Reader.64-bit\nPackageVersion: 26.0\n"
+        "PackageName: Reader\nPublisher: Adobe\nManifestType: merged\nInstallers:\n"
+        "- Architecture: x64\n  InstallerType: exe\n"
+        "  InstallerUrl: https://ardownload3.adobe.com/pub/adobe/AcroRdr.exe\n");
+    check(installer_only && installer_only->logo_domain().isEmpty() &&
+              installer_only->installer_domain() == QLatin1String("adobe.com"),
+          "with no site at all, the installer's company domain stands in");
+    const auto on_cdn = Manifest::from_yaml(
+        "PackageIdentifier: A.B\nPackageVersion: 1\nPackageName: B\nPublisher: A\n"
+        "ManifestType: merged\nInstallers:\n- Architecture: x64\n  InstallerType: exe\n"
+        "  InstallerUrl: https://d1abc.cloudfront.net/b.exe\n- Architecture: x86\n"
+        "  InstallerType: exe\n  InstallerUrl: https://github.com/a/b/releases/b.exe\n");
+    check(on_cdn && on_cdn->installer_domain().isEmpty(),
+          "a CDN or code host never stands for a package");
+    const auto uk = Manifest::from_yaml(
+        "PackageIdentifier: A.C\nPackageVersion: 1\nPackageName: C\nPublisher: A\n"
+        "ManifestType: merged\nInstallers:\n- Architecture: x64\n  InstallerType: exe\n"
+        "  InstallerUrl: https://download.example.co.uk/c.exe\n");
+    check(uk && uk->installer_domain() == QLatin1String("example.co.uk"), "example.co.uk kept whole");
 
     const auto vd =
         mszip_decode(read(fixture(QStringLiteral("JanDeDobbeleer.OhMyPosh.versionData.mszyml"))));
@@ -689,6 +721,7 @@ void logo_tests() {
     WebFetcher::Response missing;
     missing.status = 404;
     fetcher->answer(PackageLogos::favicon_url(QStringLiteral("nowhere.example")), missing);
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("www.nowhere.example")), missing);
     got.reset();
     logos.fetch({}, QStringLiteral("nowhere.example"), [&](const QByteArray& d) { got = d; });
     wait_for([&] { return got.has_value(); });
@@ -698,6 +731,49 @@ void logo_tests() {
     wait_for([&] { return got.has_value(); });
     check(got && got->isEmpty() && fetcher->asked().isEmpty(),
           "a site without an icon is remembered");
+
+    // A 404 the favicon service gives while busy: asked once more a moment later.
+    const QString busy = PackageLogos::favicon_url(QStringLiteral("epicgames.com"));
+    fetcher->answer(busy, missing);
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("epicgames.com"), [&](const QByteArray& d) { got = d; });
+    check(wait_for([&] { return fetcher->count(QStringLiteral("epicgames.com")) == 1; }),
+          "a busy site icon is asked");
+    fetcher->answer(busy, image);
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty() && fetcher->count(QStringLiteral("epicgames.com")) == 2,
+          "a 404 is asked once more before it is believed");
+
+    // A 404 is believed for hours, not a week: an older one (as earlier versions wrote it,
+    // several statuses run together) is asked again.
+    const QString key_file = QDir(logos.dir()).filePath(
+        QString::fromLatin1(QCryptographicHash::hash("site:nowhere.example",
+                                                     QCryptographicHash::Sha1)
+                                .toHex()) +
+        QStringLiteral(".none"));
+    {
+        QFile none(key_file);
+        check(none.open(QIODevice::WriteOnly | QIODevice::Truncate), "the 404 file is there");
+        none.write("404404200404");
+        none.flush();
+        none.setFileTime(QDateTime::currentDateTime().addSecs(-7 * 3600),
+                         QFileDevice::FileModificationTime);
+    }
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("nowhere.example")), image);
+    fetcher->clear_asked();
+    got.reset();
+    logos.fetch({}, QStringLiteral("nowhere.example"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "a 404 older than six hours is asked again");
+
+    // Known to the favicon service only by its www name.
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("gigabyte.com")), missing);
+    fetcher->answer(PackageLogos::favicon_url(QStringLiteral("www.gigabyte.com")), image);
+    got.reset();
+    logos.fetch({}, QStringLiteral("gigabyte.com"), [&](const QByteArray& d) { got = d; });
+    wait_for([&] { return got.has_value(); });
+    check(got && !got->isEmpty(), "a site the favicon service knows only as www. still shows");
 
     logos.set_third_party(false);
     fetcher->clear_asked();
