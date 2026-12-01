@@ -3,6 +3,7 @@
 #include "lsw/agent/apps/launch_watcher.hpp"
 #include "lsw/agent/core/services.hpp"
 #include "lsw/agent/log.hpp"
+#include "lsw/agent/pkg/package_service.hpp"
 #include "lsw/agent/rpc/context.hpp"
 #include "lsw/agent/rpc/event_source.hpp"
 #include "lsw/agent/rpc/registry.hpp"
@@ -128,10 +129,17 @@ public:
     RequestDispatcher(rpc::RpcContext& ctx, ConnectionStats& stats) : ctx_(&ctx), stats_(&stats) {}
 
     [[nodiscard]] bool waits_on_a_session(const nlohmann::json& request) const {
+        return placement_of(request) == rpc::RpcHandler::Placement::UserSession;
+    }
+
+    [[nodiscard]] bool runs_on_a_worker(const nlohmann::json& request) const {
+        return placement_of(request) == rpc::RpcHandler::Placement::Worker;
+    }
+
+    [[nodiscard]] static rpc::RpcHandler::Placement placement_of(const nlohmann::json& request) {
         const auto* handler =
             rpc::RpcRegistry::instance().find(request.value("cmd", std::string{}));
-        return handler != nullptr &&
-               handler->placement() == rpc::RpcHandler::Placement::UserSession;
+        return handler != nullptr ? handler->placement() : rpc::RpcHandler::Placement::Service;
     }
 
     [[nodiscard]] bool handle(const nlohmann::json& request, const ReplySink& reply_sink) {
@@ -387,6 +395,9 @@ void HostEndpoint::handle_connection(std::intptr_t accepted_fd) {
     SessionRequests session_requests{[&](const nlohmann::json& request) {
         (void)dispatcher.handle(request, reply_over_socket);
     }};
+    SessionRequests worker_requests{[&](const nlohmann::json& request) {
+        (void)dispatcher.handle(request, reply_over_socket);
+    }};
 
     LogEventSource logs;
     ConsoleEventSource console{services_->console()};
@@ -399,6 +410,8 @@ void HostEndpoint::handle_connection(std::intptr_t accepted_fd) {
     services_->start_menu().start();
     pump.add(services_->start_menu());
     pump.add(apps::LaunchWatcher::shared());
+    const auto packages = services_->packages().subscribe();
+    pump.add(*packages);
 
     const EventPump::Sender send_event = [&](const rpc::Event& ev) {
         nlohmann::json message = ev.payload;
@@ -430,6 +443,10 @@ void HostEndpoint::handle_connection(std::intptr_t accepted_fd) {
         }
         if (dispatcher.waits_on_a_session(frame)) {
             session_requests.push(std::move(frame));
+            return true;
+        }
+        if (dispatcher.runs_on_a_worker(frame)) {
+            worker_requests.push(std::move(frame));
             return true;
         }
         return dispatcher.handle(frame, reply_over_socket);

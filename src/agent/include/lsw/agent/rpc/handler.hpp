@@ -13,6 +13,8 @@ public:
     enum class Placement {
         Service,
         UserSession,
+        // In the service, but off the connection's loop: for handlers that wait on processes.
+        Worker,
     };
 
     virtual ~RpcHandler() = default;

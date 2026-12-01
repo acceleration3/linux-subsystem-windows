@@ -4,6 +4,7 @@
 #include "lsw/agent/log.hpp"
 #include "lsw/agent/session/session_manager.hpp"
 #include "lsw/agent/uia/uia.hpp"
+#include "lsw/agent/win/run_as.hpp"
 #include "lsw/agent/win/clipboard_watcher.hpp"
 #include "lsw/agent/win/window_watcher.hpp"
 
@@ -43,6 +44,10 @@ session::SessionManager& AgentServices::sessions() {
 
 void AgentServices::attach_sessions(std::unique_ptr<session::SessionManager> sessions) {
     sessions_ = std::move(sessions);
+    packages_.start([this](bool elevated) {
+        return sessions_->run_as(nlohmann::json{{"elevated", elevated}}, "packages",
+                                 session::SessionManager::Default::UserSession);
+    });
 }
 
 std::string AgentServices::mirror_log_level() const {
@@ -56,6 +61,7 @@ void AgentServices::set_mirror_log_level(std::string level) {
 }
 
 void AgentServices::shutdown() {
+    packages_.stop();
     if (sessions_) {
         sessions_->stop();
     }

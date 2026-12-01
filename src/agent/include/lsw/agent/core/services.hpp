@@ -4,6 +4,7 @@
 #include "lsw/agent/apps/upload_store.hpp"
 #include "lsw/agent/console/console.hpp"
 #include "lsw/agent/install/installer.hpp"
+#include "lsw/agent/pkg/package_service.hpp"
 #include "lsw/agent/win/com.hpp"
 
 #include <memory>
@@ -41,6 +42,7 @@ public:
     [[nodiscard]] console::Console& console() noexcept { return console_; }
     [[nodiscard]] apps::UploadStore& uploads() noexcept { return uploads_; }
     [[nodiscard]] apps::StartMenuWatcher& start_menu() noexcept { return start_menu_; }
+    [[nodiscard]] pkg::PackageService& packages() noexcept { return packages_; }
 
     [[nodiscard]] uia::Uia& uia();
 
@@ -63,6 +65,7 @@ private:
     console::Console console_;
     apps::UploadStore uploads_;
     apps::StartMenuWatcher start_menu_;
+    pkg::PackageService packages_;
     win::Apartment apartment_;
     std::unique_ptr<uia::Uia> uia_;
     std::unique_ptr<win::ClipboardWatcher> clipboard_;

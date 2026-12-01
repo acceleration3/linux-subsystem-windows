@@ -77,6 +77,16 @@ set(_lsw_agent_rpc_sources
     src/rpc/handlers/uia/uia_subscribe_focus.cpp
     src/rpc/handlers/uia/uia_subscribe_properties.cpp
     src/rpc/handlers/uia/uia_unsubscribe.cpp
+    src/rpc/handlers/pkg/pkg_status.cpp
+    src/rpc/handlers/pkg/pkg_search.cpp
+    src/rpc/handlers/pkg/pkg_show.cpp
+    src/rpc/handlers/pkg/pkg_list.cpp
+    src/rpc/handlers/pkg/pkg_start.cpp
+    src/rpc/handlers/pkg/pkg_jobs.cpp
+    src/rpc/handlers/pkg/pkg_job_log.cpp
+    src/rpc/handlers/pkg/pkg_cancel.cpp
+    src/rpc/handlers/pkg/pkg_pin.cpp
+    src/rpc/handlers/pkg/pkg_bootstrap.cpp
 )
 set(_lsw_agent_win_sources
     src/win/mirror_process.cpp
@@ -167,6 +177,19 @@ set(_lsw_agent_install_sources
     src/install/work_dir.cpp
     src/install/url_file_name.cpp
 )
+set(_lsw_agent_pkg_sources
+    src/pkg/winget_table.cpp
+    src/pkg/winget_output.cpp
+    src/pkg/winget_stream.cpp
+    src/pkg/winget_exit.cpp
+    src/pkg/winget_command.cpp
+    src/pkg/winget_runner.cpp
+    src/pkg/package_job.cpp
+    src/pkg/job_book.cpp
+    src/pkg/self_guard.cpp
+    src/pkg/bootstrap_script.cpp
+    src/pkg/package_service.cpp
+)
 set(_lsw_agent_console_sources
     src/console/console.cpp
 )
@@ -193,6 +216,7 @@ add_executable(lsw-guest-agent
     ${_lsw_agent_apps_sources}
     ${_lsw_agent_install_sources}
     ${_lsw_agent_console_sources}
+    ${_lsw_agent_pkg_sources}
     ${_lsw_agent_system_sources}
     ${CMAKE_SOURCE_DIR}/src/base/src/repeat_collapser.cpp
 )
