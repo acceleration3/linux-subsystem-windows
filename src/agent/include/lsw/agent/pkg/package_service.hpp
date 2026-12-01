@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lsw/agent/pkg/job_book.hpp"
+#include "lsw/agent/pkg/winget_api.hpp"
 #include "lsw/agent/rpc/event_source.hpp"
 
 #include <nlohmann/json.hpp>
@@ -16,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace lsw::agent::win {
 class RunAs;
@@ -67,8 +69,24 @@ private:
     [[nodiscard]] win::RunAs user(bool elevated) const;
     [[nodiscard]] std::wstring winget_for(const win::RunAs& as) const;
 
+    // lsw-agent.exe, when winget's COM API metadata is next to it, for --winget.
+    [[nodiscard]] static std::optional<std::wstring> api_exe();
+    // A read through lsw-agent --winget; nullopt when it gave no answer and winget.exe should.
+    [[nodiscard]] static std::optional<std::vector<ApiPackage>>
+    api_read(const win::RunAs& as, const std::vector<std::string>& args);
+
     void run();
     void run_item(const std::string& job, std::size_t item);
+    // Runs the item through winget's COM API; false when the API did not take it.
+    [[nodiscard]] bool run_item_api(const std::string& job, std::size_t index, const PackageItem& item,
+                                    const std::optional<std::string>& scope, bool interactive,
+                                    const win::RunAs& as, const CancelSignal& cancel,
+                                    const std::wstring& exe);
+    [[nodiscard]] static bool pinned(const std::string& id, const win::RunAs& as);
+    [[nodiscard]] static nlohmann::json show_from_api(const ApiPackage& package, const win::RunAs& as,
+                                                      const std::string& winget,
+                                                      const std::optional<std::string>& source,
+                                                      bool want_versions);
     void expand_upgrades(const std::string& job, std::size_t item, const win::RunAs& as);
     [[nodiscard]] std::optional<std::string> refusal(const PackageItem& item, const win::RunAs& as);
 

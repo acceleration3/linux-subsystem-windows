@@ -391,6 +391,16 @@ void test_command_line() {
           "--pipe is for helpers only");
     check(!CommandLine::parse({L"--service", L"--session"}).error.empty(), "one mode at a time");
     check(!CommandLine::parse({L"--srevice"}).error.empty(), "a typo is an error, not the foreground");
+    const auto winget = CommandLine::parse({L"--winget", L"install", L"--id", L"jqlang.jq", L"--service"});
+    check(winget.mode == CommandLine::Mode::Winget && winget.error.empty(), "--winget is a mode");
+    check(winget.winget_args.size() == 4 && winget.winget_args[0] == L"install" &&
+              winget.winget_args[3] == L"--service",
+          "--winget keeps the rest of the line, its own flags too");
+    check(CommandLine::parse({L"--winget"}).mode == CommandLine::Mode::Winget &&
+              CommandLine::parse({L"--winget"}).winget_args.empty(),
+          "--winget alone reaches the mode, which prints its usage error");
+    check(!CommandLine::parse({L"--service", L"--winget", L"probe"}).error.empty(),
+          "--winget after another flag is an error");
 }
 
 void test_display_request() {

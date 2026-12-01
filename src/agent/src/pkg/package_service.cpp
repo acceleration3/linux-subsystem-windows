@@ -15,9 +15,11 @@
 #include "lsw/agent/util/powershell_command.hpp"
 #include "lsw/agent/util/text_encoding.hpp"
 #include "lsw/agent/win/error_text.hpp"
+#include "lsw/agent/win/process_info.hpp"
 #include "lsw/agent/win/reg_key.hpp"
 #include "lsw/agent/win/run_as.hpp"
 #include "lsw/linkproto/commands.hpp"
+#include "lsw/winget/mode.hpp"
 
 // clang-format off
 #include <windows.h>
@@ -46,6 +48,8 @@ constexpr int kLeastMajor = 1;
 constexpr int kLeastMinor = 6;
 constexpr int kPinMissing = static_cast<int>(0x8A150063U);
 constexpr int kVersionFormat = 1;
+// How long lsw-agent --winget has to cancel winget's operation before its tree is ended.
+constexpr unsigned long kApiStopGraceMs = 15000;
 
 std::string now_iso() {
     SYSTEMTIME t{};
@@ -332,6 +336,74 @@ std::wstring PackageService::winget_for(const win::RunAs& as) const {
     return *exe;
 }
 
+std::optional<std::wstring> PackageService::api_exe() {
+    const std::wstring& self = win::ProcessInfo::self_path();
+    const auto slash = self.find_last_of(L"\\/");
+    if (self.empty() || slash == std::wstring::npos) {
+        return std::nullopt;
+    }
+    const std::wstring metadata = self.substr(0, slash + 1) + winget::WingetMode::kMetadataFile;
+    if (::GetFileAttributesW(metadata.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return std::nullopt;
+    }
+    return self;
+}
+
+namespace {
+
+std::wstring api_command_line(const std::wstring& exe, const std::vector<std::string>& args) {
+    WingetCommand::Args all{"--winget"};
+    all.insert(all.end(), args.begin(), args.end());
+    return wide(WingetCommand::command_line(util::TextEncoding::to_utf8(exe), all));
+}
+
+std::string api_shown(const std::vector<std::string>& args) {
+    WingetCommand::Args all{"--winget"};
+    all.insert(all.end(), args.begin(), args.end());
+    return WingetCommand::command_line("lsw-agent", all);
+}
+
+}
+
+std::optional<std::vector<ApiPackage>> PackageService::api_read(const win::RunAs& as,
+                                                                const std::vector<std::string>& args) {
+    const auto exe = api_exe();
+    if (!exe) {
+        return std::nullopt;
+    }
+    const auto r = WingetRunner::capture(as, api_command_line(*exe, args));
+    WingetApiReader reader;
+    reader.feed(r.output);
+    reader.finish();
+    if (WingetApi::read_falls_back(r.ran, r.exit_code, reader)) {
+        const auto& e = reader.error();
+        LSW_AGENT_INFO("pkg: {} got no answer from winget's COM API ({}); asking winget.exe",
+                       api_shown(args),
+                       !r.ran ? r.error
+                              : "exit code " + std::to_string(r.exit_code) +
+                                    (e ? ", " + e->stage + ": " + e->message : std::string{}));
+        return std::nullopt;
+    }
+    LSW_AGENT_DEBUG("pkg: {}: {} package(s) from winget's COM API {}", api_shown(args),
+                    reader.packages().size(), reader.api_version());
+    return reader.packages();
+}
+
+bool PackageService::pinned(const std::string& id, const win::RunAs& as) {
+    const auto exe = WingetRunner::locate(as);
+    if (!exe) {
+        return false;
+    }
+    const auto r = WingetRunner::capture(
+        as, wide(WingetCommand::command_line(util::TextEncoding::to_utf8(*exe), WingetCommand::pins())));
+    for (const auto& p : WingetOutput::pins(r.output)) {
+        if (WingetTable::iequals(p.id, id)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void PackageService::load() {
     const std::wstring dir = root();
     ensure_dir(dir);
@@ -501,13 +573,34 @@ std::optional<std::string> PackageService::refusal(const PackageItem& item, cons
 void PackageService::expand_upgrades(const std::string& job, std::size_t item,
                                      const win::RunAs& as) {
     const std::wstring exe = winget_for(as);
-    const auto r = WingetRunner::capture(
-        as, wide(WingetCommand::command_line(util::TextEncoding::to_utf8(exe),
-                                             WingetCommand::list(std::nullopt, true))));
+    std::vector<PackageItem> items;
+    // The API serves the user unelevated, whatever the job runs as; it sees the same packages.
+    std::optional<std::vector<ApiPackage>> api;
+    try {
+        api = api_read(as.elevated() ? user(false) : as, WingetApi::list_args(true));
+    } catch (const std::exception& e) {
+        LSW_AGENT_DEBUG("pkg: no unelevated user for winget's COM API: {}", e.what());
+    }
+    if (api) {
+        for (const auto& p : *api) {
+            if (!p.update_available || p.source.empty()) {
+                continue;
+            }
+            PackageItem one;
+            one.id = p.id;
+            one.name = p.name;
+            one.action = Action::Upgrade;
+            one.source = p.source;
+            items.push_back(std::move(one));
+        }
+    }
+    const auto r = api ? RunResult{true, false, 0, {}, {}}
+                       : WingetRunner::capture(
+                             as, wide(WingetCommand::command_line(util::TextEncoding::to_utf8(exe),
+                                                                  WingetCommand::list(std::nullopt, true))));
     if (!r.ran || (r.exit_code != 0 && r.exit_code != WingetOutput::kNoPackagesFound)) {
         fail("upgrade", r);
     }
-    std::vector<PackageItem> items;
     for (const auto& e : WingetOutput::installed(r.output)) {
         if (!e.available || e.source.empty()) {
             continue;
@@ -585,6 +678,20 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
             i.reason = reason::kSelfGuard;
         });
         return;
+    }
+
+    if (!bootstrap) {
+        const auto exe = api_exe();
+        const bool is_pinned = exe && item.action != Action::Uninstall && scope == std::optional<std::string>{"user"} &&
+                               pinned(item.id, as);
+        const auto route = WingetApi::route(item, scope, exe.has_value(), is_pinned);
+        if (route.api) {
+            if (run_item_api(job, index, item, scope, interactive, as, *cancel, *exe)) {
+                return;
+            }
+        } else {
+            LSW_AGENT_DEBUG("pkg: job {} item {} runs winget.exe: {}", job, index, route.why);
+        }
     }
 
     std::wstring command_line;
@@ -701,6 +808,133 @@ void PackageService::run_item(const std::string& job, std::size_t index) {
     });
 }
 
+bool PackageService::run_item_api(const std::string& job, std::size_t index, const PackageItem& item,
+                                  const std::optional<std::string>& scope, bool interactive,
+                                  const win::RunAs& as, const CancelSignal& cancel,
+                                  const std::wstring& exe) {
+    const auto args = WingetApi::item_args(item, scope, interactive);
+    const std::wstring log = log_path(job, index);
+    ensure_dir(std::filesystem::path{log}.parent_path().wstring());
+    append_file(log, "> " + api_shown(args) + "\n");
+    LSW_AGENT_INFO("pkg: job {} item {}: {} {} through winget's COM API as {}", job, index,
+                   action_name(item.action), item.id, as.describe());
+    change(job, index, [&](PackageItem& i) {
+        i.state = item.action == Action::Uninstall ? ItemState::Installing : ItemState::Downloading;
+    });
+
+    ByteRate rate;
+    const auto started_ms = ::GetTickCount64();
+    std::mutex reader_mu;
+    bool named = false;
+    ItemState shown = item.action == Action::Uninstall ? ItemState::Installing : ItemState::Downloading;
+    WingetApiReader reader{[&](const ApiProgress& p) {
+        auto state = WingetApi::progress_state(p);
+        // Never back from installing to downloading.
+        if (state && (*state == shown || shown == ItemState::Installing)) {
+            state.reset();
+        }
+        if (state) {
+            shown = *state;
+        }
+        change(
+            job, index,
+            [&](PackageItem& i) {
+                if (state) {
+                    i.state = *state;
+                }
+                if (p.total && *p.total > 0) {
+                    i.bytes = p.bytes.value_or(0);
+                    i.total_bytes = p.total;
+                    rate.sample(::GetTickCount64() - started_ms, *i.bytes);
+                    if (i.state == ItemState::Downloading) {
+                        i.bytes_per_second = rate.per_second();
+                    }
+                }
+            },
+            // A new state is saved and sent at once; bytes go out at most every 250 ms.
+            !state.has_value());
+    }};
+    const auto on_output = [&](std::string_view bytes) {
+        const std::lock_guard lock(reader_mu);
+        reader.feed(bytes);
+        append_file(log, reader.take_log());
+        if (!named && !reader.packages().empty()) {
+            named = true;
+            const ApiPackage& found = reader.packages().front();
+            change(
+                job, index,
+                [&](PackageItem& i) {
+                    if (!found.name.empty()) {
+                        i.name = found.name;
+                    }
+                    const std::string& v = item.action == Action::Uninstall ? found.installed_version
+                                                                             : found.latest_version;
+                    if (!i.version && !v.empty()) {
+                        i.version = v;
+                    }
+                },
+                true);
+        }
+    };
+    const RunResult r = WingetRunner::stream(as, api_command_line(exe, args), on_output, cancel, false,
+                                             0xFFFFFFFFUL, {"cancel\n", kApiStopGraceMs});
+    {
+        const std::lock_guard lock(reader_mu);
+        reader.finish();
+        append_file(log, reader.take_log());
+    }
+    {
+        const std::lock_guard lock(mu_);
+        if (stopping_) {
+            LSW_AGENT_INFO("pkg: job {} item {} stopped with the agent", job, index);
+            return true;
+        }
+    }
+    if (!r.cancelled && WingetApi::item_falls_back(r.ran, r.exit_code, reader)) {
+        const auto& e = reader.error();
+        const std::string why = !r.ran ? r.error
+                                       : "exit code " + std::to_string(r.exit_code) +
+                                             (e ? ", " + e->stage + ": " + e->message : std::string{});
+        append_file(log, "> winget's COM API did not take it (" + why + "); winget.exe runs it\n");
+        LSW_AGENT_INFO("pkg: job {} item {}: winget's COM API did not take it ({}); winget.exe runs it",
+                       job, index, why);
+        return false;
+    }
+    ExitVerdict verdict = WingetApi::verdict(r.exit_code, reader, item.action, as.account());
+    if (r.cancelled) {
+        verdict.state = ItemState::Cancelled;
+        verdict.message = "cancelled";
+        verdict.reason = reason::kCancelled;
+    }
+    std::optional<int> code;
+    if (verdict.state == ItemState::Cancelled) {
+        code = r.exit_code;
+    } else if (reader.result()) {
+        code = WingetApi::exit_code_of(*reader.result(), item.action);
+    } else if (reader.error() && reader.error()->hresult) {
+        code = *reader.error()->hresult;
+    }
+    append_file(log, "> " + std::string{state_name(verdict.state)} +
+                         (verdict.hresult ? " (" + *verdict.hresult + ")" : std::string{}) +
+                         (verdict.message && *verdict.message != state_name(verdict.state)
+                              ? ", " + *verdict.message
+                              : std::string{}) +
+                         "\n");
+    LSW_AGENT_INFO("pkg: job {} item {} ended {} through winget's COM API, exit={}", job, index,
+                   state_name(verdict.state), r.exit_code);
+    change(job, index, [&](PackageItem& i) {
+        i.state = verdict.state;
+        i.message = verdict.message;
+        i.reason = verdict.reason;
+        i.exit_code = code;
+        i.hresult = verdict.hresult;
+        if (!reader.packages().empty() && !reader.packages().front().name.empty()) {
+            i.name = reader.packages().front().name;
+        }
+    });
+    return true;
+}
+
 nlohmann::json PackageService::status(const nlohmann::json& params) {
     nlohmann::json out = {{"available", false},
                           {"winget_version", nullptr},
@@ -772,11 +1006,27 @@ nlohmann::json PackageService::search(const nlohmann::json& params) {
         count = std::clamp(it->get<int>(), 1, kMostCount);
     }
     const win::RunAs as = user(false);
+    nlohmann::json results = nlohmann::json::array();
+    if (const auto api = api_read(as, WingetApi::search_args(query, source, bool_param(params, "exact"), count))) {
+        for (const auto& p : *api) {
+            std::string match = p.match;
+            if (match == "package_family_name" || match == "product_code") {
+                match = "id";
+            } else if (match.empty()) {
+                match = WingetOutput::match_kind({}, p.id, query);
+            }
+            results.push_back({{"id", p.id},
+                               {"name", p.name},
+                               {"version", p.latest_version},
+                               {"source", p.source},
+                               {"match", match}});
+        }
+        return {{"results", std::move(results)}};
+    }
     const std::string winget = util::TextEncoding::to_utf8(winget_for(as));
     const auto r = WingetRunner::capture(
         as, wide(WingetCommand::command_line(
                 winget, WingetCommand::search(query, source, bool_param(params, "exact"), count))));
-    nlohmann::json results = nlohmann::json::array();
     if (r.ran && r.exit_code == WingetOutput::kNoPackagesFound) {
         return {{"results", std::move(results)}};
     }
@@ -804,6 +1054,10 @@ nlohmann::json PackageService::show(const nlohmann::json& params) {
             return WingetRunner::capture(as, wide(WingetCommand::command_line(winget, args)));
         });
     };
+    if (auto api = api_read(as, WingetApi::show_args(id, source, want_versions));
+        api && !api->empty() && api->front().detailed) {
+        return show_from_api(api->front(), as, winget, source, want_versions);
+    }
     // The first call alone, so that only one process refreshes a source that is due.
     const RunResult shown = WingetRunner::capture(
         as, wide(WingetCommand::command_line(winget, WingetCommand::show(id, source, false))));
@@ -904,10 +1158,108 @@ nlohmann::json PackageService::show(const nlohmann::json& params) {
     return out;
 }
 
+nlohmann::json PackageService::show_from_api(const ApiPackage& p, const win::RunAs& as,
+                                             const std::string& winget,
+                                             const std::optional<std::string>& source,
+                                             bool want_versions) {
+    // The API carries no moniker and no dependencies: winget.exe's show still gives those (its
+    // labels are read in English only, so another language leaves them empty).
+    auto shown = std::async(std::launch::async, [&] {
+        return WingetRunner::capture(
+            as, wide(WingetCommand::command_line(winget, WingetCommand::show(p.id, source, false))));
+    });
+    auto pins = std::async(std::launch::async, [&] {
+        return WingetRunner::capture(as, wide(WingetCommand::command_line(winget, WingetCommand::pins())));
+    });
+    auto installed = std::async(std::launch::async, [&] { return api_read(as, WingetApi::list_args(false)); });
+    const auto info = WingetOutput::show(shown.get().output);
+    const auto pin_list = WingetOutput::pins(pins.get().output);
+    std::vector<std::string> installed_ids;
+    if (const auto listed = installed.get()) {
+        for (const auto& e : *listed) {
+            installed_ids.push_back(e.id);
+        }
+    } else {
+        const auto r = WingetRunner::capture(
+            as, wide(WingetCommand::command_line(winget, WingetCommand::list(std::nullopt, false))));
+        for (const auto& e : WingetOutput::installed(r.output)) {
+            installed_ids.push_back(e.id);
+        }
+    }
+
+    const bool user_ok = std::find(p.scopes.begin(), p.scopes.end(), "user") != p.scopes.end();
+    const bool machine_ok = std::find(p.scopes.begin(), p.scopes.end(), "machine") != p.scopes.end();
+    nlohmann::json requires_elevation = nullptr;
+    if (machine_ok && !user_ok) {
+        requires_elevation = true;
+    } else if (user_ok && !machine_ok) {
+        requires_elevation = false;
+    }
+    nlohmann::json installed_json = nullptr;
+    if (p.installed) {
+        installed_json = {{"version", p.installed_version},
+                          {"scope", p.scope.empty() ? nlohmann::json(nullptr) : nlohmann::json(p.scope)},
+                          {"source", p.source.empty() ? nlohmann::json(nullptr) : nlohmann::json(p.source)}};
+    }
+    nlohmann::json dependencies = nlohmann::json::array();
+    if (info) {
+        for (const auto& dep : info->dependencies) {
+            const bool present = std::any_of(installed_ids.begin(), installed_ids.end(),
+                                             [&](const std::string& i) { return WingetTable::iequals(i, dep); });
+            dependencies.push_back({{"id", dep}, {"installed", present}});
+        }
+    }
+    nlohmann::json out = {
+        {"id", p.id},
+        {"name", p.name},
+        {"publisher", p.publisher},
+        {"version", p.latest_version},
+        {"description", p.description},
+        {"license", p.license},
+        {"license_url", p.license_url},
+        {"homepage", p.homepage},
+        {"release_notes_url", p.release_notes_url},
+        {"installer_type", p.installer_type},
+        {"architectures", p.architectures},
+        {"scopes", p.scopes},
+        {"requires_elevation", requires_elevation},
+        {"tags", p.tags},
+        {"moniker", info ? info->moniker : std::string{}},
+        {"dependencies", std::move(dependencies)},
+        {"installed", installed_json},
+        {"pinned", pin_json(pin_list, p.id)},
+    };
+    if (want_versions) {
+        out["versions"] = p.versions;
+    }
+    return out;
+}
+
 nlohmann::json PackageService::list(const nlohmann::json& params) {
     const bool all = bool_param(params, "all");
     const win::RunAs as = user(false);
     const std::string winget = util::TextEncoding::to_utf8(winget_for(as));
+    if (const auto api = api_read(as, WingetApi::list_args(false))) {
+        const auto pin_list = WingetOutput::pins(
+            WingetRunner::capture(as, wide(WingetCommand::command_line(winget, WingetCommand::pins())))
+                .output);
+        nlohmann::json packages = nlohmann::json::array();
+        for (const auto& p : *api) {
+            const bool managed = !p.source.empty();
+            if (!managed && !all) {
+                continue;
+            }
+            const bool newer = p.update_available && !p.latest_version.empty();
+            packages.push_back({{"id", p.id},
+                                {"name", p.name},
+                                {"installed", p.installed_version},
+                                {"available", newer ? nlohmann::json(p.latest_version) : nlohmann::json(nullptr)},
+                                {"source", managed ? nlohmann::json(p.source) : nlohmann::json(nullptr)},
+                                {"pinned", pin_json(pin_list, p.id)},
+                                {"managed", managed}});
+        }
+        return {{"packages", std::move(packages)}};
+    }
     const auto r = WingetRunner::capture(
         as, wide(WingetCommand::command_line(winget, WingetCommand::list(std::nullopt, false))));
     const auto pin_list = WingetOutput::pins(

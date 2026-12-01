@@ -4,6 +4,8 @@ endif()
 
 enable_language(RC)
 
+add_subdirectory(winget)
+
 set(_lsw_agent_core_sources
     src/main.cpp
     src/log.cpp
@@ -184,6 +186,7 @@ set(_lsw_agent_pkg_sources
     src/pkg/winget_exit.cpp
     src/pkg/winget_command.cpp
     src/pkg/winget_runner.cpp
+    src/pkg/winget_api.cpp
     src/pkg/byte_rate.cpp
     src/pkg/package_job.cpp
     src/pkg/job_book.cpp
@@ -245,6 +248,7 @@ target_link_libraries(lsw-guest-agent
     PRIVATE
         LSW::CompileOptions
         LSW::LinkProto
+        lsw_agent_winget
         nlohmann_json::nlohmann_json
         ws2_32
         iphlpapi
@@ -284,4 +288,12 @@ endif()
 
 install(TARGETS lsw-guest-agent
         RUNTIME DESTINATION ${LSW_INSTALL_GUESTDIR}
+        COMPONENT ${LSW_INSTALL_COMPONENT})
+
+# --winget needs winget's metadata next to the exe, in the build tree too (redeploys take it from there).
+add_custom_command(TARGET lsw-guest-agent POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LSW_WINGET_METADATA}" "$<TARGET_FILE_DIR:lsw-guest-agent>"
+    VERBATIM)
+install(FILES "${LSW_WINGET_METADATA}"
+        DESTINATION ${LSW_INSTALL_GUESTDIR}
         COMPONENT ${LSW_INSTALL_COMPONENT})

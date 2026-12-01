@@ -20,8 +20,11 @@ class WingetExit {
 public:
     WingetExit() = delete;
 
+    // installer_code: the installer's own exit code when the caller has it as a number (the COM
+    // API gives it); otherwise it is read from winget.exe's output.
     [[nodiscard]] static ExitVerdict classify(int exit_code, std::string_view output,
-                                              Action action, std::string_view account);
+                                              Action action, std::string_view account,
+                                              std::optional<int> installer_code = std::nullopt);
 
     [[nodiscard]] static std::optional<std::string_view> describe(unsigned int hresult);
     [[nodiscard]] static std::string hex(int code);

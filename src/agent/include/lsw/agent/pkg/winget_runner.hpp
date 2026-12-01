@@ -25,6 +25,14 @@ private:
     win::UniqueHandle event_;
 };
 
+// How a cancel reaches a process: by default its tree is ended at once. With a line, the line goes
+// to its stdin first and it has grace_ms to stop by itself (lsw-agent --winget cancels the COM
+// operation, which runs in winget's server, outside the process tree).
+struct ProcessStop {
+    std::string line;
+    unsigned long grace_ms = 0;
+};
+
 struct RunResult {
     bool ran = false;
     bool cancelled = false;
@@ -52,7 +60,8 @@ public:
     [[nodiscard]] static RunResult stream(const win::RunAs& as, const std::wstring& command_line,
                                           const Sink& sink, const CancelSignal& cancel,
                                           bool pseudo_console,
-                                          unsigned long timeout_ms = 0xFFFFFFFFUL);
+                                          unsigned long timeout_ms = 0xFFFFFFFFUL,
+                                          const ProcessStop& stop = ProcessStop{});
 
 private:
     [[nodiscard]] static RunResult capture_once(const win::RunAs& as,

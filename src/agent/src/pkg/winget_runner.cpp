@@ -110,7 +110,7 @@ RunResult WingetRunner::capture_once(const win::RunAs& as, const std::wstring& c
 
 RunResult WingetRunner::stream(const win::RunAs& as, const std::wstring& command_line,
                                const Sink& sink, const CancelSignal& cancel, bool pseudo_console,
-                               unsigned long timeout_ms) {
+                               unsigned long timeout_ms, const ProcessStop& stop) {
     RunResult result;
     SECURITY_ATTRIBUTES inherit{};
     inherit.nLength = sizeof(inherit);
@@ -180,9 +180,21 @@ RunResult WingetRunner::stream(const win::RunAs& as, const std::wstring& command
     std::thread reader{[&] { drain(out_read.get(), sink); }};
 
     const HANDLE waits[2] = {spawned->process.get(), cancel.handle()};
-    const DWORD woke = ::WaitForMultipleObjects(2, waits, FALSE, timeout_ms);
+    DWORD woke = ::WaitForMultipleObjects(2, waits, FALSE, timeout_ms);
+    if (woke == WAIT_OBJECT_0 + 1 && !stop.line.empty()) {
+        result.cancelled = true;
+        DWORD wrote = 0;
+        ::WriteFile(in_write.get(), stop.line.data(), static_cast<DWORD>(stop.line.size()), &wrote,
+                    nullptr);
+        if (::WaitForSingleObject(spawned->process.get(), stop.grace_ms) == WAIT_OBJECT_0) {
+            woke = WAIT_OBJECT_0;
+        } else {
+            LSW_AGENT_WARN("pkg: pid={} did not stop within {} ms of being asked; ending it",
+                           spawned->pid, stop.grace_ms);
+        }
+    }
     if (woke != WAIT_OBJECT_0) {
-        result.cancelled = woke == WAIT_OBJECT_0 + 1;
+        result.cancelled = result.cancelled || woke == WAIT_OBJECT_0 + 1;
         if (woke == WAIT_TIMEOUT) {
             result.error = "timed out after " + std::to_string(timeout_ms / 1000) + " s";
         }

@@ -49,6 +49,7 @@ add_executable(lsw_agent_pkg_test
     ../src/pkg/winget_stream.cpp
     ../src/pkg/winget_exit.cpp
     ../src/pkg/winget_command.cpp
+    ../src/pkg/winget_api.cpp
     ../src/pkg/package_job.cpp
     ../src/pkg/job_book.cpp
     ../src/pkg/self_guard.cpp
@@ -60,3 +61,13 @@ target_link_libraries(lsw_agent_pkg_test PRIVATE
     LSW::CompileOptions
     nlohmann_json::nlohmann_json)
 add_test(NAME lsw_agent_pkg_test COMMAND lsw_agent_pkg_test)
+
+add_executable(lsw_agent_winget_mode_test
+    winget_mode_test.cpp
+    ../winget/src/request.cpp
+    ../winget/src/records.cpp)
+target_include_directories(lsw_agent_winget_mode_test PRIVATE ../winget/include)
+target_link_libraries(lsw_agent_winget_mode_test PRIVATE
+    LSW::CompileOptions
+    nlohmann_json::nlohmann_json)
+add_test(NAME lsw_agent_winget_mode_test COMMAND lsw_agent_winget_mode_test)

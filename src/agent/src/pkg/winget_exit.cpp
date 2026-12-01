@@ -289,7 +289,7 @@ bool WingetExit::refuses_elevation(int exit_code, std::string_view output) {
 }
 
 ExitVerdict WingetExit::classify(int exit_code, std::string_view output, Action action,
-                                 std::string_view account) {
+                                 std::string_view account, std::optional<int> installer_code) {
     ExitVerdict v;
     if (exit_code < 0) {
         v.hresult = hex(exit_code);
@@ -299,7 +299,7 @@ ExitVerdict WingetExit::classify(int exit_code, std::string_view output, Action 
         v.state = ItemState::Done;
         return v;
     }
-    const auto installer = WingetOutput::installer_exit_code(output);
+    const auto installer = installer_code ? installer_code : WingetOutput::installer_exit_code(output);
     if (restart_code(exit_code) || (installer && restart_code(*installer))) {
         v.state = ItemState::RestartNeeded;
         v.message = "Windows needs a restart to finish";

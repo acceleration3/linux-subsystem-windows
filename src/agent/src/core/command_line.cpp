@@ -14,9 +14,17 @@ CommandLine CommandLine::parse(const std::vector<std::wstring>& args) {
         out.mode = mode;
     };
 
+    // --winget comes first and takes the rest of the line as its own.
+    if (!args.empty() && args.front() == L"--winget") {
+        out.mode = Mode::Winget;
+        out.winget_args.assign(args.begin() + 1, args.end());
+        return out;
+    }
     for (std::size_t i = 0; i < args.size() && out.error.empty(); ++i) {
         const std::wstring& a = args[i];
-        if (a == L"--service") {
+        if (a == L"--winget") {
+            out.error = L"--winget must come first";
+        } else if (a == L"--service") {
             set_mode(Mode::Service, a);
         } else if (a == L"--session") {
             set_mode(Mode::SessionHelper, a);

@@ -2,6 +2,7 @@
 #include "lsw/agent/pkg/job_book.hpp"
 #include "lsw/agent/pkg/package_job.hpp"
 #include "lsw/agent/pkg/self_guard.hpp"
+#include "lsw/agent/pkg/winget_api.hpp"
 #include "lsw/agent/pkg/winget_command.hpp"
 #include "lsw/agent/pkg/winget_exit.hpp"
 #include "lsw/agent/pkg/winget_output.hpp"
@@ -448,6 +449,252 @@ void test_exit_reasons() {
     check(reason_of(static_cast<int>(0x8A150003U)) == "winget_failed", "winget itself failed");
 }
 
+// Lines lsw-agent --winget wrote in the VM (App Installer 1.29.380).
+constexpr const char* kApiHello = R"({"api":"com","server":"out-of-proc","type":"hello","version":"1.29.380"})";
+
+WingetApiReader read_api(const std::string& text, std::vector<ApiProgress>* progress = nullptr) {
+    WingetApiReader r{[progress](const ApiProgress& p) {
+        if (progress != nullptr) {
+            progress->push_back(p);
+        }
+    }};
+    // In pieces that split lines, as a pipe delivers them.
+    for (std::size_t at = 0; at < text.size(); at += 37) {
+        r.feed(std::string_view{text}.substr(at, 37));
+    }
+    r.finish();
+    return r;
+}
+
+void test_api_reader() {
+    std::vector<ApiProgress> progress;
+    const std::string cancelled =
+        std::string{kApiHello} + "\n" +
+        R"({"bytes_downloaded":0,"bytes_required":0,"download":0.0,"install":0.0,"op":"install","state":"downloading","type":"progress"})"
+        "\r\n"
+        R"({"bytes_downloaded":36700160,"bytes_required":288557936,"download":0.127,"install":0.0,"op":"install","state":"downloading","type":"progress"})"
+        "\n"
+        R"({"id":"Microsoft.VisualStudioCode","ok":false,"op":"install","reboot_required":false,"status":"cancelled","status_code":0,"type":"result","version":"1.148.0"})";
+    auto r = read_api(cancelled, &progress);
+    check(r.hello() && r.api_version() == "1.29.380", "hello and its version");
+    check(progress.size() == 2 && progress[1].bytes == std::optional<std::uint64_t>{36700160} &&
+              progress[1].total == std::optional<std::uint64_t>{288557936} && progress[1].state == "downloading",
+          "progress bytes, the last line without a newline");
+    check(r.any_progress() && r.result() && r.result()->status == "cancelled" && !r.result()->ok,
+          "a cancelled result");
+    const std::string log = r.take_log();
+    check(log.find("winget COM API 1.29.380") != std::string::npos, "the log names the API");
+    check(log.find("downloading\n") != std::string::npos, "the log has the state once");
+    check(log.find("result: cancelled") != std::string::npos, "the log has the result");
+    check(r.take_log().empty(), "the log is taken once");
+
+    const auto failed = read_api(
+        std::string{kApiHello} + "\n" +
+        R"({"extended_error":"0x8A150010","id":"Mozilla.Firefox","ok":false,"op":"install","reboot_required":false,"status":"no_applicable_installers","status_code":8,"type":"result","version":"160.0.1"})"
+        "\n");
+    check(failed.result() && failed.result()->extended_error == std::optional<std::int32_t>{static_cast<std::int32_t>(0x8A150010U)},
+          "the extended error reads as a number");
+
+    const auto missing = read_api(
+        std::string{kApiHello} + "\n" +
+        R"({"hresult":"0x8A150014","message":"no package found with id 'No.Such.Package'","stage":"find","type":"error"})");
+    check(missing.error() && missing.error()->stage == "find" &&
+              missing.error()->hresult == std::optional<std::int32_t>{static_cast<std::int32_t>(0x8A150014U)},
+          "an error line");
+
+    const auto listed = read_api(
+        std::string{kApiHello} + "\n" +
+        R"J({"id":"Microsoft.VCRedist.2015+.x64","installed":true,"installed_version":"14.50.35719.0","installer_type":"exe","latest_version":"14.52.37029.0","name":"Microsoft Visual C++ v14 Redistributable (x64)","publisher":"Microsoft Corporation","source":"winget","type":"package","update_available":true,"scope":"machine"})J"
+        "\n"
+        R"({"id":"ARP\\Machine\\X64\\Foo","installed":true,"installed_version":"1.0","name":"Pilote étendu","type":"package","update_available":false})"
+        "\n"
+        R"({"count":2,"truncated":false,"type":"done"})"
+        "\n");
+    check(listed.done() && listed.packages().size() == 2, "a list ends with done");
+    const auto& vc = listed.packages()[0];
+    check(vc.installed && vc.update_available && vc.latest_version == "14.52.37029.0" && vc.source == "winget" &&
+              vc.scope == "machine" && !vc.detailed,
+          "a listed package");
+    check(listed.packages()[1].id == "ARP\\Machine\\X64\\Foo" && listed.packages()[1].source.empty() &&
+              listed.packages()[1].name == "Pilote \xc3\xa9tendu",
+          "an unmanaged package keeps its id and name");
+
+    const auto shown = read_api(
+        R"({"architectures":["x64","arm64"],"description":"Code editing.","homepage":"https://code.visualstudio.com","id":"Microsoft.VisualStudioCode","installed":false,"latest_version":"1.148.0","license":"Microsoft Software License","name":"Microsoft Visual Studio Code","scopes":["user","machine"],"source":"winget","tags":["editor","ide"],"type":"package","update_available":false,"versions":["1.148.0","1.147.2"]})"
+        "\n");
+    const auto& vsc = shown.packages().front();
+    check(vsc.detailed && vsc.scopes.size() == 2 && vsc.architectures[1] == "arm64" && vsc.tags[0] == "editor",
+          "a detailed package");
+    check(vsc.versions.size() == 2 && vsc.homepage == "https://code.visualstudio.com", "its versions and links");
+
+    const auto noise = read_api("not json\n{\"type\":\"future\"}\n");
+    check(!noise.hello() && !noise.result() && noise.packages().empty(), "unknown lines are skipped");
+
+    check(WingetApi::parse_hex("0x8A150014") == std::optional<std::int32_t>{static_cast<std::int32_t>(0x8A150014U)},
+          "hex");
+    check(!WingetApi::parse_hex("") && !WingetApi::parse_hex("0x") && !WingetApi::parse_hex("12g"), "bad hex");
+}
+
+void test_api_route() {
+    PackageItem item;
+    item.id = "jqlang.jq";
+    const std::optional<std::string> user{"user"};
+    check(WingetApi::route(item, user, true, false).api, "a user-scope install goes through the API");
+    check(!WingetApi::route(item, std::nullopt, true, false).api, "the default scope runs winget.exe elevated");
+    check(!WingetApi::route(item, std::string{"machine"}, true, false).api, "machine scope runs winget.exe");
+    check(!WingetApi::route(item, user, false, false).api, "no winmd, no API");
+    check(!WingetApi::route(item, user, true, true).api, "a pinned package stays with winget.exe");
+    item.action = Action::Uninstall;
+    check(WingetApi::route(item, user, true, true).api, "a pinned package is still uninstalled through the API");
+    PackageItem all;
+    all.id = "*";
+    all.action = Action::Upgrade;
+    check(!WingetApi::route(all, user, true, false).api, "upgrade everything expands first");
+    PackageItem boot;
+    boot.id = "Microsoft.AppInstaller";
+    boot.kind = "bootstrap";
+    check(!WingetApi::route(boot, user, true, false).api, "the bootstrap is not winget");
+    check(!WingetApi::route(item, std::nullopt, true, false).why.empty(), "a reason is given");
+
+    PackageItem up;
+    up.id = "Git.Git";
+    up.action = Action::Upgrade;
+    up.version = "2.47.1";
+    up.source = "winget";
+    const auto args = WingetApi::item_args(up, user, true);
+    const std::vector<std::string> want{"upgrade", "--id",    "Git.Git", "--version",   "2.47.1",
+                                        "--source", "winget", "--scope", "user",        "--interactive",
+                                        "--cancel-on-stdin"};
+    check(args == want, "item arguments");
+    check(WingetApi::item_args(item, std::nullopt, false) ==
+              std::vector<std::string>({"uninstall", "--id", "jqlang.jq", "--cancel-on-stdin"}),
+          "uninstall arguments");
+    check(WingetApi::search_args("7zip", std::string{"winget"}, true, 50) ==
+              std::vector<std::string>({"find", "--query", "7zip", "--limit", "50", "--exact", "--source", "winget"}),
+          "search arguments");
+    check(WingetApi::show_args("Git.Git", std::nullopt, true) ==
+              std::vector<std::string>({"show", "--id", "Git.Git", "--versions"}),
+          "show arguments");
+    check(WingetApi::list_args(true) == std::vector<std::string>({"list", "--upgrades"}), "list arguments");
+}
+
+void test_api_fallback() {
+    const auto none = read_api(std::string{kApiHello} + "\n");
+    check(WingetApi::item_falls_back(false, 0, none), "a helper that did not start falls back");
+    check(WingetApi::item_falls_back(true, WingetApi::kUnavailable, read_api(
+                                         R"({"hresult":"0x80040154","message":"Class not registered","stage":"activate","type":"error"})")),
+          "no COM server (exit 3) falls back");
+    check(WingetApi::item_falls_back(true, WingetApi::kUsage, none), "a usage error falls back");
+    check(WingetApi::item_falls_back(true, WingetApi::kFailed, read_api(
+                                         R"({"message":"catalog connect: catalog_error","stage":"connect","type":"error"})")),
+          "a failure before the operation falls back");
+    check(WingetApi::item_falls_back(true, WingetApi::kFailed, none), "no result and no error falls back");
+    check(!WingetApi::item_falls_back(true, WingetApi::kFailed, read_api(
+                                          R"({"hresult":"0x8A150014","message":"no package","stage":"find","type":"error"})")),
+          "a missing package is an answer");
+    check(!WingetApi::item_falls_back(true, WingetApi::kCancelled, none), "a cancel is an answer");
+    check(!WingetApi::item_falls_back(true, WingetApi::kFailed, read_api(
+                                          R"({"op":"install","state":"downloading","type":"progress"})")),
+          "once it moved, it is not run again");
+    check(!WingetApi::item_falls_back(true, WingetApi::kFailed, read_api(
+                                          R"({"id":"x","ok":false,"op":"install","status":"install_error","type":"result"})")),
+          "a failed result is an answer");
+
+    const auto listed = read_api(std::string{kApiHello} + "\n" + R"({"count":0,"truncated":false,"type":"done"})");
+    check(!WingetApi::read_falls_back(true, 0, listed), "an empty list is an answer");
+    check(WingetApi::read_falls_back(true, 0, none), "a read without done falls back");
+    check(WingetApi::read_falls_back(true, WingetApi::kUnavailable, listed), "exit 3 falls back");
+    check(WingetApi::read_falls_back(false, 0, listed), "no process falls back");
+}
+
+void test_api_verdicts() {
+    const auto verdict = [](const std::string& line, Action action = Action::Install, int exit = 1) {
+        return WingetApi::verdict(exit, read_api(line), action, "lsw");
+    };
+    const auto ok = verdict(R"({"id":"jqlang.jq","ok":true,"op":"install","reboot_required":false,"status":"ok","status_code":0,"type":"result"})",
+                            Action::Install, 0);
+    check(ok.state == ItemState::Done && !ok.reason && !ok.message, "ok is done");
+    const auto reboot = verdict(R"({"id":"x","ok":true,"op":"install","reboot_required":true,"status":"ok","type":"result"})",
+                                Action::Install, 0);
+    check(reboot.state == ItemState::RestartNeeded && reboot.reason == std::optional<std::string>{"restart_needed"},
+          "reboot_required is restart_needed");
+    const auto no_installer = verdict(
+        R"({"extended_error":"0x8A150010","id":"Mozilla.Firefox","ok":false,"op":"install","status":"no_applicable_installers","status_code":8,"type":"result"})");
+    check(no_installer.state == ItemState::Failed && no_installer.reason == std::optional<std::string>{"no_applicable_installer"} &&
+              no_installer.hresult == std::optional<std::string>{"0x8A150010"},
+          "no applicable installer");
+    const auto up_to_date = verdict(R"({"id":"x","ok":false,"op":"upgrade","status":"no_applicable_upgrade","status_code":9,"type":"result"})",
+                                    Action::Upgrade);
+    check(up_to_date.state == ItemState::Done && up_to_date.reason == std::optional<std::string>{"up_to_date"},
+          "no applicable upgrade without an extended error is up to date");
+    // What the VM's App Installer 1.29.380 answered for an upgrade of the current jq.
+    const auto current = verdict(
+        R"({"extended_error":"0x8A15004F","id":"jqlang.jq","ok":false,"op":"upgrade","reboot_required":false,"status":"no_applicable_upgrade","status_code":9,"type":"result"})",
+        Action::Upgrade);
+    check(current.state == ItemState::Done && current.reason == std::optional<std::string>{"up_to_date"} &&
+              current.message == std::optional<std::string>{"already up to date"},
+          "an upgrade of the current version is up to date, as winget.exe's 0x8A15002B says");
+    const auto present = verdict(
+        R"({"extended_error":"0x8A150061","id":"jqlang.jq","ok":false,"op":"install","reboot_required":false,"status":"already_installed","status_code":0,"type":"result"})");
+    check(present.state == ItemState::Done && present.reason == std::optional<std::string>{"already_installed"},
+          "an install of what is installed and current is already_installed");
+    const auto msi = verdict(
+        R"({"extended_error":"0x8A150049","installer_error":1603,"id":"x","ok":false,"op":"install","status":"install_error","type":"result"})");
+    check(msi.reason == std::optional<std::string>{"installer_failed"} && msi.message &&
+              msi.message->find("installer exit code 1603") != std::string::npos,
+          "an installer failure names its code");
+    const auto restart = verdict(
+        R"({"extended_error":"0x8A150049","installer_error":3010,"id":"x","ok":false,"op":"install","status":"install_error","type":"result"})");
+    check(restart.state == ItemState::RestartNeeded, "an installer's 3010 is a restart");
+    const auto plain = verdict(R"({"installer_error":1618,"id":"x","ok":false,"op":"uninstall","status":"uninstall_error","type":"result"})",
+                               Action::Uninstall);
+    check(plain.reason == std::optional<std::string>{"installer_failed"} && plain.state == ItemState::Failed,
+          "an uninstaller's own code without an extended error");
+    check(WingetApi::exit_code_of(read_api(R"({"installer_error":1618,"id":"x","ok":false,"op":"uninstall","status":"uninstall_error","type":"result"})")
+                                      .result()
+                                      .value(),
+                                  Action::Uninstall) == 1618,
+          "the uninstaller's code is the exit code");
+    const auto download = verdict(R"({"id":"x","ok":false,"op":"install","status":"download_error","type":"result"})");
+    check(download.reason == std::optional<std::string>{"download_failed"}, "a download error");
+    const auto policy = verdict(R"({"id":"x","ok":false,"op":"install","status":"blocked_by_policy","type":"result"})");
+    check(policy.reason == std::optional<std::string>{"blocked_by_policy"}, "blocked by policy");
+    const auto cancel = verdict(R"({"id":"x","ok":false,"op":"install","status":"cancelled","type":"result"})",
+                                Action::Install, 4);
+    check(cancel.state == ItemState::Cancelled && cancel.reason == std::optional<std::string>{"cancelled"}, "cancelled");
+    const auto missing = verdict(R"({"hresult":"0x8A150014","message":"no package found with id 'No.Such.Package'","stage":"find","type":"error"})");
+    check(missing.state == ItemState::Failed && missing.reason == std::optional<std::string>{"not_found"} &&
+              missing.hresult == std::optional<std::string>{"0x8A150014"},
+          "an unknown id is not_found");
+    const auto odd = verdict(R"({"hresult":"0x80070005","message":"Access is denied.","stage":"install","type":"error"})");
+    check(odd.state == ItemState::Failed && odd.message == std::optional<std::string>{"Access is denied."} &&
+              odd.reason == std::optional<std::string>{"winget_failed"},
+          "an HRESULT winget does not name keeps the API's message");
+    const auto silent = WingetApi::verdict(1, read_api(std::string{kApiHello}), Action::Install, "lsw");
+    check(silent.state == ItemState::Failed && silent.reason == std::optional<std::string>{"winget_failed"},
+          "no result at all");
+
+    check(WingetApi::status_code("uninstall_error", Action::Uninstall) == std::optional<std::uint32_t>{0x8A150030U},
+          "uninstall_error");
+    check(!WingetApi::status_code("install_error", Action::Install), "install_error has no code of its own");
+    check(!WingetApi::status_code("download_error", Action::Uninstall), "statuses belong to their operation");
+
+    ApiProgress p;
+    p.state = "downloading";
+    check(WingetApi::progress_state(p) == std::optional<ItemState>{ItemState::Downloading}, "downloading");
+    p.state = "post_install";
+    check(WingetApi::progress_state(p) == std::optional<ItemState>{ItemState::Installing}, "post install");
+    p.state = "uninstalling";
+    check(WingetApi::progress_state(p) == std::optional<ItemState>{ItemState::Installing}, "uninstalling");
+    p.state = "queued";
+    check(!WingetApi::progress_state(p), "queued keeps the state");
+
+    check(WingetExit::classify(static_cast<int>(0x8A150049U), "Installer failed with exit code: 3010", Action::Install,
+                               "lsw", 1603)
+                  .state == ItemState::Failed,
+          "a given installer code wins over the text");
+}
+
 void test_byte_rate() {
     ByteRate r;
     r.sample(0, 0);
@@ -619,6 +866,10 @@ int main() {
     test_job_book_prune_and_list();
     test_item_times_and_reasons();
     test_exit_reasons();
+    test_api_reader();
+    test_api_route();
+    test_api_fallback();
+    test_api_verdicts();
     test_byte_rate();
     std::printf("lsw_agent_pkg_test: %d checks passed\n", g_checks);
     return 0;

@@ -7,6 +7,7 @@
 #include "lsw/agent/session/session_host.hpp"
 #include "lsw/agent/win/rolling_file.hpp"
 #include "lsw/agent/win/wts_sessions.hpp"
+#include "lsw/winget/mode.hpp"
 
 // clang-format off
 #include <windows.h>
@@ -27,6 +28,10 @@ int wmain(int argc, wchar_t** argv) {
         args.emplace_back(argv[i]);
     }
     const CommandLine cl = CommandLine::parse(args);
+    if (cl.mode == CommandLine::Mode::Winget) {
+        // Runs as the logged-on user, who cannot write the agent's logs; it reports on stdout.
+        return lsw::winget::WingetMode::run(cl.winget_args);
+    }
 
     std::string role = "foreground";
     if (cl.mode == CommandLine::Mode::SessionHelper) {
@@ -56,6 +61,7 @@ int wmain(int argc, wchar_t** argv) {
         return code;
     }
     case CommandLine::Mode::Foreground:
+    case CommandLine::Mode::Winget:
         break;
     }
     const int code = lsw::agent::core::AgentService::instance().run(
