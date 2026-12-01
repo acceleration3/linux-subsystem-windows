@@ -381,22 +381,22 @@ void PackagesBrowseView::render() {
     grid_->clear();
     if (!listing_publishers && !busy_) {
         for (const auto& row : page_.rows) {
-            PackageCard::Data data;
-            data.id = row.id;
-            data.name = row.name;
-            data.publisher = row.publisher;
-            data.why =
+            PackageCard::Data card_data;
+            card_data.id = row.id;
+            card_data.name = row.name;
+            card_data.publisher = row.publisher;
+            card_data.why =
                 !row.short_description.isEmpty() ? row.short_description : card_tags(row.tags);
-            data.color = pkg::PackageCatalog::color_for(row.id);
-            data.version = row.release_date.isEmpty()
-                               ? row.version
-                               : QStringLiteral("%1 · %2").arg(row.version, row.release_date);
+            card_data.color = pkg::PackageCatalog::color_for(row.id);
+            card_data.version = row.release_date.isEmpty()
+                                    ? row.version
+                                    : QStringLiteral("%1 · %2").arg(row.version, row.release_date);
             if (const pkg::Installed* have = service_.installed_entry(row.id)) {
-                data.installed = have->installed;
-                data.available = have->has_update() ? have->available : QString{};
+                card_data.installed = have->installed;
+                card_data.available = have->has_update() ? have->available : QString{};
             }
-            data.queued = service_.queued(row.id);
-            auto* card = new PackageCard(data);
+            card_data.queued = service_.queued(row.id);
+            auto* card = new PackageCard(card_data);
             logos_.apply(card->tile(), row.id);
             connect(card, &PackageCard::toggled, this, [this](const QString& id) {
                 QMetaObject::invokeMethod(

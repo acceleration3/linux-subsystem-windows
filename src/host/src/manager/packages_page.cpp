@@ -728,8 +728,11 @@ void PackagesPage::refresh_bar() {
     new_pack_button_->setVisible(view_ == View::Packs);
     refresh_button_->setVisible(view_ == View::Discover || installed);
     refresh_button_->setToolTip(installed ? QStringLiteral("Check again")
-                                          : QStringLiteral("Refresh the sources"));
-    refresh_button_->setEnabled(service_.online());
+                                          : QStringLiteral("Refresh winget's index on this "
+                                                           "computer, and winget's sources in "
+                                                           "Windows when it runs"));
+    // Discover's index refreshes with Windows off too; Installed needs Windows.
+    refresh_button_->setEnabled(service_.online() || !installed);
 }
 
 void PackagesPage::refresh_banner() {

@@ -381,11 +381,11 @@ std::vector<std::unique_ptr<PackageTool>> PackageTool::all(PackagesService& serv
                                 [](const PackagesService::BrowsePage& p) { return p.to_json(); }));
         });
     const auto counts = [](const QVector<PackagesService::Count>& list) {
-        json out = json::array();
+        json rows = json::array();
         for (const auto& entry : list) {
-            out.push_back(entry.to_json());
+            rows.push_back(entry.to_json());
         }
-        return out;
+        return rows;
     };
     add("pkg_categories",
         "Browse's categories, made from winget's tags, with their package counts (lsw pkg "

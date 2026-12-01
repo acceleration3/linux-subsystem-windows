@@ -474,7 +474,9 @@ void page_tests(const QString& shots) {
                   [&] { return last(agent, "pkg_start").value("scope", std::string{}) == "user"; }),
               "Retry as lsw retries with scope user");
     }
-    check(button(&page, "Restart Windows") != nullptr, "restart_needed offers Restart Windows");
+    // Retry rebuilds the job list; the button is back once the rebuild has run.
+    check(wait_for([&] { return button(&page, "Restart Windows") != nullptr; }),
+          "restart_needed offers Restart Windows");
     check(wait_for([&] {
               return page.activity()->log()->toPlainText().contains("Starting package install");
           }),

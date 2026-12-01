@@ -661,9 +661,9 @@ void LogoBook::apply(PackageTile* tile, const QString& id, const QString& source
             } else {
                 self->known_.insert(key, pixmap);
             }
-            for (const auto& tile : self->waiting_.take(key)) {
-                if (!tile.isNull() && !pixmap.isNull()) {
-                    tile->set_icon(pixmap);
+            for (const auto& waiter : self->waiting_.take(key)) {
+                if (!waiter.isNull() && !pixmap.isNull()) {
+                    waiter->set_icon(pixmap);
                 }
             }
         });
