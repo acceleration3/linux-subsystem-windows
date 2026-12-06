@@ -180,6 +180,7 @@ QString DomainXmlBuilder::build(const config::VmRecord& vm, const DomainXmlInput
     vars["cpus"] = QString::number(vm.sizing.cpu_cores);
     vars["nvram_path"] = esc(vm.nvram_path);
     vars["disk_path"] = esc(vm.disk_path);
+    vars["disk_cache"] = inputs.disk_cache.isEmpty() ? QStringLiteral("none") : esc(inputs.disk_cache);
     vars["cid"] = QString::number(vm.vsock_cid);
 
     vars["install_media"] = esc(vm.install_media_path);

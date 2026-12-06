@@ -40,6 +40,8 @@ struct DomainXmlInputs {
     QString executor;
     QString d3d_lib_dir;
     QString shader_cache_dir;
+    // the system disk's cache mode (DiskCacheMode); empty means none
+    QString disk_cache;
     QString dxvk_log_level;
     QString vkd3d_debug;
 };

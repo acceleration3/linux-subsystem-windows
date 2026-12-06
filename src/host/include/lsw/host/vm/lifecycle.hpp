@@ -90,6 +90,7 @@ private:
     [[nodiscard]] std::optional<QJsonValue> qmp(const QUuid& uuid, const QJsonObject& command,
                                                 QString* error_out) const;
     [[nodiscard]] bool fill_accel_virt(DomainXmlInputs& inputs);
+    static void fill_disk_cache(DomainXmlInputs& inputs, const QString& disk_path);
     [[nodiscard]] bool retarget_host(const QUuid& uuid);
 
     LibvirtConnection& conn_;

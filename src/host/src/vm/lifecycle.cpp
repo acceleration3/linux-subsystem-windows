@@ -4,6 +4,7 @@
 #include "lsw/host/config/display_refresh.hpp"
 #include "lsw/host/platform/accel_virt_paths.hpp"
 #include "lsw/host/platform/tool_process.hpp"
+#include "lsw/host/vm/disk_cache_mode.hpp"
 #include "lsw/host/vm/domain_description.hpp"
 #include "lsw/host/vm/domain_handle.hpp"
 #include "lsw/host/vm/runtime_socket_paths.hpp"
@@ -89,6 +90,7 @@ int Lifecycle::define_and_start(const config::VmRecord& vm, const DomainXmlInput
     if (!fill_accel_virt(filled)) {
         return -1;
     }
+    fill_disk_cache(filled, vm.disk_path);
     const QString xml = DomainXmlBuilder::build(vm, filled);
     auto* d = ::virDomainDefineXML(conn_.raw(), xml.toUtf8().constData());
     if (d == nullptr) {
@@ -119,6 +121,7 @@ int Lifecycle::redefine(const config::VmRecord& vm, const DomainXmlInputs& input
     if (!fill_accel_virt(filled)) {
         return -1;
     }
+    fill_disk_cache(filled, vm.disk_path);
     const QString xml = DomainXmlBuilder::build(vm, filled);
     auto* d = ::virDomainDefineXML(conn_.raw(), xml.toUtf8().constData());
     if (d == nullptr) {
@@ -446,6 +449,18 @@ void Lifecycle::eject_install_media(const QUuid& uuid) {
         } else {
             LSW_INFO("eject: {} media removed", tgt);
         }
+    }
+}
+
+void Lifecycle::fill_disk_cache(DomainXmlInputs& inputs, const QString& disk_path) {
+    if (!inputs.disk_cache.isEmpty()) {
+        return;
+    }
+    inputs.disk_cache = DiskCacheMode::for_image(disk_path);
+    if (inputs.disk_cache != QStringLiteral("none")) {
+        LSW_INFO("system disk {} is a btrfs file with data checksums: cache='{}' (no O_DIRECT, whose reads fail "
+                 "with EIO there)",
+                 disk_path.toStdString(), inputs.disk_cache.toStdString());
     }
 }
 

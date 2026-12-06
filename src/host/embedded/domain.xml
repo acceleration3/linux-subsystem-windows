@@ -75,7 +75,7 @@
     <controller type='nvme' index='0'/>
     <disk type='file' device='disk'>
       <driver name='qemu' type='qcow2'
-              cache='none' io='threads' discard='unmap' detect_zeroes='unmap'/>
+              cache='{{disk_cache}}' io='threads' discard='unmap' detect_zeroes='unmap'/>
       <source file='{{disk_path}}'/>
       <target dev='nvme0n1' bus='nvme'/>
       <serial>LSW-SYSTEM</serial>

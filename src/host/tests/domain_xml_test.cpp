@@ -1,5 +1,6 @@
 #include "lsw/host/config/manager_settings.hpp"
 #include "lsw/host/platform/host_memory.hpp"
+#include "lsw/host/vm/disk_cache_mode.hpp"
 #include "lsw/host/vm/domain_xml_builder.hpp"
 
 #include <QCoreApplication>
@@ -7,14 +8,22 @@
 #include <QDomDocument>
 #include <QHash>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QUuid>
 #include <QVector>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <linux/magic.h>
+#include <sys/ioctl.h>
+#include <sys/vfs.h>
+#include <unistd.h>
 
 using lsw::host::config::HostShare;
 using lsw::host::config::ManagerSettings;
 using lsw::host::config::VmRecord;
+using lsw::host::vm::DiskCacheMode;
 using lsw::host::vm::DomainShare;
 using lsw::host::vm::DomainXmlBuilder;
 using lsw::host::vm::DomainXmlInputs;
@@ -268,6 +277,79 @@ QString video_model(const QDomDocument& doc) {
         .toElement()
         .firstChildElement(QStringLiteral("model"))
         .attribute(QStringLiteral("type"));
+}
+
+
+QDomElement system_disk_driver(const QDomDocument& doc) {
+    const QDomNodeList disks = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < disks.count(); ++i) {
+        const QDomElement disk = disks.at(i).toElement();
+        if (disk.firstChildElement(QStringLiteral("target")).attribute(QStringLiteral("dev")) == QStringLiteral("nvme0n1")) {
+            return disk.firstChildElement(QStringLiteral("driver"));
+        }
+    }
+    return {};
+}
+
+void check_disk_cache() {
+    DomainXmlInputs inputs;
+    const QDomElement plain =
+        system_disk_driver(parse(fixed_definition(inputs), "a definition with no disk cache given is well-formed"));
+    check(plain.attribute(QStringLiteral("cache")) == QStringLiteral("none") &&
+              plain.attribute(QStringLiteral("io")) == QStringLiteral("threads"),
+          "with no disk cache given, the system disk keeps cache='none' io='threads'");
+    inputs.disk_cache = QStringLiteral("writeback");
+    const QDomElement buffered =
+        system_disk_driver(parse(fixed_definition(inputs), "a definition with cache writeback is well-formed"));
+    check(buffered.attribute(QStringLiteral("cache")) == QStringLiteral("writeback") &&
+              buffered.attribute(QStringLiteral("io")) == QStringLiteral("threads"),
+          "the disk cache given lands on the system disk's driver, io='threads' with it");
+
+    check(DiskCacheMode::for_checksums(true) == QStringLiteral("writeback"),
+          "an image whose direct reads are checked against data checksums gets cache='writeback'");
+    check(DiskCacheMode::for_checksums(false) == QStringLiteral("none"), "any other image keeps cache='none'");
+    check(DiskCacheMode::for_image(QString()) == QStringLiteral("none"), "no disk path: cache='none'");
+    check(DiskCacheMode::for_image(QStringLiteral("/proc/self/status")) == QStringLiteral("none"),
+          "a file on a filesystem other than btrfs keeps cache='none'");
+
+    QTemporaryDir dir(QStringLiteral("disk-cache-XXXXXX"));
+    struct statfs fs = {};
+    if (!dir.isValid() || ::statfs(dir.path().toLocal8Bit().constData(), &fs) != 0 ||
+        static_cast<unsigned long>(fs.f_type) != BTRFS_SUPER_MAGIC) {
+        std::printf("skip btrfs disk cache checks: the working directory is not on btrfs, nothing judged\n");
+        return;
+    }
+    const QString checked = dir.filePath(QStringLiteral("checked.qcow2"));
+    const QString nocow = dir.filePath(QStringLiteral("nocow.qcow2"));
+    const int dir_fd = ::open(dir.path().toLocal8Bit().constData(), O_RDONLY | O_CLOEXEC);
+    int dir_flags = 0;
+    const bool dir_nocow = dir_fd >= 0 && ::ioctl(dir_fd, FS_IOC_GETFLAGS, &dir_flags) == 0 && (dir_flags & FS_NOCOW_FL) != 0;
+    if (dir_fd >= 0) {
+        ::close(dir_fd);
+    }
+    if (dir_nocow) {
+        std::printf("skip btrfs disk cache checks: the working directory is NOCOW, nothing judged\n");
+        return;
+    }
+    check(DiskCacheMode::for_image(checked) == QStringLiteral("writeback"),
+          "an image not made yet in a btrfs directory with checksums gets cache='writeback'");
+    const int checked_fd = ::open(checked.toLocal8Bit().constData(), O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
+    check(checked_fd >= 0 && ::write(checked_fd, "x", 1) == 1, "a btrfs file with checksums can be made");
+    if (checked_fd >= 0) {
+        ::close(checked_fd);
+    }
+    check(DiskCacheMode::for_image(checked) == QStringLiteral("writeback"),
+          "a btrfs image file with data checksums gets cache='writeback'");
+    const int nocow_fd = ::open(nocow.toLocal8Bit().constData(), O_CREAT | O_RDONLY | O_CLOEXEC, 0600);
+    int flags = 0;
+    const bool made_nocow = nocow_fd >= 0 && ::ioctl(nocow_fd, FS_IOC_GETFLAGS, &flags) == 0 &&
+                            (flags |= FS_NOCOW_FL, ::ioctl(nocow_fd, FS_IOC_SETFLAGS, &flags) == 0);
+    if (nocow_fd >= 0) {
+        ::close(nocow_fd);
+    }
+    check(made_nocow, "an empty btrfs file can be made NOCOW");
+    check(DiskCacheMode::for_image(nocow) == QStringLiteral("none"),
+          "a NOCOW btrfs image (no data checksums) keeps cache='none'");
 }
 
 }
@@ -561,6 +643,7 @@ int main(int argc, char** argv) {
     check(ManagerSettings::decode_host_shares(QString{}).isEmpty(), "empty decodes as no shares");
 
     check_network();
+    check_disk_cache();
 
     std::printf("%s\n", g_failures == 0 ? "PASS" : "FAIL");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
