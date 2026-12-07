@@ -29,6 +29,9 @@ inline constexpr const char* kStartWindowMirror = "start_window_mirror";
 inline constexpr const char* kListWindows  = "list_windows";
 inline constexpr const char* kCloseWindow  = "close_window";
 inline constexpr const char* kWindowCommand = "window_command";
+inline constexpr const char* kScreenshot     = "screenshot";
+inline constexpr const char* kDisplayLayout  = "display_layout";
+inline constexpr const char* kTypeText       = "type_text";
 
 inline constexpr const char* kDownloadInstall = "download_install";
 inline constexpr const char* kDownloadExtract = "download_extract";
