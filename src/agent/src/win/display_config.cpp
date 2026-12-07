@@ -1,7 +1,8 @@
 #include "lsw/agent/win/display_config.hpp"
 
 #include "lsw/agent/log.hpp"
-#include "lsw/agent/system/basic_display_plan.hpp"
+
+#include <set>
 
 namespace lsw::agent::win {
 
@@ -61,6 +62,35 @@ std::wstring DisplayConfig::adapter_path(std::size_t path) const {
 
 bool DisplayConfig::basic_display(std::size_t path) const {
     return system::BasicDisplayPlan::basic_adapter(adapter_path(path));
+}
+
+std::optional<PixelRect> DisplayConfig::source_rect(std::size_t path) const {
+    const UINT32 index = paths_[path].sourceInfo.modeInfoIdx;
+    if (index >= modes_.size() || modes_[index].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) {
+        return std::nullopt;
+    }
+    const DISPLAYCONFIG_SOURCE_MODE& mode = modes_[index].sourceMode;
+    return PixelRect{mode.position.x, mode.position.y, static_cast<int>(mode.width),
+                     static_cast<int>(mode.height)};
+}
+
+long DisplayConfig::apply(const system::BasicDisplayPlan::Plan& plan) const {
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes = modes_;
+    std::set<UINT32> moved;
+    for (const std::size_t index : plan.keep) {
+        paths.push_back(paths_[index]);
+        const UINT32 mode = paths_[index].sourceInfo.modeInfoIdx;
+        if (mode < modes.size() && modes[mode].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
+            moved.insert(mode).second) {
+            modes[mode].sourceMode.position.x += plan.shift_x;
+            modes[mode].sourceMode.position.y += plan.shift_y;
+        }
+    }
+    return ::SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
+                              static_cast<UINT32>(modes.size()), modes.data(),
+                              SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_SAVE_TO_DATABASE |
+                                  SDC_ALLOW_CHANGES);
 }
 
 }  // namespace lsw::agent::win

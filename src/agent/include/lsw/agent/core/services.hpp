@@ -16,6 +16,7 @@ class Uia;
 }
 
 namespace lsw::agent::win {
+class BasicDisplayGuard;
 class ClipboardWatcher;
 class WindowWatcher;
 }
@@ -70,6 +71,7 @@ private:
     std::unique_ptr<uia::Uia> uia_;
     std::unique_ptr<win::ClipboardWatcher> clipboard_;
     std::unique_ptr<win::WindowWatcher> windows_;
+    std::unique_ptr<win::BasicDisplayGuard> boot_display_;
     std::unique_ptr<session::SessionManager> sessions_;
     mutable std::mutex mirror_level_mu_;
     std::string mirror_log_level_ = "info";

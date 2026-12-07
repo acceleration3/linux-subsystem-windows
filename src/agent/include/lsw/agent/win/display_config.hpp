@@ -1,6 +1,10 @@
 #pragma once
 
+#include "lsw/agent/system/basic_display_plan.hpp"
+#include "lsw/agent/win/pixel_rect.hpp"
+
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 #include <windows.h>
@@ -22,6 +26,13 @@ public:
     [[nodiscard]] std::wstring adapter_path(std::size_t path) const;
 
     [[nodiscard]] bool basic_display(std::size_t path) const;
+
+    // Where the path's source sits on the desktop.
+    [[nodiscard]] std::optional<PixelRect> source_rect(std::size_t path) const;
+
+    // Applies the plan's paths, their sources moved by its shift, and saves the result as the
+    // configuration Windows restores for this set of monitors; returns SetDisplayConfig's result.
+    [[nodiscard]] long apply(const system::BasicDisplayPlan::Plan& plan) const;
 
 private:
     std::vector<DISPLAYCONFIG_PATH_INFO> paths_;

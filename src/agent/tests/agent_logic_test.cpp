@@ -971,12 +971,37 @@ void test_basic_display_adapter() {
     check(!BasicDisplayPlan::basic_adapter(L""), "basic display: an unnamed adapter is not");
 }
 
+void test_basic_display_plan() {
+    using lsw::agent::system::BasicDisplayPlan;
+    using Plan = BasicDisplayPlan::Plan;
+    using Paths = std::vector<BasicDisplayPlan::Path>;
+    check(!BasicDisplayPlan::without_basic(Paths{{false, 0, 0}}).has_value() &&
+              !BasicDisplayPlan::without_basic(Paths{{false, 0, 0}, {false, 1920, 0}}).has_value(),
+          "basic display: without its monitor there is nothing to do");
+    check(!BasicDisplayPlan::without_basic(Paths{{true, 0, 0}}).has_value() &&
+              !BasicDisplayPlan::without_basic(Paths{{true, 0, 0}, {true, 800, 0}}).has_value(),
+          "basic display: its monitor alone stays on");
+    check(!BasicDisplayPlan::without_basic(Paths{}).has_value(),
+          "basic display: no monitor, nothing to do");
+    check(BasicDisplayPlan::without_basic(Paths{{false, 0, 0}, {true, 1920, 0}}) == Plan{{0}, 0, 0},
+          "basic display: beside the primary monitor it is dropped, the primary left as it is");
+    check(BasicDisplayPlan::without_basic(Paths{{true, 0, 0}, {false, 800, 0}}) ==
+              Plan{{1}, -800, 0},
+          "basic display: when it was primary, the other monitor moves to the origin");
+    check(BasicDisplayPlan::without_basic(
+              Paths{{false, 2720, 0}, {true, 0, 0}, {false, 800, 0}, {true, -800, 0}}) ==
+              Plan{{0, 2}, -800, 0},
+          "basic display: of several monitors the one nearest the origin goes there, the others "
+          "keep their places beside it");
+}
+
 void test_agent_features() {
     namespace feature = lsw::linkproto::feature;
     const nlohmann::json names = lsw::agent::system::AgentFeatures::names();
     check(names.is_array(), "features: a list");
-    for (const char* name : {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects,
-                             feature::kTypeText, feature::kScreenshot, feature::kDisplayLayout}) {
+    for (const char* name :
+         {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects, feature::kTypeText,
+          feature::kScreenshot, feature::kDisplayLayout, feature::kBootDisplay}) {
         check(std::count(names.begin(), names.end(), nlohmann::json(name)) == 1,
               "features: each implemented feature is listed once");
     }
@@ -1108,6 +1133,7 @@ int main() {
     test_key_strokes();
     test_screenshot_request();
     test_basic_display_adapter();
+    test_basic_display_plan();
     test_agent_features();
     test_host_link_plan();
     std::printf("agent logic: %d checks passed\n", g_checks);
