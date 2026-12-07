@@ -12,17 +12,16 @@ class VncView;
 }
 
 namespace lsw::host::manager {
-// The guest's boot screen in a window of its own: the firmware, the Windows boot manager and Windows' early boot, which
-// the paravirtual GPU cannot show before its driver starts. It opens by itself when the VM starts or Windows restarts,
-// and gives way to the desktop window once Windows is up.
+// The guest's boot screen: the firmware, the Windows boot manager and Windows' early boot, which the paravirtual GPU
+// cannot show before its driver starts. It follows whether the running VM has one (the Overview preview shows it while
+// Windows starts) and opens it in a window only on request (Open boot screen); that window gives way to the desktop
+// window once Windows is up.
 class BootScreen : public QObject {
     Q_OBJECT
 public:
     struct Hooks {
         // the boot screen's VNC socket, empty when the running VM has none
         std::function<QString()> socket;
-        // whether it opens by itself (the setting)
-        std::function<bool()> automatic;
         std::function<bool()> desktop_open;
         std::function<void()> open_desktop;
     };
@@ -30,14 +29,14 @@ public:
     BootScreen(QString title, Hooks hooks, QObject* parent = nullptr);
     ~BootScreen() override;
 
-    // the state when the manager starts: a VM still booting gets its boot screen
+    // the state when the manager starts
     void begin(bool running, bool online);
     void vm_running(bool running);
     void agent_online(bool online);
     void desktop_ready();
     void desktop_failed(const QString& reason);
 
-    // opens it now, whatever the setting (Open desktop while Windows starts)
+    // opens the window (Open boot screen while Windows starts)
     void show();
     void close();
 
@@ -60,7 +59,7 @@ Q_SIGNALS:
     void availability_changed();
 
 private:
-    void open_window(bool hand_over_when_up);
+    void open_window();
     void look_for_socket();
     void hand_over();
 

@@ -31,9 +31,6 @@ BootScreen::BootScreen(QString title, Hooks hooks, QObject* parent)
         } else if (available()) {
             socket_poll_.stop();
             Q_EMIT availability_changed();
-            if (hooks_.automatic()) {
-                open_window(true);
-            }
         } else if (socket_waited_ms_ >= kSocketWaitMs) {
             socket_poll_.stop();
             LSW_DEBUG("boot screen: the VM has no boot screen socket; nothing to show");
@@ -155,8 +152,8 @@ void BootScreen::show() {
         window_->activateWindow();
         return;
     }
-    if (available()) {
-        open_window(false);
+    if (available() && !online_) {
+        open_window();
     }
 }
 
@@ -168,7 +165,7 @@ void BootScreen::close() {
     }
 }
 
-void BootScreen::open_window(bool hand_over_when_up) {
+void BootScreen::open_window() {
     if (window_ != nullptr) {
         return;
     }
@@ -194,7 +191,7 @@ void BootScreen::open_window(bool hand_over_when_up) {
     view->setFocus(Qt::OtherFocusReason);
     LSW_INFO("boot screen: showing the guest's boot screen");
     Q_EMIT shown();
-    if (hand_over_when_up && online_) {
+    if (online_) {
         hand_over();
     }
 }

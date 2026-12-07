@@ -32,7 +32,6 @@ public:
         static constexpr QLatin1StringView kOneToOneDesktop{"display/one_to_one_desktop"};
         static constexpr QLatin1StringView kDisplayRefresh{"display/refresh"};
         static constexpr QLatin1StringView kScalingPercent{"display/scaling_percent"};
-        static constexpr QLatin1StringView kBootScreen{"display/boot_screen"};
         static constexpr QLatin1StringView kHostGpu{"graphics/host_gpu"};
         static constexpr QLatin1StringView kHostWindowMib{"graphics/host_window_mib"};
         static constexpr QLatin1StringView kVramReserveMib{"graphics/vram_reserve_mib"};

@@ -41,7 +41,6 @@ const QHash<QString, QVariant>& defaults() {
         {K::kOneToOneDesktop, false},
         {K::kDisplayRefresh, QStringLiteral("monitor")},
         {K::kScalingPercent, 0},
-        {K::kBootScreen, true},
 
         {K::kHostGpu, QStringLiteral("auto")},
         {K::kHostWindowMib, default_host_window_mib()},

@@ -51,7 +51,6 @@ private:
     void build_now();
     void build_resolutions();
     void build_one_to_one();
-    void build_boot_screen();
     void build_refresh_and_scale();
 
     void refresh_now();

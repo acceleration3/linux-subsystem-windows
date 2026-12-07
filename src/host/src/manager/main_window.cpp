@@ -542,7 +542,6 @@ void MainWindow::follow_boot_screen() {
         }
         return vm::RuntimeSocketPaths::boot_path();
     };
-    hooks.automatic = [this] { return services_.manager_settings().bool_value(K::kBootScreen); };
     hooks.desktop_open = [this] { return services_.mirrors().desktop_open(); };
     hooks.open_desktop = [this] { open_desktop(); };
     boot_screen_ = new BootScreen(QStringLiteral("%1 boot screen").arg(name), std::move(hooks), this);

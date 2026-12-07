@@ -25,7 +25,8 @@ public:
     void set_available(bool available);
     void set_paused(bool paused);
     void clear(const QString& why);
-    // the guest's boot screen in place of the desktop while Windows starts; an empty socket goes back
+    // the guest's boot screen in place of the desktop while Windows starts, shown while the preview is on;
+    // an empty socket goes back to the desktop
     void show_boot_screen(const QString& socket);
 
     [[nodiscard]] bool is_paused() const noexcept { return paused_; }
@@ -49,6 +50,9 @@ private:
     void fail(const QString& reason);
     void note(const QString& status);
     void freeze();
+    void freeze_boot();
+    void refresh_boot();
+    [[nodiscard]] bool interactive() const;
     void toggle();
     void paint_surface(QPainter& p, const QRect& area) const;
     void lay_out();
@@ -58,6 +62,7 @@ private:
     QLabel* tag_;
     ui::VncView* boot_;
     QString boot_socket_;
+    QString boot_live_;
     QPointer<Session> session_;
     QImage frozen_;
     QString status_;

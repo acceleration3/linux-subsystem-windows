@@ -102,6 +102,8 @@ DesktopPreview::DesktopPreview(link::AgentRpcClient& rpc, QWidget* parent)
       boot_(new ui::VncView(this)) {
     setObjectName(QStringLiteral("DesktopPreview"));
     boot_->setMinimumHeight(0);
+    // Clicks fall through to the surface, which turns the preview on and off.
+    boot_->setAttribute(Qt::WA_TransparentForMouseEvents);
     boot_->hide();
     tag_->setObjectName(QStringLiteral("ScreenTag"));
     tag_->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -114,9 +116,11 @@ DesktopPreview::~DesktopPreview() {
 
 void DesktopPreview::note(const QString& status) {
     status_ = status;
-    tag_->setText(boot_socket_.isEmpty() ? status : kBoot);
+    tag_->setText(boot_socket_.isEmpty() ? status
+                  : paused_              ? kBoot + QStringLiteral(", paused")
+                                         : kBoot);
     tag_->adjustSize();
-    surface_->setCursor(available_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    surface_->setCursor(interactive() ? Qt::PointingHandCursor : Qt::ArrowCursor);
     surface_->update();
 }
 
@@ -125,23 +129,40 @@ void DesktopPreview::show_boot_screen(const QString& socket) {
         return;
     }
     boot_socket_ = socket;
-    if (socket.isEmpty()) {
+    // A paused preview's still picture belongs to what it last showed: the boot screen or the desktop.
+    frozen_ = {};
+    refresh_boot();
+    note(status_);
+    start();
+}
+
+bool DesktopPreview::interactive() const {
+    return available_ || !boot_socket_.isEmpty();
+}
+
+void DesktopPreview::refresh_boot() {
+    // The boot screen plays only while the preview is on, like the desktop it stands in for.
+    const QString wanted = paused_ ? QString() : boot_socket_;
+    if (wanted == boot_live_) {
+        return;
+    }
+    boot_live_ = wanted;
+    if (wanted.isEmpty()) {
         boot_->clear();
         boot_->hide();
-    } else {
-        boot_->connect_to_socket(socket);
-        lay_out();
-        boot_->show();
+        return;
     }
-    note(status_);
+    boot_->connect_to_socket(wanted);
+    lay_out();
+    boot_->show();
 }
 
 void DesktopPreview::clear(const QString& why) {
+    // Keeps whether the preview is on: a VM started again shows its boot screen, then its desktop, if it was.
     show_boot_screen({});
     available_ = false;
     failed_ = false;
     frozen_ = {};
-    set_paused(true);
     stop();
     note(why);
 }
@@ -157,7 +178,7 @@ void DesktopPreview::set_available(bool available) {
 }
 
 void DesktopPreview::toggle() {
-    if (!available_) return;
+    if (!interactive()) return;
     if (failed_) {
         failed_ = false;
         note(kPaused);
@@ -171,6 +192,7 @@ void DesktopPreview::toggle() {
 void DesktopPreview::set_paused(bool paused) {
     if (paused_ == paused) return;
     if (paused) freeze();
+    if (paused && !boot_live_.isEmpty()) freeze_boot();
     paused_ = paused;
     if (paused_) {
         stop();
@@ -180,6 +202,8 @@ void DesktopPreview::set_paused(bool paused) {
         if (session_ == nullptr) note(QStringLiteral("WGC, connecting"));
         start();
     }
+    refresh_boot();
+    note(status_);
     surface_->update();
     Q_EMIT paused_changed(paused_);
 }
@@ -218,13 +242,21 @@ void DesktopPreview::paint_surface(QPainter& p, const QRect& area) const {
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.drawImage(fit(shown.size(), area), shown);
     }
-    if (!available_) return;
+    if (!interactive()) return;
     if (paused_) {
         ui::PlayBadge{true, hovered_}.paint(p, area);
     } else if (hovered_) {
         p.fillRect(area, kHoverDim);
         ui::PlayBadge{false, false}.paint(p, area);
     }
+}
+
+void DesktopPreview::freeze_boot() {
+    const QImage shot = boot_->grab().toImage();
+    if (shot.isNull()) return;
+    frozen_ = shot.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_RGB32);
+    QPainter p{&frozen_};
+    p.fillRect(QRect(QPoint(0, 0), frozen_.size()), kPausedDim);
 }
 
 void DesktopPreview::freeze() {
