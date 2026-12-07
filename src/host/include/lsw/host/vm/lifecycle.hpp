@@ -78,6 +78,9 @@ public:
     [[nodiscard]] bool detach_usb(const QUuid& uuid, const DomainDescription::UsbDevice& device,
                                   QString* error_out);
 
+    [[nodiscard]] std::optional<QJsonValue> qmp(const QUuid& uuid, const QJsonObject& command,
+                                                QString* error_out) const;
+
 private:
     int fail(const char* call);
     [[nodiscard]] bool kvm_usable();
@@ -87,8 +90,6 @@ private:
     QString avgpu_log_;
 
     [[nodiscard]] DomainHandle lookup(const QUuid& uuid) const;
-    [[nodiscard]] std::optional<QJsonValue> qmp(const QUuid& uuid, const QJsonObject& command,
-                                                QString* error_out) const;
     [[nodiscard]] bool fill_accel_virt(DomainXmlInputs& inputs);
     static void fill_disk_cache(DomainXmlInputs& inputs, const QString& disk_path);
     [[nodiscard]] bool retarget_host(const QUuid& uuid);

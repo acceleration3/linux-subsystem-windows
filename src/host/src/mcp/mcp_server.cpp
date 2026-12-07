@@ -1,5 +1,6 @@
 #include "lsw/host/mcp/mcp_server.hpp"
 
+#include "lsw/host/mcp/tools/automation_tool.hpp"
 #include "lsw/host/mcp/tools/clear_logs_tool.hpp"
 #include "lsw/host/mcp/tools/collect_logs_tool.hpp"
 #include "lsw/host/mcp/tools/console_close_tool.hpp"
@@ -15,6 +16,7 @@
 #include "lsw/host/mcp/tools/recent_logs_tool.hpp"
 #include "lsw/host/mcp/tools/redeploy_agent_tool.hpp"
 #include "lsw/host/mcp/tools/system_info_tool.hpp"
+#include "lsw/host/services/automation/actions.hpp"
 
 #include "lsw/host/mcp/json_rpc_frame.hpp"
 
@@ -26,11 +28,17 @@ McpServer::McpServer(link::AgentRpcClient& rpc, apps::LogStore& log_store,
                      services::GuestUpdate& update, services::StatusHub& status,
                      services::LogCollector& collector, services::LogCleaner& cleaner,
                      RestartGuestTool::Restarter restarter, services::PackagesService* packages,
-                     QObject* parent)
+                     services::automation::Automation* automation, QObject* parent)
     : QObject(parent), agent_(rpc), consoles_(rpc), router_(tools_, agent_), http_(this) {
     register_tools(log_store, update, status, collector, cleaner, std::move(restarter));
     if (packages != nullptr) {
         for (auto& tool : PackageTool::all(*packages)) {
+            tools_.add(std::move(tool));
+        }
+    }
+    if (automation != nullptr) {
+        actions_ = std::make_unique<services::automation::Actions>(*automation);
+        for (auto& tool : AutomationTool::all(*actions_)) {
             tools_.add(std::move(tool));
         }
     }

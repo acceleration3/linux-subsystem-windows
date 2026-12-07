@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -41,6 +42,7 @@ public:
     void line(const QString& text, Tone tone = Tone::Plain);
     void document(const nlohmann::json& body);
     void raw(const QString& text);
+    void binary(const QByteArray& bytes);
 
     void progress(const QString& text);
     void progress_done();

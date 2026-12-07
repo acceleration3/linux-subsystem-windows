@@ -71,7 +71,15 @@ HostServices::HostServices(QObject* parent)
       mirrors_(rpc_, this), app_launcher_(rpc_, mirrors_, this),
       one_to_one_(manager_settings_, guest_display(), this),
       packages_(rpc_, QDir(settings_.config_dir()).filePath(QStringLiteral("packs")),
-                PackagesService::HostCatalog{settings_.cache_dir(), {}}, this), vm_scope_(QStringLiteral("lsw-vm")),
+                PackagesService::HostCatalog{settings_.cache_dir(), {}}, this),
+      automation_qmp_(lifecycle_,
+                      [this]() -> std::optional<QUuid> {
+                          const config::VmRecord* vm = vms_.primary();
+                          return vm != nullptr ? std::optional<QUuid>(vm->uuid) : std::nullopt;
+                      }),
+      automation_(rpc_, automation_qmp_,
+                  QDir(settings_.cache_dir()).filePath(QStringLiteral("automation"))),
+      vm_scope_(QStringLiteral("lsw-vm")),
       mirror_scope_(QStringLiteral("lsw-mirror")),
       priority_(
           manager_settings_, vm_scope_, mirror_scope_, process_threads_,

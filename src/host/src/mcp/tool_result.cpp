@@ -21,6 +21,13 @@ nlohmann::json ToolResult::error(const std::string& message) {
     return text(message, true);
 }
 
+nlohmann::json ToolResult::image(const std::string& text, const std::string& data,
+                                 const std::string& mime_type) {
+    nlohmann::json result = ToolResult::text(text);
+    result["content"].push_back({{"type", "image"}, {"data", data}, {"mimeType", mime_type}});
+    return result;
+}
+
 nlohmann::json ToolResult::from_reply(const link::AgentReply& reply) {
     return reply.ok ? json_body(reply.body) : error(reply.error);
 }

@@ -14,6 +14,8 @@
 #include "lsw/host/platform/process_threads.hpp"
 #include "lsw/host/services/agent_log_levels.hpp"
 #include "lsw/host/services/app_errors.hpp"
+#include "lsw/host/services/automation/automation.hpp"
+#include "lsw/host/services/automation/lifecycle_qmp.hpp"
 #include "lsw/host/services/balloon_controller.hpp"
 #include "lsw/host/services/clipboard_sync.hpp"
 #include "lsw/host/services/guest_shells.hpp"
@@ -89,6 +91,8 @@ public:
 
     [[nodiscard]] PackagesService& packages() noexcept { return packages_; }
 
+    [[nodiscard]] automation::Automation& automation() noexcept { return automation_; }
+
     [[nodiscard]] config::ManagerSettings& manager_settings() noexcept { return manager_settings_; }
 
     [[nodiscard]] config::PendingChanges& pending_changes() noexcept { return pending_changes_; }
@@ -136,6 +140,8 @@ private:
     apps::GuestAppLauncher app_launcher_;
     OneToOneDesktop one_to_one_;
     PackagesService packages_;
+    automation::LifecycleQmp automation_qmp_;
+    automation::Automation automation_;
     platform::SystemdCpuScope vm_scope_;
     platform::SystemdCpuScope mirror_scope_;
     platform::ProcProcessThreads process_threads_;

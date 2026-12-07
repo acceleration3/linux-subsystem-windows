@@ -1,5 +1,6 @@
 #include "fake_agent.hpp"
 #include "fake_fetcher.hpp"
+#include "fake_qmp.hpp"
 #include "lsw/host/app/cli_parser.hpp"
 #include "lsw/host/cli/command_line.hpp"
 #include "lsw/host/cli/guest_access.hpp"
@@ -150,6 +151,8 @@ public:
 
     AgentRpcClient& rpc() override { return rpc_; }
 
+    lsw::host::services::automation::QmpChannel& qmp() override { return qmp_; }
+
     ExitCode ensure(bool may_start, Output&, QString* why) override {
         ++ensures;
         last_may_start = may_start;
@@ -165,6 +168,7 @@ public:
 
 private:
     AgentRpcClient rpc_;
+    FakeQmp qmp_;
     bool off_;
 };
 

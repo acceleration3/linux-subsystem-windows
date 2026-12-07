@@ -8,9 +8,14 @@
 
 #include <QObject>
 #include <cstdint>
+#include <memory>
 
 namespace lsw::host::apps { class LogStore; }
 namespace lsw::host::link { class AgentRpcClient; }
+namespace lsw::host::services::automation {
+class Actions;
+class Automation;
+}
 namespace lsw::host::services {
 class GuestUpdate;
 class LogCleaner;
@@ -26,7 +31,8 @@ public:
     McpServer(link::AgentRpcClient& rpc, apps::LogStore& log_store, services::GuestUpdate& update,
               services::StatusHub& status, services::LogCollector& collector,
               services::LogCleaner& cleaner, RestartGuestTool::Restarter restarter,
-              services::PackagesService* packages = nullptr, QObject* parent = nullptr);
+              services::PackagesService* packages = nullptr,
+              services::automation::Automation* automation = nullptr, QObject* parent = nullptr);
     ~McpServer() override;
 
     [[nodiscard]] bool listen(std::uint16_t port = 5105);
@@ -39,6 +45,7 @@ private:
                         services::LogCleaner& cleaner, RestartGuestTool::Restarter restarter);
 
     link::AgentRpcClient& agent_;
+    std::unique_ptr<services::automation::Actions> actions_;
     ConsoleSessionBuffer consoles_;
     ToolRegistry tools_;
     JsonRpcRouter router_;

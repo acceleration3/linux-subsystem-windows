@@ -5,6 +5,7 @@
 #include "lsw/host/config/vm_state.hpp"
 #include "lsw/host/link/agent_reply.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
+#include "lsw/host/services/automation/lifecycle_qmp.hpp"
 #include "lsw/host/services/guest_starter.hpp"
 #include "lsw/host/vm/domain_importer.hpp"
 #include "lsw/host/vm/libvirt_connection.hpp"
@@ -16,6 +17,7 @@
 #include <QElapsedTimer>
 #include <QThread>
 #include <nlohmann/json.hpp>
+#include <optional>
 
 namespace lsw::host::cli {
 
@@ -26,11 +28,23 @@ struct LocalGuestAccess::Parts {
     vm::LibvirtConnection libvirt;
     vm::Lifecycle lifecycle{libvirt};
     link::AgentRpcClient rpc;
+    std::optional<services::automation::LifecycleQmp> qmp;
     bool libvirt_open = false;
     bool looked_up = false;
 };
 
-LocalGuestAccess::LocalGuestAccess() : parts_(std::make_unique<Parts>()) {}
+LocalGuestAccess::LocalGuestAccess() : parts_(std::make_unique<Parts>()) {
+    parts_->qmp.emplace(parts_->lifecycle, [this]() -> std::optional<QUuid> {
+        const config::VmRecord* found = record();
+        if (found == nullptr) {
+            return std::nullopt;
+        }
+        if (!parts_->libvirt_open) {
+            parts_->libvirt_open = parts_->libvirt.open() == 0;
+        }
+        return found->uuid;
+    });
+}
 
 const config::VmRecord* LocalGuestAccess::record() {
     // The VM is libvirt's lsw domain, as the manager finds it at start. Looked up on the first
@@ -53,6 +67,10 @@ LocalGuestAccess::~LocalGuestAccess() = default;
 
 link::AgentRpcClient& LocalGuestAccess::rpc() {
     return parts_->rpc;
+}
+
+services::automation::QmpChannel& LocalGuestAccess::qmp() {
+    return *parts_->qmp;
 }
 
 QString LocalGuestAccess::config_dir() const {

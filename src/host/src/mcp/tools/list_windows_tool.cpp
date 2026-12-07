@@ -12,8 +12,13 @@ namespace lsw::host::mcp {
 std::string ListWindowsTool::name() const { return "list_windows"; }
 
 std::string ListWindowsTool::description() const {
-    return "Enumerate top-level visible windows in the VM. Returns "
-           "{hwnd, pid, title, exe_path, client_w, client_h} per window.";
+    return "Enumerate top-level visible windows in the VM, topmost first. Returns {hwnd, pid, "
+           "root_pid, title, exe_path, minimized, maximized} per window, and its visible frame "
+           "in desktop pixels: x, y, width, height, client_x and client_y (the client area's "
+           "origin) and foreground from an agent that lists window_rects in system_info's "
+           "features; screen_x, screen_y, client_w and client_h (the same frame) from older "
+           "ones. find_windows filters them by title, regex, exe or pid; window_action, "
+           "wait_window, screenshot and mouse take an hwnd.";
 }
 
 nlohmann::json ListWindowsTool::input_schema() const { return JsonSchema::no_args(); }

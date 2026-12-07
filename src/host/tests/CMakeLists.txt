@@ -459,6 +459,13 @@ target_compile_definitions(lsw_host_pkg_frontends_test PRIVATE QT_NO_KEYWORDS
 add_test(NAME lsw_host_pkg_frontends_test COMMAND lsw_host_pkg_frontends_test)
 set_tests_properties(lsw_host_pkg_frontends_test PROPERTIES TIMEOUT 120)
 
+add_executable(lsw_host_automation_test automation_test.cpp)
+target_link_libraries(lsw_host_automation_test
+    PRIVATE lsw_host_cli lsw_host_manager LSW::CompileOptions nlohmann_json::nlohmann_json)
+target_compile_definitions(lsw_host_automation_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_automation_test COMMAND lsw_host_automation_test)
+set_tests_properties(lsw_host_automation_test PROPERTIES TIMEOUT 120)
+
 add_executable(lsw_host_packages_page_test packages_page_test.cpp)
 target_link_libraries(lsw_host_packages_page_test
     PRIVATE lsw_host_manager LSW::CompileOptions nlohmann_json::nlohmann_json)

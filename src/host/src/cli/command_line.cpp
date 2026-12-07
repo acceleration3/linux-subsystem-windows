@@ -1,5 +1,6 @@
 #include "lsw/host/cli/command_line.hpp"
 
+#include "lsw/host/cli/auto_area.hpp"
 #include "lsw/host/cli/guest_access.hpp"
 #include "lsw/host/cli/pkg_area.hpp"
 
@@ -55,6 +56,7 @@ void CommandLine::add(std::unique_ptr<Area> area) {
 CommandLine CommandLine::standard() {
     CommandLine line;
     line.add(std::make_unique<PkgArea>());
+    line.add(std::make_unique<AutoArea>());
     return line;
 }
 

@@ -14,6 +14,10 @@ namespace lsw::host::config {
 struct VmRecord;
 }
 
+namespace lsw::host::services::automation {
+class QmpChannel;
+}
+
 namespace lsw::host::cli {
 
 // "Windows runs and its agent answers", for any area that needs the guest. The local
@@ -27,6 +31,9 @@ public:
     GuestAccess& operator=(const GuestAccess&) = delete;
 
     [[nodiscard]] virtual link::AgentRpcClient& rpc() = 0;
+
+    // QEMU's monitor of the VM, for what goes around Windows: input and the boot screen.
+    [[nodiscard]] virtual services::automation::QmpChannel& qmp() = 0;
 
     // Done when the agent answers. Offline when it does not and may_start is false, when there
     // is no guest, or when it did not answer in time; why says which.
@@ -43,6 +50,7 @@ public:
     ~LocalGuestAccess() override;
 
     [[nodiscard]] link::AgentRpcClient& rpc() override;
+    [[nodiscard]] services::automation::QmpChannel& qmp() override;
     [[nodiscard]] ExitCode ensure(bool may_start, Output& out, QString* why) override;
     [[nodiscard]] bool answers_now() override;
 

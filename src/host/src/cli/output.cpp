@@ -120,6 +120,12 @@ void Output::raw(const QString& text) {
     write(out_, text);
 }
 
+void Output::binary(const QByteArray& bytes) {
+    progress_done();
+    (void)std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), out_);
+    (void)std::fflush(out_);
+}
+
 void Output::progress(const QString& text) {
     if (err_tty_) {
         write(err_, QStringLiteral("\r\033[K") + paint(text, Tone::Faint, true));

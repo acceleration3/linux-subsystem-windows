@@ -439,7 +439,7 @@ void App::start_mcp_server() {
         services_.rpc(), services_.log_store(), services_.guest_update(), services_.status(),
         services_.log_collector(), services_.log_cleaner(),
         [this](QString* reason) { return main_window().restart_guest(reason); },
-        &services_.packages(), this);
+        &services_.packages(), &services_.automation(), this);
     const int port = qEnvironmentVariableIntValue("LSW_MCP_PORT");
     (void)mcp_server_->listen(port > 0 ? static_cast<std::uint16_t>(port) : std::uint16_t{5105});
 }
