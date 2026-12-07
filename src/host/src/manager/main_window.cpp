@@ -7,6 +7,7 @@
 #include "lsw/host/link/agent_reply.hpp"
 #include "lsw/host/manager/app_error_dialog.hpp"
 #include "lsw/host/manager/apply_bar.hpp"
+#include "lsw/host/manager/boot_screen.hpp"
 #include "lsw/host/manager/collect_logs_dialog.hpp"
 #include "lsw/host/manager/console_panel.hpp"
 #include "lsw/host/manager/display_page.hpp"
@@ -38,7 +39,10 @@
 #include "lsw/host/ui/format.hpp"
 #include "lsw/host/ui/theme.hpp"
 #include "lsw/host/ui/widgets.hpp"
+#include "lsw/host/vm/boot_display.hpp"
 #include "lsw/host/vm/domain_xml_inputs.hpp"
+#include "lsw/host/vm/lifecycle.hpp"
+#include "lsw/host/vm/runtime_socket_paths.hpp"
 #include "lsw/host/vm/graceful_shutdown.hpp"
 #include "lsw/linkproto/commands.hpp"
 
@@ -145,6 +149,7 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
         return button;
     };
     desktop_button_ = bar_action(QStringLiteral("Open desktop"));
+    boot_button_ = bar_action(QStringLiteral("Boot screen"));
     run_on_vm_button_ = bar_action(QStringLiteral("Run on VM…"));
     clear_button_ = bar_action(QStringLiteral("Clear"));
     windows_files_button_ = bar_action(QStringLiteral("Open Windows files"));
@@ -154,6 +159,7 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
 
     connect(pop_out_button_, &QPushButton::clicked, this, [this] { pop_out(rail_->current()); });
     connect(desktop_button_, &QPushButton::clicked, this, &MainWindow::open_desktop);
+    connect(boot_button_, &QPushButton::clicked, this, [this] { boot_screen_->show(); });
     connect(run_on_vm_button_, &QPushButton::clicked, this, [this] {
         if (!run_on_vm_dialog_) {
             run_on_vm_dialog_ = new RunOnVmDialog(services_.rpc(), services_.app_launcher(), this);
@@ -225,6 +231,7 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
         }
     });
     follow_agent_for_desktop(overview_->is_agent_online());
+    follow_boot_screen();
     connect(overview_, &VmDetailPanel::launch_requested, this, &MainWindow::launch_requested);
     connect(overview_, &VmDetailPanel::agent_online_changed, this, [this](bool online) {
         rail_->set_agent_online(online);
@@ -522,6 +529,50 @@ void MainWindow::follow_agent_for_desktop(bool online) {
                : QStringLiteral("Needs Windows running: the agent is offline"));
 }
 
+void MainWindow::follow_boot_screen() {
+    const config::VmRecord* record = services_.vms().primary();
+    const QString name = record == nullptr || record->name.isEmpty() ? QStringLiteral("lsw") : record->name;
+    BootScreen::Hooks hooks;
+    hooks.socket = [this] {
+        const config::VmRecord* vm = services_.vms().primary();
+        if (vm == nullptr ||
+            !services_.lifecycle().domain_xml(vm->uuid).contains(QStringLiteral("ramfb,id=%1").arg(vm::BootDisplay::kDeviceId))) {
+            return QString();
+        }
+        return vm::RuntimeSocketPaths::boot_path();
+    };
+    hooks.automatic = [this] { return services_.manager_settings().bool_value(K::kBootScreen); };
+    hooks.desktop_open = [this] { return services_.mirrors().desktop_open(); };
+    hooks.open_desktop = [this] { open_desktop(); };
+    boot_screen_ = new BootScreen(QStringLiteral("%1 boot screen").arg(name), std::move(hooks), this);
+    connect(&services_.mirrors(), &mirror::GuestMirrors::desktop_ready, boot_screen_, &BootScreen::desktop_ready);
+    connect(&services_.mirrors(), &mirror::GuestMirrors::desktop_failed, boot_screen_, &BootScreen::desktop_failed);
+    connect(overview_, &VmDetailPanel::running_changed, boot_screen_, [this](bool running) {
+        boot_screen_->vm_running(running);
+        refresh_boot_button();
+    });
+    connect(overview_, &VmDetailPanel::agent_online_changed, boot_screen_, [this](bool online) {
+        boot_screen_->agent_online(online);
+        refresh_boot_button();
+    });
+    connect(boot_screen_, &BootScreen::shown, this, &MainWindow::refresh_boot_button);
+    connect(boot_screen_, &BootScreen::closed, this, &MainWindow::refresh_boot_button);
+    boot_screen_->begin(overview_->is_running(), overview_->is_agent_online());
+    refresh_boot_button();
+}
+
+void MainWindow::refresh_boot_button() {
+    const bool available = boot_screen_->available();
+    boot_button_->setEnabled(available);
+    boot_button_->setToolTip(
+        available ? QStringLiteral("The guest's firmware and boot screens: the boot menu, firmware setup, Windows' "
+                                   "startup, update and recovery screens")
+        : overview_->is_running()
+            ? QStringLiteral("This VM has no boot screen: it comes with a guest agent that keeps Windows from "
+                             "using it as a second monitor, from the start after that")
+            : QStringLiteral("Needs the VM running"));
+}
+
 void MainWindow::start_guest() {
     if (!overview_->start_guest()) {
         notice_start_refused(QStringLiteral("libvirt would not start the guest."));
@@ -593,6 +644,7 @@ void MainWindow::show_page(NavRail::Page page) {
     content_detail_->setText(page_detail(page));
     pop_out_button_->setVisible(page == NavRail::Page::Console || page == NavRail::Page::Log);
     desktop_button_->setVisible(page == NavRail::Page::Overview || page == NavRail::Page::Display);
+    boot_button_->setVisible(page == NavRail::Page::Overview || page == NavRail::Page::Display);
     run_on_vm_button_->setVisible(page == NavRail::Page::Overview);
     clear_button_->setVisible(page == NavRail::Page::Log || page == NavRail::Page::Console);
     clear_button_->setText(page == NavRail::Page::Log ? QStringLiteral("Clear all logs")

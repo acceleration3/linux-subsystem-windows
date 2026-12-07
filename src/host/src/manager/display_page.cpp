@@ -80,6 +80,7 @@ DisplayPage::DisplayPage(services::StatusHub& status, config::ManagerSettings& s
     build_now();
     build_resolutions();
     build_one_to_one();
+    build_boot_screen();
     build_refresh_and_scale();
     column()->addStretch(1);
 
@@ -273,6 +274,20 @@ void DisplayPage::build_one_to_one() {
         QStringLiteral("While the desktop window is open, Windows uses exactly its size in pixels "
                        "and follows it when it is resized. Closing it brings the resolutions "
                        "back.")));
+    column()->addWidget(panel.frame);
+}
+
+void DisplayPage::build_boot_screen() {
+    auto panel = ui::Panel::area(
+        QStringLiteral("Boot screen"),
+        QStringLiteral("Before Windows' display driver starts, the guest draws on a simple boot screen: the "
+                       "firmware's logo and setup, the Windows boot manager, startup, update and recovery "
+                       "screens. Open it any time the VM runs with Boot screen."));
+    panel.body->addWidget(toggle_line(
+        controls_->toggle(K::kBootScreen), QStringLiteral("Show the boot screen when Windows starts"),
+        QStringLiteral("A window with the boot screen opens when the VM starts or Windows restarts, and the "
+                       "desktop window takes its place once Windows is up. Keys and clicks in it reach the "
+                       "guest, so the boot menu and firmware setup can be used.")));
     column()->addWidget(panel.frame);
 }
 

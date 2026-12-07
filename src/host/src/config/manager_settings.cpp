@@ -41,6 +41,7 @@ const QHash<QString, QVariant>& defaults() {
         {K::kOneToOneDesktop, false},
         {K::kDisplayRefresh, QStringLiteral("monitor")},
         {K::kScalingPercent, 0},
+        {K::kBootScreen, true},
 
         {K::kHostGpu, QStringLiteral("auto")},
         {K::kHostWindowMib, default_host_window_mib()},
@@ -85,6 +86,7 @@ const QHash<QString, QVariant>& defaults() {
 
         {K::kLastBootMs, 0},
         {K::kDesktopRestore, QString{}},
+        {K::kGuestBootDisplay, false},
     };
     return table;
 }

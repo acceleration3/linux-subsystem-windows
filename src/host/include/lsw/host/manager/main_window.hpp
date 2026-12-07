@@ -24,6 +24,7 @@ namespace lsw::host::vm { class GracefulShutdown; }
 namespace lsw::host::manager {
 
 class ApplyBar;
+class BootScreen;
 class ConsolePanel;
 class DisplayPage;
 class FilesPage;
@@ -80,6 +81,8 @@ private:
     void open_windows_files();
     void start_guest();
     void follow_agent_for_desktop(bool online);
+    void follow_boot_screen();
+    void refresh_boot_button();
     void setup_tray();
     void setup_exit();
     void show_app_error(const services::AppErrorReport& report);
@@ -108,6 +111,8 @@ private:
     QPushButton* pop_out_button_ = nullptr;
     QHBoxLayout* package_actions_ = nullptr;
     QPushButton* desktop_button_ = nullptr;
+    QPushButton* boot_button_ = nullptr;
+    BootScreen* boot_screen_ = nullptr;
     QPushButton* run_on_vm_button_ = nullptr;
     QPointer<RunOnVmDialog> run_on_vm_dialog_;
     QHash<QString, QPointer<AppErrorDialog>> app_error_dialogs_;

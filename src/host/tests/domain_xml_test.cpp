@@ -291,6 +291,36 @@ QDomElement system_disk_driver(const QDomDocument& doc) {
     return {};
 }
 
+void check_boot_display() {
+    DomainXmlInputs inputs;
+    const QStringList none = qemu_args(parse(fixed_definition(inputs), "a definition with no boot socket parses"));
+    check(!none.contains(QStringLiteral("-vnc")) && none.filter(QStringLiteral("ramfb")).isEmpty(),
+          "without a boot socket the guest has no boot screen (an agent that does not keep its monitor off)");
+
+    inputs.boot_socket = QStringLiteral("/run/user/1000/a,b/lsw-boot.sock");
+    const QStringList with = qemu_args(parse(fixed_definition(inputs), "a definition with a boot screen parses"));
+    check(args_after(with, QStringLiteral("-device"), QStringLiteral("ramfb")) ==
+              QStringList{QStringLiteral("ramfb,id=lsw-boot")},
+          "a boot socket gives the guest one ramfb boot framebuffer");
+    check(args_after(with, QStringLiteral("-vnc"), QString()) ==
+              QStringList{QStringLiteral("unix:/run/user/1000/a,,b/lsw-boot.sock,display=lsw-boot")},
+          "its VNC server listens on the socket, with commas doubled, and shows the ramfb console, not the GPU's");
+    qsizetype gpu = -1;
+    for (qsizetype i = 0; i < with.size(); ++i) {
+        if (with.at(i).startsWith(QStringLiteral("virtio-gpu-av-pci,"))) {
+            gpu = i;
+            break;
+        }
+    }
+    check(gpu >= 0 && with.indexOf(QStringLiteral("ramfb,id=lsw-boot")) > gpu,
+          "the boot screen comes after the paravirtual GPU, so the GPU stays QEMU's first console");
+
+    inputs.install_display = true;
+    const QStringList install = qemu_args(parse(fixed_definition(inputs), "a setup definition parses"));
+    check(install.filter(QStringLiteral("ramfb")).isEmpty() && !install.contains(QStringLiteral("-vnc")),
+          "Windows setup has its VGA and libvirt's VNC, and no boot screen besides");
+}
+
 void check_disk_cache() {
     DomainXmlInputs inputs;
     const QDomElement plain =
@@ -644,6 +674,7 @@ int main(int argc, char** argv) {
 
     check_network();
     check_disk_cache();
+    check_boot_display();
 
     std::printf("%s\n", g_failures == 0 ? "PASS" : "FAIL");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

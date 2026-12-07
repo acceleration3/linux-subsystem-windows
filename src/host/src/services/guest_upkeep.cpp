@@ -40,6 +40,7 @@ GuestUpkeep::GuestUpkeep(StatusHub& status, link::AgentRpcClient& rpc, GuestUpda
             finish_pass(false, probe.error);
             return;
         }
+        Q_EMIT features_known(probe.features);
         awaiting_update_ = true;
         update_.note_last(probe.steps, probe.finished, probe.last_ok);
         update_.run_if_stale(probe.release, probe.config, probe.version);
@@ -189,6 +190,7 @@ GuestUpkeep::Probe GuestUpkeep::probe() {
                 false,
                 QStringLiteral("Windows did not say which LSW release it has: %1")
                     .arg(QString::fromStdString(info.error)),
+                {},
                 {}};
     }
     const auto text = [&info](const char* key) {
@@ -196,6 +198,14 @@ GuestUpkeep::Probe GuestUpkeep::probe() {
         return value.is_string() ? QString::fromStdString(value.get<std::string>()) : QString{};
     };
     const auto last = info.body.value("last_update", nlohmann::json{});
+    QStringList features;
+    if (const auto listed = info.body.value("features", nlohmann::json{}); listed.is_array()) {
+        for (const auto& feature : listed) {
+            if (feature.is_string()) {
+                features << QString::fromStdString(feature.get<std::string>());
+            }
+        }
+    }
     return {true,
             text("release"),
             text("release_config"),
@@ -204,7 +214,8 @@ GuestUpkeep::Probe GuestUpkeep::probe() {
             GuestUpdate::finished_of(last),
             GuestUpdate::ok_of(last),
             {},
-            text("ipv4")};
+            text("ipv4"),
+            features};
 }
 
 GuestUpkeep::Clock GuestUpkeep::set_clock() {

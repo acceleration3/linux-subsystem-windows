@@ -2,6 +2,7 @@
 
 #include "domain_template.hpp"
 #include "lsw/base/log.hpp"
+#include "lsw/host/vm/boot_display.hpp"
 
 #include <QHash>
 #include <QProcessEnvironment>
@@ -291,6 +292,11 @@ QString DomainXmlBuilder::build(const config::VmRecord& vm, const DomainXmlInput
             << qemu_arg(QStringLiteral("file,id=avgpu-log,path=%1,append=on").arg(qemu_opt(inputs.avgpu_log)))
             << qemu_arg(QStringLiteral("-device"))
             << qemu_arg(QStringLiteral("isa-debugcon,iobase=0x402,chardev=avgpu-log"));
+    }
+    if (!inputs.install_display && !inputs.boot_socket.isEmpty()) {
+        for (const QString& arg : BootDisplay::qemu_args(inputs.boot_socket)) {
+            gpu_lines << qemu_arg(arg);
+        }
     }
     vars["gpu_args_inner"] = gpu_lines.join(QLatin1Char('\n'));
 
