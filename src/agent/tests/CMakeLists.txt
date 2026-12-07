@@ -23,6 +23,8 @@ add_executable(lsw_agent_logic_test
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/window_move.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/key_strokes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/system/agent_features.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/system/screenshot_request.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/system/basic_display_plan.cpp
 )
 
 target_include_directories(lsw_agent_logic_test

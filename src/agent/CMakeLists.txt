@@ -63,6 +63,8 @@ set(_lsw_agent_rpc_sources
     src/rpc/handlers/window/close_window.cpp
     src/rpc/handlers/window/window_command.cpp
     src/rpc/handlers/window/type_text.cpp
+    src/rpc/handlers/window/screenshot.cpp
+    src/rpc/handlers/system/display_layout.cpp
     src/rpc/handlers/install/download_install.cpp
     src/rpc/handlers/install/download_extract.cpp
     src/rpc/handlers/install/run_script.cpp
@@ -100,6 +102,9 @@ set(_lsw_agent_win_sources
     src/win/key_strokes.cpp
     src/win/keyboard.cpp
     src/win/input_desktop.cpp
+    src/win/screen_capture.cpp
+    src/win/display_config.cpp
+    src/win/display_layout.cpp
     src/win/discovered_window.cpp
     src/win/task_window.cpp
     src/win/window_watcher.cpp
@@ -209,6 +214,8 @@ set(_lsw_agent_console_sources
 set(_lsw_agent_system_sources
     src/system/info.cpp
     src/system/agent_features.cpp
+    src/system/screenshot_request.cpp
+    src/system/basic_display_plan.cpp
     src/system/volume_grower.cpp
     src/system/scale_steps.cpp
     src/system/display_request.cpp
@@ -270,6 +277,7 @@ target_link_libraries(lsw-guest-agent
         winhttp
         wevtapi
         dwmapi
+        shcore
         runtimeobject
         setupapi
         cfgmgr32

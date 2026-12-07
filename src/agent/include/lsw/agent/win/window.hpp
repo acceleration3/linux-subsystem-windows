@@ -30,6 +30,10 @@ public:
     // Restores a minimized or maximized window, then moves its visible bounds; returns them as they
     // are after, which the application may have limited.
     [[nodiscard]] static PixelRect move(std::uintptr_t hwnd, const WindowMove& move);
+
+    // The visible bounds of a window on show; throws std::runtime_error when there is no such
+    // window, or it is hidden or minimized.
+    [[nodiscard]] static PixelRect shown_bounds(std::uintptr_t hwnd);
 };
 
 }

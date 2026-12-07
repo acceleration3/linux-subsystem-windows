@@ -250,6 +250,20 @@ PixelRect Window::move(std::uintptr_t hwnd_raw, const WindowMove& move) {
     return now;
 }
 
+PixelRect Window::shown_bounds(std::uintptr_t hwnd_raw) {
+    auto* hwnd = reinterpret_cast<HWND>(hwnd_raw);
+    if (hwnd == nullptr || ::IsWindow(hwnd) == FALSE) {
+        throw std::runtime_error("there is no window " + std::to_string(hwnd_raw));
+    }
+    if (::IsWindowVisible(hwnd) == FALSE) {
+        throw std::runtime_error("window " + std::to_string(hwnd_raw) + " is hidden");
+    }
+    if (::IsIconic(hwnd) != FALSE) {
+        throw std::runtime_error("window " + std::to_string(hwnd_raw) + " is minimized");
+    }
+    return pixel_rect(frame_rect_of(hwnd));
+}
+
 bool Window::close_window(std::uintptr_t hwnd_raw) {
     auto* hwnd = reinterpret_cast<HWND>(hwnd_raw);
     if (hwnd == nullptr || ::IsWindow(hwnd) == FALSE) {

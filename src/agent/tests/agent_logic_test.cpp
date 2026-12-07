@@ -11,9 +11,11 @@
 #include "lsw/agent/session/session_routing.hpp"
 #include "lsw/agent/session/session_selector.hpp"
 #include "lsw/agent/system/agent_features.hpp"
+#include "lsw/agent/system/basic_display_plan.hpp"
 #include "lsw/agent/system/display_request.hpp"
 #include "lsw/agent/system/host_link_plan.hpp"
 #include "lsw/agent/system/scale_steps.hpp"
+#include "lsw/agent/system/screenshot_request.hpp"
 #include "lsw/agent/util/base64.hpp"
 #include "lsw/agent/util/wide_string.hpp"
 #include "lsw/agent/win/discovered_window.hpp"
@@ -886,12 +888,95 @@ void test_key_strokes() {
     check(KeyStrokes::of("").empty(), "key strokes: no text, no keys");
 }
 
+void test_screenshot_request() {
+    using lsw::agent::system::ScreenshotRequest;
+    using lsw::agent::win::ImageCodec;
+    using lsw::agent::win::PixelRect;
+    using Encoding = ImageCodec::Encoding;
+    constexpr int kQuality = ScreenshotRequest::kDefaultQuality;
+    const PixelRect desktop{-1920, 0, 3840, 1080};
+
+    const ScreenshotRequest whole{nlohmann::json::object()};
+    check(whole.window() == 0 && !whole.occluded() && !whole.cursor(),
+          "screenshot: by default the desktop, from the screen, without the pointer");
+    check(whole.area(desktop, 0, 0) == desktop, "screenshot: without a rect, the whole desktop");
+    check(whole.encoding(3840, 1080) == Encoding{ImageCodec::Format::Png, kQuality, 3840, 1080},
+          "screenshot: a PNG at the captured size by default");
+
+    const ScreenshotRequest part{
+        nlohmann::json{{"rect", {{"x", -100}, {"y", 1000}, {"width", 300}, {"height", 300}}}}};
+    check(part.area(desktop, 0, 0) == PixelRect{-100, 1000, 300, 80},
+          "screenshot: a rect of the desktop is in desktop pixels, clipped to the desktop");
+
+    const PixelRect window{500, 300, 800, 600};
+    const ScreenshotRequest inside{
+        nlohmann::json{{"window", 4242},
+                       {"rect", {{"x", 10}, {"y", 20}, {"width", 100}, {"height", 50}}},
+                       {"occluded", true},
+                       {"cursor", true}}};
+    check(inside.window() == 4242 && inside.occluded() && inside.cursor(),
+          "screenshot: the window, occluded and cursor are read");
+    check(inside.area(window, window.x, window.y) == PixelRect{510, 320, 100, 50},
+          "screenshot: a window's rect counts from the window's top-left");
+    const ScreenshotRequest beyond{nlohmann::json{
+        {"window", 1}, {"rect", {{"x", 800}, {"y", 0}, {"width", 10}, {"height", 10}}}}};
+    check(beyond.area(window, window.x, window.y).empty(),
+          "screenshot: a rect beside the window captures nothing");
+
+    const ScreenshotRequest small{nlohmann::json{{"max_width", 960}, {"max_height", 960}}};
+    check(small.encoding(3840, 1080) == Encoding{ImageCodec::Format::Png, kQuality, 960, 270},
+          "screenshot: a downscale keeps the aspect, by the side that needs it most");
+    check(small.encoding(800, 600) == Encoding{ImageCodec::Format::Png, kQuality, 800, 600},
+          "screenshot: a capture is never scaled up");
+    const auto tall = ScreenshotRequest{nlohmann::json{{"max_height", 100}}}.encoding(1000, 3000);
+    check(tall.width == 33 && tall.height == 100, "screenshot: one limit alone scales both sides");
+    const auto thin = ScreenshotRequest{nlohmann::json{{"max_width", 1}}}.encoding(1000, 10);
+    check(thin.width == 1 && thin.height == 1, "screenshot: an image keeps at least one pixel");
+
+    const auto jpeg =
+        ScreenshotRequest{nlohmann::json{{"format", "jpeg"}, {"quality", 150}}}.encoding(10, 10);
+    check(jpeg.format == ImageCodec::Format::Jpeg && jpeg.quality == 100,
+          "screenshot: JPEG quality is at most 100");
+    check(ScreenshotRequest{nlohmann::json{{"format", "jpeg"}, {"quality", 0}}}
+                  .encoding(10, 10)
+                  .quality == 1,
+          "screenshot: JPEG quality is at least 1");
+
+    check(refusal_of([] { (void)ScreenshotRequest{nlohmann::json{{"format", "gif"}}}; }) ==
+              "screenshot: format is png or jpeg",
+          "screenshot: an unknown format is refused");
+    check(refusal_of([] { (void)ScreenshotRequest{nlohmann::json{{"occluded", true}}}; }) ==
+              "screenshot: occluded needs a window",
+          "screenshot: occluded without a window is refused");
+    check(refusal_of([] {
+              (void)ScreenshotRequest{nlohmann::json{{"rect", {{"x", 0}, {"width", 10}}}}};
+          }) == "screenshot: rect needs a positive width and height",
+          "screenshot: a rect without a size is refused");
+    check(refusal_of([] { (void)ScreenshotRequest{nlohmann::json{{"window", -1}}}; }) ==
+              "screenshot: window is not a window handle",
+          "screenshot: a window that is not a handle is refused");
+    check(refusal_of([] { (void)ScreenshotRequest{nlohmann::json{{"cursor", "yes"}}}; }) ==
+              "screenshot: cursor is not true or false",
+          "screenshot: a flag that is not a bool is refused");
+}
+
+void test_basic_display_adapter() {
+    using lsw::agent::system::BasicDisplayPlan;
+    check(BasicDisplayPlan::basic_adapter(
+              L"\\\\?\\ROOT#BasicDisplay#0000#{5b45201d-f2f2-4f3b-85bb-30ff1f953599}"),
+          "basic display: the root-enumerated Basic Display adapter is it");
+    check(!BasicDisplayPlan::basic_adapter(L"\\\\?\\PCI#VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01#3&"
+                                           L"267a616a&0&10#{5b45201d-f2f2-4f3b-85bb-30ff1f953599}"),
+          "basic display: a PCI GPU is not");
+    check(!BasicDisplayPlan::basic_adapter(L""), "basic display: an unnamed adapter is not");
+}
+
 void test_agent_features() {
     namespace feature = lsw::linkproto::feature;
     const nlohmann::json names = lsw::agent::system::AgentFeatures::names();
     check(names.is_array(), "features: a list");
-    for (const char* name :
-         {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects, feature::kTypeText}) {
+    for (const char* name : {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects,
+                             feature::kTypeText, feature::kScreenshot, feature::kDisplayLayout}) {
         check(std::count(names.begin(), names.end(), nlohmann::json(name)) == 1,
               "features: each implemented feature is listed once");
     }
@@ -1021,6 +1106,8 @@ int main() {
     test_pixel_rect();
     test_window_move();
     test_key_strokes();
+    test_screenshot_request();
+    test_basic_display_adapter();
     test_agent_features();
     test_host_link_plan();
     std::printf("agent logic: %d checks passed\n", g_checks);

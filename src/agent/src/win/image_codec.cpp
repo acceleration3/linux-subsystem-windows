@@ -12,6 +12,7 @@
 // clang-format on
 
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 
 namespace lsw::agent::win {
@@ -63,33 +64,55 @@ ComPtr<IWICBitmapSource> first_frame_bgra(IWICImagingFactory* factory, std::uint
     return converted;
 }
 
-std::vector<std::uint8_t> encode_png(IWICImagingFactory* factory, IWICBitmapSource* source) {
+std::vector<std::uint8_t> encode_as(IWICImagingFactory* factory, IWICBitmapSource* source,
+                                    const GUID& container, WICPixelFormatGUID format,
+                                    std::optional<float> quality) {
     ComPtr<IStream> stream;
-    check(::CreateStreamOnHGlobal(nullptr, TRUE, &stream), "PNG stream");
+    check(::CreateStreamOnHGlobal(nullptr, TRUE, &stream), "image stream");
     ComPtr<IWICBitmapEncoder> encoder;
-    check(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder), "PNG encoder");
-    check(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache), "PNG init");
+    check(factory->CreateEncoder(container, nullptr, &encoder), "image encoder");
+    check(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache), "image init");
     ComPtr<IWICBitmapFrameEncode> frame;
-    check(encoder->CreateNewFrame(&frame, nullptr), "PNG frame");
-    check(frame->Initialize(nullptr), "PNG frame init");
+    ComPtr<IPropertyBag2> options;
+    check(encoder->CreateNewFrame(&frame, &options), "image frame");
+    if (quality) {
+        PROPBAG2 option{};
+        option.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
+        VARIANT value;
+        ::VariantInit(&value);
+        value.vt = VT_R4;
+        value.fltVal = *quality;
+        check(options->Write(1, &option, &value), "image quality");
+    }
+    check(frame->Initialize(options.Get()), "image frame init");
     UINT width = 0;
     UINT height = 0;
-    check(source->GetSize(&width, &height), "PNG size");
-    check(frame->SetSize(width, height), "PNG set size");
-    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
-    check(frame->SetPixelFormat(&format), "PNG format");
-    check(frame->WriteSource(source, nullptr), "PNG write");
-    check(frame->Commit(), "PNG commit");
-    check(encoder->Commit(), "PNG finish");
+    check(source->GetSize(&width, &height), "image size");
+    check(frame->SetSize(width, height), "image set size");
+    const WICPixelFormatGUID wanted = format;
+    check(frame->SetPixelFormat(&format), "image format");
+    ComPtr<IWICBitmapSource> converted{source};
+    if (!::IsEqualGUID(format, wanted)) {
+        converted.Reset();
+        check(WICConvertBitmapSource(format, source, &converted), "image convert");
+    }
+    check(frame->WriteSource(converted.Get(), nullptr), "image write");
+    check(frame->Commit(), "image commit");
+    check(encoder->Commit(), "image finish");
     STATSTG stat{};
-    check(stream->Stat(&stat, STATFLAG_NONAME), "PNG stat");
+    check(stream->Stat(&stat, STATFLAG_NONAME), "image stat");
     std::vector<std::uint8_t> out(static_cast<std::size_t>(stat.cbSize.QuadPart));
     LARGE_INTEGER zero{};
-    check(stream->Seek(zero, STREAM_SEEK_SET, nullptr), "PNG seek");
+    check(stream->Seek(zero, STREAM_SEEK_SET, nullptr), "image seek");
     ULONG got = 0;
-    check(stream->Read(out.data(), static_cast<ULONG>(out.size()), &got), "PNG read");
+    check(stream->Read(out.data(), static_cast<ULONG>(out.size()), &got), "image read");
     out.resize(got);
     return out;
+}
+
+std::vector<std::uint8_t> encode_png(IWICImagingFactory* factory, IWICBitmapSource* source) {
+    return encode_as(factory, source, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppBGRA,
+                     std::nullopt);
 }
 }
 
@@ -123,6 +146,41 @@ std::vector<std::uint8_t> ImageCodec::dib_to_png(const std::uint8_t* dib, std::s
         return encode_png(factory.Get(), source.Get());
     } catch (const std::exception& e) {
         LSW_AGENT_DEBUG("clipboard: DIB to PNG failed: {}", e.what());
+        return {};
+    }
+}
+
+std::vector<std::uint8_t> ImageCodec::encode(const std::uint8_t* bgra, int width, int height,
+                                             const Encoding& encoding) {
+    try {
+        const Apartment apartment;
+        const auto factory = make_factory();
+        const UINT stride = static_cast<UINT>(width) * 4;
+        ComPtr<IWICBitmap> bitmap;
+        check(factory->CreateBitmapFromMemory(
+                  static_cast<UINT>(width), static_cast<UINT>(height), GUID_WICPixelFormat32bppBGR,
+                  stride, stride * static_cast<UINT>(height), const_cast<BYTE*>(bgra), &bitmap),
+              "WIC bitmap");
+        ComPtr<IWICBitmapSource> source{bitmap};
+        if (encoding.width != width || encoding.height != height) {
+            ComPtr<IWICBitmapScaler> scaler;
+            check(factory->CreateBitmapScaler(&scaler), "WIC scaler");
+            check(scaler->Initialize(bitmap.Get(), static_cast<UINT>(encoding.width),
+                                     static_cast<UINT>(encoding.height),
+                                     WICBitmapInterpolationModeFant),
+                  "WIC scale");
+            source = scaler;
+        }
+        if (encoding.format == Format::Jpeg) {
+            return encode_as(factory.Get(), source.Get(), GUID_ContainerFormatJpeg,
+                             GUID_WICPixelFormat24bppBGR,
+                             static_cast<float>(encoding.quality) / 100.0F);
+        }
+        return encode_as(factory.Get(), source.Get(), GUID_ContainerFormatPng,
+                         GUID_WICPixelFormat24bppBGR, std::nullopt);
+    } catch (const std::exception& e) {
+        LSW_AGENT_WARN("image: encoding {}x{} as {}x{} failed: {}", width, height, encoding.width,
+                       encoding.height, e.what());
         return {};
     }
 }

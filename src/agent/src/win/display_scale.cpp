@@ -2,13 +2,13 @@
 
 #include "lsw/agent/log.hpp"
 #include "lsw/agent/system/scale_steps.hpp"
+#include "lsw/agent/win/display_config.hpp"
 
 // clang-format off
 #include <windows.h>
 // clang-format on
 
 #include <cstdint>
-#include <vector>
 
 namespace lsw::agent::win {
 
@@ -28,35 +28,12 @@ struct SetDpiScale {
     std::int32_t relative;
 };
 
-std::vector<DISPLAYCONFIG_PATH_INFO> active_paths() {
-    for (;;) {
-        UINT32 path_count = 0;
-        UINT32 mode_count = 0;
-        if (::GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) !=
-            ERROR_SUCCESS) {
-            return {};
-        }
-        std::vector<DISPLAYCONFIG_PATH_INFO> paths(path_count);
-        std::vector<DISPLAYCONFIG_MODE_INFO> modes(mode_count);
-        const LONG read = ::QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(),
-                                               &mode_count, modes.data(), nullptr);
-        if (read == ERROR_INSUFFICIENT_BUFFER) {
-            continue;
-        }
-        if (read != ERROR_SUCCESS) {
-            LSW_AGENT_WARN("display scale: QueryDisplayConfig failed: {}", read);
-            return {};
-        }
-        paths.resize(path_count);
-        return paths;
-    }
-}
-
 }
 
 DisplayScale::Outcome DisplayScale::apply(int percent) {
     Outcome outcome;
-    for (const DISPLAYCONFIG_PATH_INFO& path : active_paths()) {
+    const DisplayConfig config = DisplayConfig::active();
+    for (const DISPLAYCONFIG_PATH_INFO& path : config.paths()) {
         GetDpiScale current{};
         current.header.type = kGetDpiScale;
         current.header.size = sizeof(current);
