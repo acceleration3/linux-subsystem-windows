@@ -244,6 +244,13 @@ add_test(NAME lsw_host_network_page_test COMMAND lsw_host_network_page_test)
 set_tests_properties(lsw_host_network_page_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
+add_executable(lsw_host_nav_rail_test nav_rail_test.cpp)
+target_link_libraries(lsw_host_nav_rail_test PRIVATE lsw_host_manager LSW::CompileOptions)
+target_compile_definitions(lsw_host_nav_rail_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_nav_rail_test COMMAND lsw_host_nav_rail_test)
+set_tests_properties(lsw_host_nav_rail_test PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
 add_executable(lsw_host_usb_devices_test host_usb_devices_test.cpp)
 target_link_libraries(lsw_host_usb_devices_test
     PRIVATE

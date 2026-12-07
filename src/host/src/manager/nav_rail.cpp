@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <array>
 
@@ -129,8 +130,16 @@ NavRail::NavRail(QWidget* parent) : QWidget(parent) {
             items_layout->addWidget(gap);
         }
     }
-    root->addWidget(items);
-    root->addStretch(1);
+    items_layout->addStretch(1);
+
+    // A tiling compositor can give the window less height than the rail needs; the items then
+    // scroll instead of being squeezed on top of each other.
+    auto* items_scroll = new QScrollArea;
+    items_scroll->setWidgetResizable(true);
+    items_scroll->setFrameShape(QFrame::NoFrame);
+    items_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    items_scroll->setWidget(items);
+    root->addWidget(items_scroll, 1);
 
     auto* power_box = new QWidget;
     Theme::surface(power_box, Theme::Role::kNavPower);
