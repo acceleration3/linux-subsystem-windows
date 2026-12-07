@@ -20,7 +20,6 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
@@ -43,20 +42,6 @@ constexpr int kQueueWidth = 280;
 constexpr int kQueueFootMargin = 12;
 constexpr int kCardWidth = 232;
 
-QString age(const QDateTime& when) {
-    if (!when.isValid()) {
-        return {};
-    }
-    const qint64 seconds = when.secsTo(QDateTime::currentDateTime());
-    if (seconds < 60) {
-        return QStringLiteral("just now");
-    }
-    if (seconds < 3600) {
-        return QStringLiteral("%1 min ago").arg(seconds / 60);
-    }
-    return QStringLiteral("%1 h ago").arg(seconds / 3600);
-}
-
 }  // namespace
 
 PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
@@ -76,12 +61,14 @@ PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
     stack_->addWidget(build_discover());
     details_ = new PackageDetailsView(service_);
     details_->set_logos(logos_);
-    installed_ = new PackagesInstalledView(service_);
+    installed_ = new PackagesInstalledView(service_, PackagesInstalledView::Kind::Installed);
+    updates_ = new PackagesInstalledView(service_, PackagesInstalledView::Kind::Updates);
     activity_ = new PackagesActivityView(service_);
     packs_ = new PackagesPacksView(service_);
     packs_->set_logos(logos_);
     stack_->addWidget(details_);
     stack_->addWidget(installed_);
+    stack_->addWidget(updates_);
     stack_->addWidget(activity_);
     stack_->addWidget(packs_);
     root->addWidget(stack_, 1);
@@ -106,21 +93,15 @@ PackagesPage::PackagesPage(services::PackagesService& service, QWidget* parent)
     });
     connect(details_, &PackageDetailsView::activity_requested, this,
             [this] { show_view(View::Activity); });
-    connect(installed_, &PackagesInstalledView::details_requested, this,
-            &PackagesPage::open_details);
-    connect(installed_, &PackagesInstalledView::activity_requested, this,
-            [this] { show_view(View::Activity); });
-    connect(installed_, &PackagesInstalledView::start_requested, this,
-            &PackagesPage::start_requested);
-    connect(installed_, &PackagesInstalledView::update_requested, this,
-            &PackagesPage::update_requested);
-    connect(installed_, &PackagesInstalledView::shown_changed, this, [this] {
-        if (view_ == View::Installed || view_ == View::Updates) {
-            view_ = installed_->shown() == PackagesService::Shown::Updates ? View::Updates
-                                                                           : View::Installed;
-            refresh_tabs();
-        }
-    });
+    for (PackagesInstalledView* list : {installed_, updates_}) {
+        connect(list, &PackagesInstalledView::details_requested, this, &PackagesPage::open_details);
+        connect(list, &PackagesInstalledView::activity_requested, this,
+                [this] { show_view(View::Activity); });
+        connect(list, &PackagesInstalledView::start_requested, this,
+                &PackagesPage::start_requested);
+        connect(list, &PackagesInstalledView::update_requested, this,
+                &PackagesPage::update_requested);
+    }
     connect(activity_, &PackagesActivityView::restart_requested, this,
             &PackagesPage::restart_requested);
     connect(activity_, &PackagesActivityView::usb_requested, this, &PackagesPage::usb_requested);
@@ -219,9 +200,6 @@ QWidget* PackagesPage::build_top() {
     tabs_ = new ui::SegmentedControl;
     tabs_row->addWidget(tabs_);
     tabs_row->addStretch(1);
-    terminal_hint_ = pk_label({}, "PkTerminalHint");
-    terminal_hint_->setTextFormat(Qt::RichText);
-    tabs_row->addWidget(terminal_hint_);
     column->addLayout(tabs_row);
     connect(tabs_, &ui::SegmentedControl::chosen, this,
             [this](const QVariant& value) { show_view(static_cast<View>(value.toInt())); });
@@ -315,9 +293,7 @@ QWidget* PackagesPage::build_discover() {
     auto* head = new QHBoxLayout;
     head->setSpacing(9);
     list_head_ = pk_label({}, "PkSectionName");
-    list_count_ = Widgets::meta({});
     head->addWidget(list_head_);
-    head->addWidget(list_count_);
     head->addStretch(1);
     head->addWidget(pk_label(QStringLiteral("Sort"), "PkSortLabel"));
     sort_ = new QComboBox;
@@ -333,15 +309,9 @@ QWidget* PackagesPage::build_discover() {
     auto* note_layout = new QVBoxLayout(note_box_);
     note_layout->setContentsMargins(0, 0, 0, 0);
     note_layout->setSpacing(0);
-    intro_ = pk_label(QStringLiteral("Apps that have no Linux version, or only a web one: what "
-                                     "LSW is for. Search finds everything else in winget."),
-                      "PkIntro");
-    intro_->setWordWrap(true);
-    note_layout->addWidget(intro_);
     note_ = new QLabel(QStringLiteral(
-        "These talk to their device over USB, so pass the device to Windows on the "
-        "<a href=\"usb\" style=\"color:#f0c393\">USB page</a> first. Lighting on the "
-        "motherboard or RAM, which sits on the SMBus rather than USB, can't reach a VM."));
+        "Pass the device to Windows on the <a href=\"usb\" style=\"color:#f0c393\">USB page</a> "
+        "first."));
     note_->setObjectName(QString::fromLatin1(Theme::Role::kCallout));
     note_->setWordWrap(true);
     note_->setTextFormat(Qt::RichText);
@@ -502,14 +472,7 @@ void PackagesPage::refresh_browse_chips() {
 void PackagesPage::refresh_index_note() {
     const auto status = service_.catalog_status();
     QString note;
-    if (status.state == QLatin1String("ready")) {
-        note = QStringLiteral("%1 packages in winget's index on this computer · works with Windows "
-                              "off")
-                   .arg(QLocale().toString(status.packages));
-        if (status.fetched_at.isValid()) {
-            note += QStringLiteral(" · checked %1").arg(age(status.fetched_at.toLocalTime()));
-        }
-    } else if (status.state == QLatin1String("loading")) {
+    if (status.state == QLatin1String("loading")) {
         note = QStringLiteral("fetching winget's index…");
     } else if (status.state == QLatin1String("unavailable")) {
         note = QStringLiteral("winget's index could not be fetched: %1").arg(status.error);
@@ -629,6 +592,7 @@ void PackagesPage::showEvent(QShowEvent* event) {
 void PackagesPage::set_guest_running(bool running) {
     guest_running_ = running;
     installed_->set_guest_running(running);
+    updates_->set_guest_running(running);
     activity_->set_guest_running(running);
     refresh_banner();
 }
@@ -670,14 +634,10 @@ void PackagesPage::show_view(View view) {
         stack_->setCurrentWidget(details_);
         break;
     case View::Installed:
-        installed_->set_shown(installed_->shown() == PackagesService::Shown::Updates
-                                  ? PackagesService::Shown::Managed
-                                  : installed_->shown());
         stack_->setCurrentWidget(installed_);
         break;
     case View::Updates:
-        installed_->set_shown(PackagesService::Shown::Updates);
-        stack_->setCurrentWidget(installed_);
+        stack_->setCurrentWidget(updates_);
         break;
     case View::Packs:
         stack_->setCurrentWidget(packs_);
@@ -725,16 +685,12 @@ void PackagesPage::refresh_tabs() {
          static_cast<int>(View::Activity)},
     });
     tabs_->set_current(static_cast<int>(view_ == View::Details ? before_details_ : view_));
-    terminal_hint_->setText(
-        view_ == View::Activity
-            ? QStringLiteral("follow from a terminal: <code>lsw pkg jobs --follow</code>")
-            : QStringLiteral("same from a terminal: <code>lsw pkg</code>"));
 }
 
 void PackagesPage::refresh_bar() {
     const bool installed = view_ == View::Installed || view_ == View::Updates;
     import_button_->setVisible(view_ == View::Discover || view_ == View::Packs);
-    export_button_->setVisible(installed);
+    export_button_->setVisible(view_ == View::Installed);
     export_button_->setEnabled(service_.installed_loaded());
     new_pack_button_->setVisible(view_ == View::Packs);
     refresh_button_->setVisible(view_ == View::Discover || installed);
@@ -753,9 +709,7 @@ void PackagesPage::refresh_banner() {
         banner_->set_message(false,
                              guest_running_ ? QStringLiteral("Windows is starting.")
                                             : QStringLiteral("Windows is off."),
-                             QStringLiteral("Search, Browse and details work now from winget's "
-                                            "index on this computer. Installing waits for "
-                                            "Windows; the queue is kept."));
+                             QStringLiteral("Installs wait for it."));
         if (!guest_running_) {
             connect(banner_->add_button(QStringLiteral("Start Windows"), Theme::Role::kGo),
                     &QPushButton::clicked, this, &PackagesPage::start_requested);
@@ -763,8 +717,7 @@ void PackagesPage::refresh_banner() {
         banner_->setVisible(true);
     } else if (status.too_old) {
         banner_->set_message(false, QString::fromLatin1(pkg::Status::kTooOld) + QLatin1Char('.'),
-                             QStringLiteral("Its agent predates Packages. Searching the catalog "
-                                            "works; the rest waits for the update."));
+                             QStringLiteral("Installs wait for the update."));
         connect(banner_->add_button(QStringLiteral("Update LSW in Windows"), Theme::Role::kPrimary),
                 &QPushButton::clicked, this, &PackagesPage::update_requested);
         banner_->setVisible(true);
@@ -794,9 +747,7 @@ void PackagesPage::add_card(CardGrid* grid, const pkg::CatalogEntry& entry) {
     data.id = entry.id;
     data.name = entry.name;
     data.publisher = entry.publisher;
-    data.why = entry.why;
     data.color = entry.color;
-    data.version = QStringLiteral("latest");
     if (const pkg::Installed* have = service_.installed_entry(entry.id)) {
         data.installed = have->installed;
         data.available = have->has_update() ? have->available : QString{};
@@ -830,8 +781,6 @@ void PackagesPage::refresh_grid() {
     list_head_->setText(!query.isEmpty()      ? QStringLiteral("Results for “%1”").arg(query)
                         : category_.isEmpty() ? QStringLiteral("Made for Windows only")
                                               : category_);
-    list_count_->setText(entries.size() == 1 ? QStringLiteral("1 package")
-                                             : QStringLiteral("%1 packages").arg(entries.size()));
     grid_->clear();
     for (const auto& entry : entries) {
         add_card(grid_, entry);
@@ -839,10 +788,8 @@ void PackagesPage::refresh_grid() {
     grid_box_->setVisible(!entries.isEmpty());
 
     const bool hardware = category_ == QLatin1String("Hardware");
-    const bool intro = category_.isEmpty() && query.isEmpty();
     note_->setVisible(hardware);
-    intro_->setVisible(intro);
-    note_box_->setVisible(hardware || intro);
+    note_box_->setVisible(hardware);
 
     none_->setVisible(!query.isEmpty() && entries.isEmpty());
     more_->setVisible(!query.isEmpty() && live_query_ != query);
@@ -1006,17 +953,21 @@ void PackagesPage::refresh_queue() {
             Widgets::set_flag(version, "tone", QStringLiteral("amber"));
             ++updates;
         } else {
-            QString text = ref.version.isEmpty() ? QStringLiteral("latest")
-                                                 : QStringLiteral("version %1").arg(ref.version);
+            QStringList parts;
+            if (!ref.version.isEmpty()) {
+                parts << QStringLiteral("version %1").arg(ref.version);
+            }
             // A package of a family says which build it is: German, MSIX package.
             if (const auto index = service_.winget().index()) {
                 if (const auto* entry = index->find(ref.id);
                     entry != nullptr && !entry->build.isEmpty()) {
-                    text += QStringLiteral(" · %1").arg(PackagesService::build_label(entry->build));
+                    parts << PackagesService::build_label(entry->build);
                 }
             }
+            const QString text = parts.join(QStringLiteral(" · "));
             version = new ui::ElidedLabel(text);
             version->setObjectName(QStringLiteral("PkQueueVersion"));
+            version->setVisible(!text.isEmpty());
         }
         version->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         who->addWidget(version);
@@ -1034,9 +985,7 @@ void PackagesPage::refresh_queue() {
         queue_list_->addWidget(row);
     }
     if (queue.isEmpty()) {
-        auto* empty = pk_label(QStringLiteral("Pick packages on the left.\nThey install together, "
-                                              "one after another, in Windows."),
-                               "PkQueueEmpty");
+        auto* empty = pk_label(QStringLiteral("Nothing queued"), "PkQueueEmpty");
         empty->setAlignment(Qt::AlignCenter);
         empty->setWordWrap(true);
         queue_list_->addWidget(empty);
@@ -1055,8 +1004,10 @@ void PackagesPage::refresh_queue() {
         const QSignalBlocker block(interactive_);
         interactive_->setChecked(service_.queue_interactive());
     }
-    command_->set_command(queue.isEmpty() ? QStringLiteral("lsw pkg install <id>...")
-                                          : service_.queue_request().command_line());
+    command_->setVisible(!queue.isEmpty());
+    if (!queue.isEmpty()) {
+        command_->set_command(service_.queue_request().command_line());
+    }
 
     const int installs = static_cast<int>(queue.size()) - updates;
     QString text = QStringLiteral("Install");
@@ -1105,8 +1056,9 @@ void PackagesPage::set_install_text(const QString& text) {
 }
 
 QString PackagesPage::summary() const {
+    // Only what needs attention; the banner, the tabs and the status bar say the rest.
     if (!service_.online()) {
-        return QStringLiteral("Windows is off · search, browse and details work without it");
+        return {};
     }
     const pkg::Status& status = service_.status();
     if (status.too_old) {
@@ -1118,54 +1070,20 @@ QString PackagesPage::summary() const {
     if (!status.available) {
         return QStringLiteral("winget is not available in Windows");
     }
-    switch (view_) {
-    case View::Installed:
-    case View::Updates:
-        if (!service_.installed_loaded()) {
-            return QStringLiteral("asking winget what is installed…");
-        }
-        return QStringLiteral("%1 in Windows · %2 known to winget · checked %3")
-            .arg(service_.installed().size())
-            .arg(service_.managed_count())
-            .arg(age(service_.installed_checked_at()));
-    case View::Activity:
-        return QStringLiteral("jobs run in Windows: closing this window does not stop them");
-    case View::Packs:
-        return QStringLiteral("a pack is a list of package ids, with versions where pinned, kept "
-                              "in ~/.config/lsw/packs");
-    case View::Discover:
-    case View::Details:
-        break;
+    if ((view_ == View::Installed || view_ == View::Updates) && !service_.installed_loaded()) {
+        return QStringLiteral("asking winget what is installed…");
     }
-    QStringList sources;
-    for (const auto& source : status.sources) {
-        sources << source.name;
-    }
-    QStringList parts{QStringLiteral("winget %1").arg(status.winget_version)};
-    if (!sources.isEmpty()) {
-        parts << QStringLiteral("sources %1").arg(sources.join(QStringLiteral(", ")));
-    }
-    QDateTime refreshed;
-    for (const auto& source : status.sources) {
-        if (source.refreshed_at.isValid() &&
-            (!refreshed.isValid() || source.refreshed_at > refreshed)) {
-            refreshed = source.refreshed_at;
-        }
-    }
-    if (refreshed.isValid()) {
-        parts << QStringLiteral("catalog refreshed %1").arg(age(refreshed.toLocalTime()));
-    }
-    return parts.join(QStringLiteral(" · "));
+    return {};
 }
 
 QStringList PackagesPage::status_facts() const {
     const pkg::Status& status = service_.status();
     QStringList facts;
+    if (!service_.online() || !status.known) {
+        return facts;
+    }
     facts << (status.available ? QStringLiteral("winget %1 in Windows").arg(status.winget_version)
                                : QStringLiteral("winget not available"));
-    facts << QStringLiteral("catalog LSW picks + winget's index on this computer");
-    facts << QStringLiteral("runs as %1, elevated only when a package needs it")
-                 .arg(service_.user_name());
     return facts;
 }
 

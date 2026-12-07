@@ -7,6 +7,7 @@
 #include "lsw/host/manager/package_widgets.hpp"
 #include "lsw/host/manager/packages_page.hpp"
 #include "lsw/host/services/packages_service.hpp"
+#include "lsw/host/ui/segmented_control.hpp"
 #include "lsw/host/ui/theme.hpp"
 #include "lsw/host/ui/widgets.hpp"
 
@@ -286,7 +287,16 @@ void page_tests(const QString& shots) {
     Frame frame;
     frame_page(frame, service);
     PackagesPage& page = *frame.page;
-    check(page.summary().contains("Windows is off"), "with Windows off the page says so");
+    check(page.summary().isEmpty() && page.status_facts().isEmpty(),
+          "with Windows off the bars add nothing: the banner says it");
+    check(page.queue_command()->isHidden(), "an empty queue shows no command");
+    {
+        bool latest = false;
+        for (const auto* label : page.findChildren<QLabel*>()) {
+            latest = latest || label->text() == QLatin1String("latest");
+        }
+        check(!latest, "the picks say no \"latest\"");
+    }
     check(page.search_field()->isVisible(), "Discover shows with Windows off");
     shoot(frame, shots, QStringLiteral("packages-0-windows-off"));
     page.show_view(View::Installed);
@@ -297,7 +307,9 @@ void page_tests(const QString& shots) {
     service.set_online(true);
     check(wait_for([&] { return service.installed_loaded() && service.status().available; }),
           "online, the page reads status and installed");
-    check(page.summary().contains("winget 1.9.25200"), "the bar shows winget's version");
+    check(page.summary().isEmpty() &&
+              page.status_facts() == QStringList{QStringLiteral("winget 1.9.25200 in Windows")},
+          "online, only the status bar names winget's version");
 
     auto cards = page.findChildren<PackageCard*>();
     check(cards.size() == 45, "Discover shows the 45 catalog cards");
@@ -463,8 +475,10 @@ void page_tests(const QString& shots) {
 
     page.show_view(View::Updates);
     settle(200);
-    check(page.installed()->table()->rowCount() == 6, "Updates lists the six with an update");
-    page.installed()->select(
+    check(page.updates()->table()->rowCount() == 6, "Updates lists the six with an update");
+    check(page.updates()->findChild<lsw::host::ui::SegmentedControl*>() == nullptr,
+          "Updates has no Installed filters");
+    page.updates()->select(
         {QStringLiteral("Adobe.CreativeCloud"), QStringLiteral("Logitech.GHUB")});
     shoot(frame, shots, QStringLiteral("packages-5-updates"));
     auto* all = find<QPushButton>(
@@ -474,11 +488,30 @@ void page_tests(const QString& shots) {
         all->click();
         check(wait_for([&] { return last(agent, "pkg_start")["ops"][0]["id"] == "*"; }),
               "Update all is upgrade --all");
+        check(wait_for([&] { return page.view() == View::Activity; }),
+              "and then shows Activity");
     }
+    page.show_view(View::Installed);
+    settle(200);
+    shoot(frame, shots, QStringLiteral("packages-5a-installed"));
+    check(page.installed()->table()->isColumnHidden(3), "Installed shows no Available column");
+    check(find<QPushButton>(page.installed(),
+                            [](QPushButton* b) { return b->text().startsWith("Update"); }) ==
+              nullptr,
+          "Installed offers no updates: that is the Updates tab");
+    page.installed()->set_shown(PackagesService::Shown::Updates);
+    check(page.installed()->shown() != PackagesService::Shown::Updates,
+          "Installed cannot be turned into Updates");
     page.installed()->set_shown(PackagesService::Shown::NotFromWinget);
     settle(200);
     check(page.installed()->table()->rowCount() == 2, "Not from winget lists the ARP entries");
+    check(page.view() == View::Installed, "an Installed filter keeps the Installed tab");
     shoot(frame, shots, QStringLiteral("packages-5b-not-from-winget"));
+    page.show_view(View::Updates);
+    settle(200);
+    check(page.updates()->table()->rowCount() == 6 && page.installed()->shown() ==
+                                                          PackagesService::Shown::NotFromWinget,
+          "Updates and Installed keep their own lists");
 
     page.show_view(View::Packs);
     settle(200);

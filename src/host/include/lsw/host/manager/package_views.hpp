@@ -89,11 +89,20 @@ private:
     QComboBox* build_box_ = nullptr;
 };
 
+// Installed lists what Windows has (All, Pinned, Not from winget) to uninstall or pin; Updates
+// lists only what has an update, to update or hold back. Each keeps its own filter, selection and
+// actions, and neither leads to the other.
 class PackagesInstalledView final : public QWidget {
     Q_OBJECT
 public:
-    explicit PackagesInstalledView(services::PackagesService& service, QWidget* parent = nullptr);
+    enum class Kind : std::uint8_t { Installed, Updates };
 
+    PackagesInstalledView(services::PackagesService& service, Kind kind,
+                          QWidget* parent = nullptr);
+
+    [[nodiscard]] Kind kind() const noexcept { return kind_; }
+
+    // Installed's filter: All, Pinned or Not from winget. Updates always shows the updates.
     void set_shown(services::PackagesService::Shown shown);
 
     [[nodiscard]] services::PackagesService::Shown shown() const noexcept { return shown_; }
@@ -107,7 +116,6 @@ public:
     void export_as_pack();
 
 Q_SIGNALS:
-    void shown_changed(services::PackagesService::Shown shown);
     void details_requested(const QString& id);
     void activity_requested();
     void start_requested();
@@ -120,14 +128,14 @@ private:
     void pin(const QString& id, bool on);
 
     services::PackagesService& service_;
-    services::PackagesService::Shown shown_ = services::PackagesService::Shown::Updates;
+    Kind kind_;
+    services::PackagesService::Shown shown_ = services::PackagesService::Shown::All;
     bool running_ = false;
     QStringList selected_;
     QStackedWidget* stack_ = nullptr;
     StateBox* state_ = nullptr;
     SearchField* filter_ = nullptr;
     ui::SegmentedControl* filters_ = nullptr;
-    QPushButton* update_selected_ = nullptr;
     QPushButton* update_all_ = nullptr;
     QTableWidget* table_ = nullptr;
     QLabel* empty_ = nullptr;

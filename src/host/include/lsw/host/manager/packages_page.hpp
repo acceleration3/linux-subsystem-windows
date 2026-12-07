@@ -45,7 +45,7 @@ class StateBox;
 class WarningStrip;
 
 // The Packages page: Discover (LSW's picks, Browse all of winget, search, queue), a package's
-// details, Installed and its updates, Activity and Packs. Everything it does goes through
+// details, Installed, Updates, Activity and Packs. Everything it does goes through
 // PackagesService.
 class PackagesPage : public QWidget {
     Q_OBJECT
@@ -69,6 +69,8 @@ public:
     [[nodiscard]] PackageDetailsView* details() const noexcept { return details_; }
 
     [[nodiscard]] PackagesInstalledView* installed() const noexcept { return installed_; }
+
+    [[nodiscard]] PackagesInstalledView* updates() const noexcept { return updates_; }
 
     [[nodiscard]] PackagesActivityView* activity() const noexcept { return activity_; }
 
@@ -140,7 +142,6 @@ private:
     WarningStrip* banner_ = nullptr;
     QWidget* top_ = nullptr;
     ui::SegmentedControl* tabs_ = nullptr;
-    QLabel* terminal_hint_ = nullptr;
     SearchField* search_ = nullptr;
     QWidget* chips_box_ = nullptr;
     QVector<CategoryChip*> chips_;
@@ -158,11 +159,9 @@ private:
     QLabel* store_text_ = nullptr;
 
     QLabel* list_head_ = nullptr;
-    QLabel* list_count_ = nullptr;
     QComboBox* sort_ = nullptr;
     QWidget* note_box_ = nullptr;
     QLabel* note_ = nullptr;
-    QLabel* intro_ = nullptr;
     QLabel* more_text_ = nullptr;
     QWidget* grid_box_ = nullptr;
     CardGrid* grid_ = nullptr;
@@ -189,6 +188,7 @@ private:
 
     PackageDetailsView* details_ = nullptr;
     PackagesInstalledView* installed_ = nullptr;
+    PackagesInstalledView* updates_ = nullptr;
     PackagesActivityView* activity_ = nullptr;
     PackagesPacksView* packs_ = nullptr;
 };

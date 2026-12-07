@@ -122,8 +122,11 @@ bool show_unavailable(const PackagesService& service, bool running, StateBox* st
     return false;
 }
 
-PackagesInstalledView::PackagesInstalledView(PackagesService& service, QWidget* parent)
-    : QWidget(parent), service_(service) {
+PackagesInstalledView::PackagesInstalledView(PackagesService& service, Kind kind,
+                                             QWidget* parent)
+    : QWidget(parent), service_(service), kind_(kind),
+      shown_(kind == Kind::Updates ? Shown::Updates : Shown::All) {
+    const bool updates = kind_ == Kind::Updates;
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -141,50 +144,48 @@ PackagesInstalledView::PackagesInstalledView(PackagesService& service, QWidget* 
     auto* tools_row = new QHBoxLayout(tools);
     tools_row->setContentsMargins(14, 10, 14, 10);
     tools_row->setSpacing(8);
-    filter_ = new SearchField(QStringLiteral("Filter installed"), true);
+    filter_ = new SearchField(updates ? QStringLiteral("Filter updates")
+                                      : QStringLiteral("Filter installed"),
+                              true);
     filter_->setFixedWidth(300);
     tools_row->addWidget(filter_, 0, Qt::AlignVCenter);
-    filters_ = new ui::SegmentedControl;
-    filters_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    tools_row->addWidget(filters_, 0, Qt::AlignVCenter);
-    tools_row->addStretch(1);
-    update_selected_ = Widgets::button(QStringLiteral("Update selected"));
-    update_all_ = Widgets::button(QStringLiteral("Update all"), Theme::Role::kPrimary);
-    tools_row->addWidget(update_selected_);
-    tools_row->addWidget(update_all_);
-    column->addWidget(tools);
     connect(filter_->edit(), &QLineEdit::textChanged, this, &PackagesInstalledView::rebuild);
-    connect(filters_, &ui::SegmentedControl::chosen, this, [this](const QVariant& value) {
-        set_shown(static_cast<Shown>(value.toInt()));
-        Q_EMIT shown_changed(shown_);
-    });
-    connect(update_selected_, &QPushButton::clicked, this, [this] {
-        QStringList ids;
-        for (const auto& id : selected_) {
-            if (const auto* entry = service_.installed_entry(id); entry && entry->has_update()) {
-                ids << id;
-            }
-        }
-        run(Verb::Upgrade, ids);
-    });
-    connect(update_all_, &QPushButton::clicked, this, [this] {
-        pkg::Request request;
-        request.verb = Verb::Upgrade;
-        request.all = true;
-        service_.run(request, [this](const PackagesService::Reply<QString>& reply) {
-            if (reply.ok()) {
-                Q_EMIT activity_requested();
-            } else {
-                QMessageBox::warning(this, QStringLiteral("Update all"), reply.error);
-            }
+    if (updates) {
+        tools_row->addStretch(1);
+        update_all_ = Widgets::button(QStringLiteral("Update all"), Theme::Role::kPrimary);
+        tools_row->addWidget(update_all_);
+        connect(update_all_, &QPushButton::clicked, this, [this] {
+            pkg::Request request;
+            request.verb = Verb::Upgrade;
+            request.all = true;
+            service_.run(request, [this](const PackagesService::Reply<QString>& reply) {
+                if (reply.ok()) {
+                    Q_EMIT activity_requested();
+                } else {
+                    QMessageBox::warning(this, QStringLiteral("Update all"), reply.error);
+                }
+            });
         });
-    });
+    } else {
+        filters_ = new ui::SegmentedControl;
+        filters_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        tools_row->addWidget(filters_, 0, Qt::AlignVCenter);
+        tools_row->addStretch(1);
+        connect(filters_, &ui::SegmentedControl::chosen, this,
+                [this](const QVariant& value) { set_shown(static_cast<Shown>(value.toInt())); });
+    }
+    column->addWidget(tools);
 
+    // Installed names the version Windows has; Updates puts it beside the one winget offers.
     table_ = new QTableWidget(0, 6);
     Theme::rows_table(table_,
-                      {QString{}, QStringLiteral("NAME"), QStringLiteral("INSTALLED"),
+                      {QString{}, QStringLiteral("NAME"),
+                       updates ? QStringLiteral("INSTALLED") : QStringLiteral("VERSION"),
                        QStringLiteral("AVAILABLE"), QStringLiteral("SOURCE"), QString{}},
-                      QStringLiteral("packages-installed"), {34, 360, 140, 140, 90, 150}, {0, 5});
+                      updates ? QStringLiteral("packages-updates")
+                              : QStringLiteral("packages-installed"),
+                      {34, 360, 140, 140, 90, 150}, {0, 5});
+    table_->setColumnHidden(3, !updates);
     table_->setProperty("controls", true);
     table_->horizontalHeader()->setStretchLastSection(true);
     auto* scroll = new QScrollArea;
@@ -215,27 +216,44 @@ PackagesInstalledView::PackagesInstalledView(PackagesService& service, QWidget* 
     foot_diffs_->setTextFormat(Qt::RichText);
     foot_diffs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     foot_row->addWidget(foot_diffs_, 1);
-    auto* remove = Widgets::button(QStringLiteral("Uninstall"), Theme::Role::kQuiet);
-    foot_pin_ = Widgets::button(QStringLiteral("Pin"), Theme::Role::kQuiet);
-    foot_update_ = Widgets::button(QStringLiteral("Update"), Theme::Role::kPrimary);
-    foot_row->addWidget(remove);
-    foot_row->addWidget(foot_pin_);
-    foot_row->addWidget(foot_update_);
-    connect(remove, &QPushButton::clicked, this, [this] {
-        const QStringList ids = selected_;
-        if (QMessageBox::question(this, QStringLiteral("Uninstall"),
-                                  QStringLiteral("Uninstall %1 package(s) from Windows?\n\n%2")
-                                      .arg(ids.size())
-                                      .arg(ids.join(QLatin1Char('\n')))) == QMessageBox::Yes) {
-            run(Verb::Uninstall, ids);
-        }
-    });
+    foot_pin_ = Widgets::button(updates ? QStringLiteral("Skip these") : QStringLiteral("Pin"),
+                                Theme::Role::kQuiet);
+    foot_pin_->setToolTip(updates ? QStringLiteral("Pin them at the version they have")
+                                  : QStringLiteral("Keep them at the version they have"));
+    if (updates) {
+        foot_update_ = Widgets::button(QStringLiteral("Update"), Theme::Role::kPrimary);
+        foot_row->addWidget(foot_pin_);
+        foot_row->addWidget(foot_update_);
+        connect(foot_update_, &QPushButton::clicked, this, [this] {
+            QStringList ids;
+            for (const auto& id : selected_) {
+                if (const auto* entry = service_.installed_entry(id);
+                    entry != nullptr && entry->has_update()) {
+                    ids << id;
+                }
+            }
+            run(Verb::Upgrade, ids);
+        });
+    } else {
+        auto* remove = Widgets::button(QStringLiteral("Uninstall"), Theme::Role::kQuiet);
+        foot_row->addWidget(remove);
+        foot_row->addWidget(foot_pin_);
+        connect(remove, &QPushButton::clicked, this, [this] {
+            const QStringList ids = selected_;
+            if (QMessageBox::question(this, QStringLiteral("Uninstall"),
+                                      QStringLiteral("Uninstall %1 package(s) from Windows?\n\n%2")
+                                          .arg(ids.size())
+                                          .arg(ids.join(QLatin1Char('\n')))) ==
+                QMessageBox::Yes) {
+                run(Verb::Uninstall, ids);
+            }
+        });
+    }
     connect(foot_pin_, &QPushButton::clicked, this, [this] {
         for (const auto& id : selected_) {
             pin(id, true);
         }
     });
-    connect(foot_update_, &QPushButton::clicked, update_selected_, &QPushButton::click);
     foot_->setVisible(false);
     column->addWidget(foot_);
     stack_->addWidget(content);
@@ -250,7 +268,7 @@ PackagesInstalledView::PackagesInstalledView(PackagesService& service, QWidget* 
 }
 
 void PackagesInstalledView::set_shown(Shown shown) {
-    if (shown_ == shown) {
+    if (kind_ == Kind::Updates || shown == Shown::Updates || shown_ == shown) {
         return;
     }
     shown_ = shown;
@@ -344,24 +362,29 @@ void PackagesInstalledView::rebuild() {
     }
     stack_->setCurrentIndex(0);
     const bool loaded = service_.installed_loaded();
+    const bool updates_view = kind_ == Kind::Updates;
     const auto count = [loaded](int n) { return loaded ? QString::number(n) : QString{}; };
-    filters_->set_options({
-        {QStringLiteral("All"), count(static_cast<int>(service_.installed().size())),
-         static_cast<int>(Shown::All)},
-        {QStringLiteral("Updates"), count(service_.update_count()),
-         static_cast<int>(Shown::Updates)},
-        {QStringLiteral("Pinned"), count(service_.pinned_count()), static_cast<int>(Shown::Pinned)},
-        {QStringLiteral("Not from winget"), count(service_.unmanaged_count()),
-         static_cast<int>(Shown::NotFromWinget)},
-    });
-    filters_->set_current(static_cast<int>(shown_ == Shown::Managed ? Shown::All : shown_));
-    const int updates = service_.update_count();
-    update_all_->setText(updates > 0 ? QStringLiteral("Update all %1").arg(updates)
-                                     : QStringLiteral("Update all"));
-    update_all_->setEnabled(updates > 0);
+    if (filters_ != nullptr) {
+        filters_->set_options({
+            {QStringLiteral("All"), count(static_cast<int>(service_.installed().size())),
+             static_cast<int>(Shown::All)},
+            {QStringLiteral("Pinned"), count(service_.pinned_count()),
+             static_cast<int>(Shown::Pinned)},
+            {QStringLiteral("Not from winget"), count(service_.unmanaged_count()),
+             static_cast<int>(Shown::NotFromWinget)},
+        });
+        filters_->set_current(static_cast<int>(shown_ == Shown::Managed ? Shown::All : shown_));
+    }
+    if (update_all_ != nullptr) {
+        const int updates = service_.update_count();
+        update_all_->setText(updates > 0 ? QStringLiteral("Update all %1").arg(updates)
+                                         : QStringLiteral("Update all"));
+        update_all_->setEnabled(updates > 0);
+    }
 
     const QVector<pkg::Installed> rows = service_.installed_shown(
-        shown_ == Shown::Managed ? Shown::All : shown_, filter_->edit()->text());
+        updates_view ? Shown::Updates : shown_ == Shown::Managed ? Shown::All : shown_,
+        filter_->edit()->text());
     QStringList still;
     for (const auto& id : selected_) {
         if (std::any_of(rows.begin(), rows.end(),
@@ -448,7 +471,7 @@ void PackagesInstalledView::rebuild() {
         if (!entry.managed || PackagesService::lsw_own(entry)) {
             acts->addWidget(Widgets::meta(owner_note(entry)));
         } else {
-            if (entry.has_update()) {
+            if (updates_view && entry.has_update()) {
                 auto* update = Widgets::button(QStringLiteral("Update"));
                 Widgets::compact(update);
                 connect(update, &QPushButton::clicked, this,
@@ -469,17 +492,21 @@ void PackagesInstalledView::rebuild() {
             if (entry.pin.pinned) {
                 menu->addAction(QStringLiteral("Unpin"), this, [this, id] { pin(id, false); });
             } else {
-                menu->addAction(QStringLiteral("Pin at %1").arg(entry.installed), this,
-                                [this, id] { pin(id, true); });
+                menu->addAction(updates_view ? QStringLiteral("Skip this update")
+                                             : QStringLiteral("Pin at %1").arg(entry.installed),
+                                this, [this, id] { pin(id, true); });
             }
-            menu->addSeparator();
-            menu->addAction(QStringLiteral("Uninstall…"), this, [this, id, name = entry.name] {
-                if (QMessageBox::question(this, QStringLiteral("Uninstall"),
-                                          QStringLiteral("Uninstall %1 from Windows?").arg(name)) ==
-                    QMessageBox::Yes) {
-                    run(Verb::Uninstall, {id});
-                }
-            });
+            if (!updates_view) {
+                menu->addSeparator();
+                menu->addAction(QStringLiteral("Uninstall…"), this, [this, id, name = entry.name] {
+                    if (QMessageBox::question(
+                            this, QStringLiteral("Uninstall"),
+                            QStringLiteral("Uninstall %1 from Windows?").arg(name)) ==
+                        QMessageBox::Yes) {
+                        run(Verb::Uninstall, {id});
+                    }
+                });
+            }
             connect(more, &QPushButton::clicked, more,
                     [more, menu] { menu->popup(more->mapToGlobal(QPoint(0, more->height()))); });
             acts->addWidget(more);
@@ -491,12 +518,11 @@ void PackagesInstalledView::rebuild() {
     ui::TableHeader::refresh(table_->horizontalHeader());
     table_->setVisible(!rows.isEmpty());
     empty_->setVisible(rows.isEmpty());
-    empty_->setText(
-        !loaded                    ? QStringLiteral("Asking winget what is installed…")
-        : shown_ == Shown::Updates ? QStringLiteral("Everything winget knows is current.")
-        : shown_ == Shown::Pinned  ? QStringLiteral("Nothing is pinned. Pin a package to "
-                                                    "keep it at its version.")
-                                   : QStringLiteral("Nothing matches."));
+    empty_->setText(!loaded         ? QStringLiteral("Asking winget what is installed…")
+                    : !filter_->edit()->text().trimmed().isEmpty() ? QStringLiteral("Nothing matches.")
+                    : updates_view                                 ? QStringLiteral("Everything is up to date.")
+                    : shown_ == Shown::Pinned                      ? QStringLiteral("Nothing is pinned.")
+                                                                   : QStringLiteral("Nothing matches."));
     refresh_selection();
 }
 
@@ -508,7 +534,7 @@ void PackagesInstalledView::refresh_selection() {
         if (entry == nullptr) {
             continue;
         }
-        if (entry->has_update()) {
+        if (kind_ == Kind::Updates && entry->has_update()) {
             ++updatable;
             diffs << QStringLiteral(
                          "%1 <span style=\"color:#646d7e;text-decoration:line-through\">%2</span> "
@@ -522,12 +548,11 @@ void PackagesInstalledView::refresh_selection() {
     foot_->setVisible(!selected_.isEmpty());
     foot_count_->setText(QStringLiteral("%1 SELECTED").arg(selected_.size()));
     foot_diffs_->setText(diffs.join(QStringLiteral("&nbsp;&nbsp;&nbsp;")));
-    foot_update_->setText(updatable > 0 ? QStringLiteral("Update %1").arg(updatable)
-                                        : QStringLiteral("Update"));
-    foot_update_->setEnabled(updatable > 0);
-    update_selected_->setText(updatable > 0 ? QStringLiteral("Update %1 selected").arg(updatable)
-                                            : QStringLiteral("Update selected"));
-    update_selected_->setEnabled(updatable > 0);
+    if (foot_update_ != nullptr) {
+        foot_update_->setText(updatable > 0 ? QStringLiteral("Update %1").arg(updatable)
+                                            : QStringLiteral("Update"));
+        foot_update_->setEnabled(updatable > 0);
+    }
 }
 
 }  // namespace lsw::host::manager
