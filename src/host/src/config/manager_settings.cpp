@@ -85,7 +85,6 @@ const QHash<QString, QVariant>& defaults() {
 
         {K::kLastBootMs, 0},
         {K::kDesktopRestore, QString{}},
-        {K::kGuestBootDisplay, false},
     };
     return table;
 }

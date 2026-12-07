@@ -7,8 +7,8 @@
 
 namespace lsw::host::services::automation {
 
-// An encoded picture of the guest's desktop, a window or the boot screen, and the area of the
-// guest it shows: source is in desktop pixels, or boot screen pixels for the boot screen.
+// An encoded picture of the guest's desktop or a window, and the area of the guest it shows in
+// desktop pixels.
 struct Screenshot {
     QByteArray data;
     QString format;

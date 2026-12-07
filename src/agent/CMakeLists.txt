@@ -105,7 +105,6 @@ set(_lsw_agent_win_sources
     src/win/screen_capture.cpp
     src/win/display_config.cpp
     src/win/display_layout.cpp
-    src/win/basic_display_guard.cpp
     src/win/discovered_window.cpp
     src/win/task_window.cpp
     src/win/window_watcher.cpp

@@ -61,9 +61,8 @@ Outcome Automation::unreachable() {
     return Outcome::fail(
         Failure::Unreachable,
         QStringLiteral("the VM runs but the agent in Windows does not answer: Windows may still "
-                       "be starting or show a boot screen. key_press, mouse with coordinates "
-                       "boot or tablet, type_text via keys and screenshot source boot work "
-                       "without it."));
+                       "be starting. key_press, mouse with tablet coordinates and type_text via "
+                       "keys work without it."));
 }
 
 void Automation::forget_features() {

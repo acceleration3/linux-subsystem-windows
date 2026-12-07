@@ -62,20 +62,14 @@ QVector<Spec> make_specs() {
     };
 
     add("screenshot",
-        "Captures the guest's desktop, one window or a region of either through the agent, or "
-        "the VM's boot screen through QEMU (source boot: the firmware, the boot manager and "
-        "Windows until its display driver starts; once Windows runs it keeps its last picture). "
-        "Answers with the image and where it lies: x, y, source_width and source_height in "
-        "desktop pixels (boot screen pixels for the boot screen), so a point of the image is "
+        "Captures the guest's desktop, one window or a region of either through the agent, which "
+        "needs an updated agent. Answers with the image and where it lies: x, y, source_width "
+        "and source_height in desktop pixels, so a point of the image is "
         "desktop x + image_x * source_width / width.",
-        {among(field("source", Kind::String,
-                     "desktop (the default): through the agent, which needs an updated agent; "
-                     "boot: the boot screen, through QEMU."),
-               "desktop boot"),
-         window_field("Capture this window only (desktop source)."),
+        {window_field("Capture this window only."),
          field("rect", Kind::Rect,
-               "Capture this region: desktop pixels, the window's own pixels from its top-left "
-               "when window is given, or boot screen pixels."),
+               "Capture this region: desktop pixels, or the window's own pixels from its top-left "
+               "when window is given."),
          field("occluded", Kind::Boolean,
                "With window: draw the window itself (PrintWindow) even where other windows "
                "cover it."),
@@ -154,7 +148,7 @@ QVector<Spec> make_specs() {
 
     add("key_press",
         "Presses keys through the VM's virtual keyboard, so they reach whatever the guest "
-        "shows: the boot screen, the login screen and UAC's secure desktop too. A chord joins "
+        "shows: the login screen and UAC's secure desktop too. A chord joins "
         "keys with + (ctrl+shift+esc, win+r, alt+f4, ctrl+alt+delete), pressed in order and "
         "released in reverse; several chords, in a list or separated by spaces (\"ctrl+a "
         "delete\"), are pressed one after the other. Keys are physical keys of a US keyboard: "
@@ -192,8 +186,8 @@ QVector<Spec> make_specs() {
         "in steps, releases), scroll (amount notches in direction, at x, y if given; left and "
         "right are shift and the wheel, which Windows applications scroll sideways with). "
         "coordinates: desktop pixels (the default; needs an updated agent), window (from the "
-        "window's top-left), client (from its client area's), boot (boot screen pixels) or "
-        "tablet (QEMU's 0..32767 axes over whatever the guest maps them to). With desktop, "
+        "window's top-left), client (from its client area's) or tablet (QEMU's 0..32767 axes "
+        "over whatever the guest maps them to). With desktop, "
         "window or client coordinates and an updated agent, cursor is where Windows put the "
         "pointer, and warning says so when that is not where it was sent.",
         {required(among(field("command", Kind::String, "What to do."),
@@ -203,8 +197,8 @@ QVector<Spec> make_specs() {
          field("to_x", Kind::Integer, "drag: where to release, horizontally."),
          field("to_y", Kind::Integer, "drag: where to release, vertically."),
          among(field("coordinates", Kind::String,
-                     "desktop (the default), window, client, boot or tablet."),
-               "desktop window client boot tablet"),
+                     "desktop (the default), window, client or tablet."),
+               "desktop window client tablet"),
          window_field("The window that window and client coordinates start from."),
          among(field("button", Kind::String, "left (the default), right, middle, side or extra."),
                "left right middle side extra"),
@@ -520,14 +514,6 @@ QString check_together(const QString& action, const json& args) {
                    ? QString{}
                    : QStringLiteral("needs window, title, title_regex, exe or pid");
     }
-    if (action == QLatin1String("screenshot") &&
-        text(args, "source", "desktop") == QLatin1String("boot")) {
-        for (const char* key : {"window", "occluded", "cursor"}) {
-            if (has(args, key)) {
-                return QStringLiteral("%1 is not for the boot screen").arg(QLatin1String(key));
-            }
-        }
-    }
     if (action == QLatin1String("screenshot") && has(args, "occluded") && !has(args, "window")) {
         return QStringLiteral("occluded goes with window");
     }
@@ -629,12 +615,8 @@ bool ActionSpecs::needs_agent(const QString& action, const json& args) {
     if (action == QLatin1String("key_press") || action == QLatin1String("wait")) {
         return false;
     }
-    if (action == QLatin1String("screenshot")) {
-        return text(args, "source", "desktop") != QLatin1String("boot");
-    }
     if (action == QLatin1String("mouse")) {
-        const QString coordinates = text(args, "coordinates", "desktop");
-        return coordinates != QLatin1String("boot") && coordinates != QLatin1String("tablet");
+        return text(args, "coordinates", "desktop") != QLatin1String("tablet");
     }
     if (action == QLatin1String("type_text")) {
         return text(args, "via", "auto") == QLatin1String("agent");

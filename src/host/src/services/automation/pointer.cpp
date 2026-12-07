@@ -1,7 +1,6 @@
 #include "lsw/host/services/automation/pointer.hpp"
 
 #include "lsw/host/services/automation/action_args.hpp"
-#include "lsw/host/services/automation/boot_capture.hpp"
 #include "lsw/host/services/automation/key_names.hpp"
 #include "lsw/linkproto/features.hpp"
 
@@ -25,14 +24,6 @@ json point_json(QPoint point) {
 
 Outcome Pointer::space_of(const QString& coordinates, const json& window, Space* space) {
     if (coordinates == QLatin1String("tablet")) {
-        return Outcome::done();
-    }
-    if (coordinates == QLatin1String("boot")) {
-        QImage screen;
-        if (Outcome shot = BootCapture(automation_.qmp()).capture(&screen); !shot.ok()) {
-            return shot;
-        }
-        space->mapping = TabletMapping(QRect(QPoint(0, 0), screen.size()));
         return Outcome::done();
     }
     DisplayLayout layout;
@@ -262,7 +253,7 @@ Outcome Pointer::act(const json& json_args) {
         detail["tablet"] = point_json(*end_tablet);
     }
     if (end_pixel && space.mapping) {
-        detail[space.readable ? "desktop" : "boot"] = point_json(*end_pixel);
+        detail["desktop"] = point_json(*end_pixel);
     }
     if (end_pixel && space.readable) {
         // Read back after the guest has polled the tablet at least once.

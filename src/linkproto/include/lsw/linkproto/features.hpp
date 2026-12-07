@@ -10,7 +10,4 @@ inline constexpr const char* kTypeText      = "type_text";
 inline constexpr const char* kWindowFocus   = "window_focus";
 inline constexpr const char* kWindowMove    = "window_move";
 inline constexpr const char* kWindowRects   = "window_rects";
-// The agent keeps the Microsoft Basic Display Driver's monitor off while another monitor is on, so the boot screen
-// the manager adds (a ramfb framebuffer, which Windows drives with that driver) does not become a second desktop.
-inline constexpr const char* kBootDisplay   = "boot_display";
 }

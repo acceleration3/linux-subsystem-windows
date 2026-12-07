@@ -35,7 +35,6 @@ private:
     using Timeout = std::optional<std::chrono::milliseconds>;
 
     [[nodiscard]] Outcome screenshot(const ActionArgs& args, Timeout timeout);
-    [[nodiscard]] Outcome boot_screenshot(const ActionArgs& args);
     [[nodiscard]] Outcome display_layout(Timeout timeout);
     [[nodiscard]] Outcome find_windows(const nlohmann::json& args);
     [[nodiscard]] Outcome window_action(const ActionArgs& args, Timeout timeout);

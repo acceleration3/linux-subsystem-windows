@@ -2,28 +2,15 @@
 
 #include "lsw/base/log.hpp"
 #include "lsw/host/ui/play_badge.hpp"
-#include "lsw/host/ui/vnc_keysym.hpp"
 #include "lsw/host/ui/theme.hpp"
 
-#include <QCursor>
 #include <QEnterEvent>
-#include <QFocusEvent>
-#include <QKeyEvent>
-#include <QWheelEvent>
 #include <QEvent>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QPainter>
 #include <rfb/rfbclient.h>
-#include <poll.h>
-#include <pthread.h>
-#include <sys/eventfd.h>
-#include <unistd.h>
 
-#include <algorithm>
-#include <cerrno>
-#include <csignal>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
@@ -48,7 +35,6 @@ QRect fit(QSize size, const QRect& area) {
 }
 
 VncView::VncView(QWidget* parent) : QWidget(parent) {
-    wake_fd_ = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     setAttribute(Qt::WA_OpaquePaintEvent);
     setMinimumHeight(360);
     setStyleSheet("background-color: black;");
@@ -60,7 +46,7 @@ VncView::VncView(QWidget* parent) : QWidget(parent) {
         }
     });
     QObject::connect(&retry_timer_, &QTimer::timeout, this, [this] {
-        if (streaming_ && has_target()) {
+        if (streaming_ && last_port_ > 0 && !last_host_.isEmpty()) {
             open_session(pause_on_frame_.load());
         }
     });
@@ -68,9 +54,6 @@ VncView::VncView(QWidget* parent) : QWidget(parent) {
 
 VncView::~VncView() {
     disconnect();
-    if (wake_fd_ >= 0) {
-        ::close(wake_fd_);
-    }
 }
 
 void VncView::set_preview(bool on) {
@@ -80,12 +63,12 @@ void VncView::set_preview(bool on) {
 }
 
 bool VncView::is_paused() const {
-    return preview_ && has_target() && (!streaming_ || pause_on_frame_.load());
+    return preview_ && last_port_ > 0 && (!streaming_ || pause_on_frame_.load());
 }
 
 void VncView::state_changed(bool was_paused) {
     const bool paused = is_paused();
-    setCursor(preview_ && has_target() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    setCursor(preview_ && last_port_ > 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
     update();
     if (paused != was_paused) {
         Q_EMIT paused_changed(paused);
@@ -96,26 +79,9 @@ void VncView::connect_to(const QString& host, int port) {
     const bool was_paused = is_paused();
     last_host_ = host;
     last_port_ = port;
-    socket_ = false;
     frozen_ = QImage();
     open_session(preview_);
     state_changed(was_paused);
-}
-
-void VncView::connect_to_socket(const QString& path) {
-    const bool was_paused = is_paused();
-    last_host_ = path;
-    last_port_ = 0;
-    socket_ = true;
-    frozen_ = QImage();
-    open_session(preview_);
-    state_changed(was_paused);
-}
-
-void VncView::set_interactive(bool on) {
-    interactive_ = on;
-    setFocusPolicy(on ? Qt::StrongFocus : Qt::NoFocus);
-    setMouseTracking(on);
 }
 
 void VncView::clear() {
@@ -127,7 +93,6 @@ void VncView::clear() {
     disconnect();
     last_host_.clear();
     last_port_ = -1;
-    socket_ = false;
     frozen_ = QImage();
     {
         QMutexLocker lock(&image_mutex_);
@@ -141,7 +106,7 @@ void VncView::clear() {
 }
 
 void VncView::play() {
-    if (!has_target()) {
+    if (last_port_ <= 0 || last_host_.isEmpty()) {
         return;
     }
     const bool was_paused = is_paused();
@@ -196,151 +161,7 @@ void VncView::leaveEvent(QEvent* e) {
     }
 }
 
-namespace {
-int rfb_buttons(Qt::MouseButtons buttons) {
-    int mask = 0;
-    if (buttons & Qt::LeftButton) {
-        mask |= rfbButton1Mask;
-    }
-    if (buttons & Qt::MiddleButton) {
-        mask |= rfbButton2Mask;
-    }
-    if (buttons & Qt::RightButton) {
-        mask |= rfbButton3Mask;
-    }
-    return mask;
-}
-}
-
-void VncView::send_pointer(const QPointF& at, int buttons) {
-    int w = 0;
-    int h = 0;
-    {
-        QMutexLocker lock(&image_mutex_);
-        w = content_w_;
-        h = content_h_;
-    }
-    if (client_ == nullptr || w <= 0 || h <= 0) {
-        return;
-    }
-    const QRect area = fit(QSize(w, h), rect());
-    if (area.width() <= 0 || area.height() <= 0) {
-        return;
-    }
-    Input input;
-    input.x = std::clamp(static_cast<int>((at.x() - area.x()) * w / area.width()), 0, w - 1);
-    input.y = std::clamp(static_cast<int>((at.y() - area.y()) * h / area.height()), 0, h - 1);
-    input.buttons = buttons;
-    queue_input(input);
-}
-
-void VncView::queue_input(const Input& input) {
-    {
-        std::lock_guard lock(input_mutex_);
-        inputs_.push_back(input);
-    }
-    const std::uint64_t one = 1;
-    if (wake_fd_ >= 0) {
-        [[maybe_unused]] const ssize_t put = ::write(wake_fd_, &one, sizeof one);
-    }
-}
-
-void VncView::send_queued() {
-    std::vector<Input> pending;
-    {
-        std::lock_guard lock(input_mutex_);
-        pending.swap(inputs_);
-    }
-    for (const Input& input : pending) {
-        if (input.key) {
-            ::SendKeyEvent(client_, input.keysym, input.down ? TRUE : FALSE);
-        } else {
-            ::SendPointerEvent(client_, input.x, input.y, input.buttons);
-        }
-    }
-}
-
-void VncView::send_key(quint32 keysym, bool down) {
-    if (client_ == nullptr || keysym == 0) {
-        return;
-    }
-    if (down) {
-        held_keys_.append(keysym);
-    } else {
-        held_keys_.removeOne(keysym);
-    }
-    Input input;
-    input.key = true;
-    input.keysym = keysym;
-    input.down = down;
-    queue_input(input);
-}
-
-void VncView::mouseMoveEvent(QMouseEvent* e) {
-    if (interactive_ && !preview_) {
-        send_pointer(e->position(), buttons_);
-        e->accept();
-        return;
-    }
-    QWidget::mouseMoveEvent(e);
-}
-
-void VncView::wheelEvent(QWheelEvent* e) {
-    if (!interactive_ || preview_) {
-        QWidget::wheelEvent(e);
-        return;
-    }
-    const int dy = e->angleDelta().y();
-    const int dx = e->angleDelta().x();
-    const int bit = dy > 0 ? rfbWheelUpMask : dy < 0 ? rfbWheelDownMask : dx > 0 ? (1 << 5) : dx < 0 ? (1 << 6) : 0;
-    if (bit != 0) {
-        send_pointer(e->position(), buttons_ | bit);
-        send_pointer(e->position(), buttons_);
-    }
-    e->accept();
-}
-
-void VncView::keyPressEvent(QKeyEvent* e) {
-    if (!interactive_ || preview_) {
-        QWidget::keyPressEvent(e);
-        return;
-    }
-    send_key(VncKeysym::of(e->key(), e->nativeVirtualKey(), e->text()), true);
-    e->accept();
-}
-
-void VncView::keyReleaseEvent(QKeyEvent* e) {
-    if (!interactive_ || preview_) {
-        QWidget::keyReleaseEvent(e);
-        return;
-    }
-    if (!e->isAutoRepeat()) {
-        send_key(VncKeysym::of(e->key(), e->nativeVirtualKey(), e->text()), false);
-    }
-    e->accept();
-}
-
-void VncView::focusOutEvent(QFocusEvent* e) {
-    // a key held when the focus leaves would stay down in the guest
-    const QList<quint32> held = held_keys_;
-    for (const quint32 keysym : held) {
-        send_key(keysym, false);
-    }
-    if (buttons_ != 0 && client_ != nullptr) {
-        buttons_ = 0;
-        send_pointer(mapFromGlobal(QCursor::pos()), 0);
-    }
-    QWidget::focusOutEvent(e);
-}
-
 void VncView::mousePressEvent(QMouseEvent* e) {
-    if (interactive_ && !preview_) {
-        setFocus(Qt::MouseFocusReason);
-        buttons_ = rfb_buttons(e->buttons());
-        send_pointer(e->position(), buttons_);
-        e->accept();
-        return;
-    }
     if (preview_ && e->button() == Qt::LeftButton) {
         e->accept();
         return;
@@ -349,13 +170,7 @@ void VncView::mousePressEvent(QMouseEvent* e) {
 }
 
 void VncView::mouseReleaseEvent(QMouseEvent* e) {
-    if (interactive_ && !preview_) {
-        buttons_ = rfb_buttons(e->buttons());
-        send_pointer(e->position(), buttons_);
-        e->accept();
-        return;
-    }
-    if (!preview_ || e->button() != Qt::LeftButton || !has_target()
+    if (!preview_ || e->button() != Qt::LeftButton || last_port_ <= 0
         || !rect().contains(e->position().toPoint())) {
         QWidget::mouseReleaseEvent(e);
         return;
@@ -422,8 +237,6 @@ void VncView::disconnect() {
         ::rfbClientCleanup(client_);
         client_ = nullptr;
     }
-    std::lock_guard lock(input_mutex_);
-    inputs_.clear();
 }
 
 void VncView::worker_loop() {
@@ -437,31 +250,15 @@ void VncView::worker_loop() {
             },
             Qt::QueuedConnection);
     };
-    // a server that went away makes a write raise SIGPIPE in the writing thread, which is only ever this one
-    sigset_t pipe;
-    sigemptyset(&pipe);
-    sigaddset(&pipe, SIGPIPE);
-    pthread_sigmask(SIG_BLOCK, &pipe, nullptr);
     while (!stop_.load()) {
-        send_queued();
-        if (client_->buffered == 0) {
-            pollfd fds[2] = {{client_->sock, POLLIN, 0}, {wake_fd_, POLLIN, 0}};
-            const int n = ::poll(fds, wake_fd_ >= 0 ? 2 : 1, 100);
-            if (n < 0 && errno == EINTR) {
-                continue;
-            }
-            if (n < 0 || (fds[0].revents & (POLLERR | POLLNVAL)) != 0) {
-                LSW_WARN("vnc poll failed; ending worker");
-                schedule_retry();
-                return;
-            }
-            if ((fds[1].revents & POLLIN) != 0) {
-                std::uint64_t count = 0;
-                [[maybe_unused]] const ssize_t got = ::read(wake_fd_, &count, sizeof count);
-            }
-            if ((fds[0].revents & (POLLIN | POLLHUP)) == 0) {
-                continue;
-            }
+        const int n = ::WaitForMessage(client_, 100'000);
+        if (n < 0) {
+            LSW_WARN("vnc WaitForMessage failed; ending worker");
+            schedule_retry();
+            return;
+        }
+        if (n == 0) {
+            continue;
         }
         if (::HandleRFBServerMessage(client_) == FALSE) {
             LSW_WARN("vnc HandleRFBServerMessage failed; ending worker");
@@ -563,7 +360,7 @@ void VncView::paintEvent(QPaintEvent* ) {
             drew = true;
         }
     }
-    if (!drew && preview_ && !frozen_.isNull() && has_target()) {
+    if (!drew && preview_ && !frozen_.isNull() && last_port_ > 0) {
         p.fillRect(rect(), Qt::black);
         p.drawImage(fit(frozen_.size(), rect()), frozen_);
         drew = true;
@@ -571,7 +368,7 @@ void VncView::paintEvent(QPaintEvent* ) {
     if (!drew) {
         p.fillRect(rect(), preview_ ? Theme::color(kPlaceholder) : QColor(Qt::black));
     }
-    if (!preview_ || !has_target()) {
+    if (!preview_ || last_port_ <= 0) {
         return;
     }
     if (paused) {

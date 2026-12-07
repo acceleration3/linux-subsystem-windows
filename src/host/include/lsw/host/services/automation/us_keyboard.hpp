@@ -7,7 +7,7 @@
 namespace lsw::host::services::automation {
 
 // What to press on a US keyboard to type text, for typing with key presses where the agent
-// cannot type for us (the boot screen, an agent without type_text). Windows turns the keys into
+// cannot type for us (the login screen, an agent without type_text). Windows turns the keys into
 // characters with its own layout, so this types the text only when that layout is US English
 // and caps lock is off.
 class UsKeyboard {

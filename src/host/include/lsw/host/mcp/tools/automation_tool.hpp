@@ -16,8 +16,8 @@ struct Outcome;
 namespace lsw::host::mcp {
 
 // One MCP tool over the guest automation actions: its name, description and schema come from
-// ActionSpecs, and it runs the action `lsw-manager auto` and macros run. None needs the agent
-// to be targeted: key presses, the mouse and the boot screen go through QEMU.
+// ActionSpecs, and it runs the action `lsw-manager auto` and macros run. Key presses and the
+// mouse go through QEMU.
 class AutomationTool final : public IMcpTool {
 public:
     using Handler = std::function<nlohmann::json(const nlohmann::json& args)>;

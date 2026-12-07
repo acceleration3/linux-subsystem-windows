@@ -18,7 +18,6 @@ struct Outcome {
         Offline,
         Unreachable,
         TooOld,
-        NoBootScreen,
         NotFound,
         Timeout,
         Refused,

@@ -4,9 +4,8 @@
 #include "lsw/agent/log.hpp"
 #include "lsw/agent/session/session_manager.hpp"
 #include "lsw/agent/uia/uia.hpp"
-#include "lsw/agent/win/basic_display_guard.hpp"
-#include "lsw/agent/win/clipboard_watcher.hpp"
 #include "lsw/agent/win/run_as.hpp"
+#include "lsw/agent/win/clipboard_watcher.hpp"
 #include "lsw/agent/win/window_watcher.hpp"
 
 #include <stdexcept>
@@ -24,7 +23,6 @@ AgentServices::AgentServices(Role role)
             LSW_AGENT_WARN("clipboard: sharing unavailable in this session: {}", e.what());
         }
         windows_ = std::make_unique<win::WindowWatcher>();
-        boot_display_ = std::make_unique<win::BasicDisplayGuard>();
     }
 }
 
@@ -72,7 +70,6 @@ void AgentServices::shutdown() {
     }
     clipboard_.reset();
     windows_.reset();
-    boot_display_.reset();
 }
 
 }

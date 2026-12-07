@@ -68,8 +68,8 @@ std::string str(const QString& text) {
     return text.toStdString();
 }
 
-const QStringList kAllFeatures = {"screenshot",  "display_layout", "type_text",   "window_focus",
-                                  "window_move", "window_rects",   "boot_display"};
+const QStringList kAllFeatures = {"screenshot",  "display_layout", "type_text",
+                                  "window_focus", "window_move",   "window_rects"};
 
 QByteArray png_of(QSize size, Qt::GlobalColor color) {
     QImage image(size, QImage::Format_RGB32);
@@ -94,7 +94,6 @@ struct World {
     int lists = 0;
     // From this list on, Paint is a window too.
     int paint_from = -1;
-    QSize boot{0, 0};
     bool type_refuses = false;
 
     void serve(FakeAgent& agent) {
@@ -213,23 +212,6 @@ struct World {
             }
             if (moved) {
                 cursor = TabletMapping(desktop).to_pixel(tablet) + skew;
-            }
-        } else if (execute == QLatin1String("qom-list")) {
-            QJsonArray children{QJsonObject{{QStringLiteral("name"), QStringLiteral("type")}}};
-            if (!boot.isEmpty()) {
-                children.append(
-                    QJsonObject{{QStringLiteral("name"), QStringLiteral("lsw-boot")},
-                                {QStringLiteral("type"), QStringLiteral("child<ramfb>")}});
-            }
-            answer.value = children;
-        } else if (execute == QLatin1String("screendump")) {
-            if (boot.isEmpty()) {
-                answer.state = QmpChannel::Answer::State::Refused;
-                answer.error = QStringLiteral("Device 'lsw-boot' not found");
-            } else {
-                QImage picture(boot, QImage::Format_RGB32);
-                picture.fill(Qt::blue);
-                picture.save(arguments.value(QStringLiteral("filename")).toString(), "PPM");
             }
         }
         return answer;
@@ -525,9 +507,6 @@ void action_specs_tests() {
     check(invalid("window_action", {{"window", 5}, {"command", "minimize"}, {"x", 1}})
               .contains("are for move"),
           "coordinates are for move");
-    check(invalid("screenshot", {{"source", "boot"}, {"window", 5}})
-              .contains("not for the boot screen"),
-          "a boot screenshot has no window");
     check(invalid("screenshot", {{"rect", {{"x", 0}, {"y", 0}, {"width", 0}, {"height", 5}}}})
               .contains("above 0"),
           "an empty region");
@@ -560,10 +539,9 @@ void action_specs_tests() {
     check(
         !ActionSpecs::needs_agent("key_press", {{"keys", "a"}}) &&
             !ActionSpecs::needs_agent("wait", {{"ms", 1}}) &&
-            !ActionSpecs::needs_agent("screenshot", {{"source", "boot"}}) &&
             !ActionSpecs::needs_agent("mouse", {{"command", "click"}, {"coordinates", "tablet"}}) &&
             !ActionSpecs::needs_agent("type_text", {{"text", "a"}}),
-        "keys, waits, the boot screen, tablet clicks and typing need no agent");
+        "keys, waits, tablet clicks and typing need no agent");
     check(ActionSpecs::needs_agent("screenshot", json::object()) &&
               ActionSpecs::needs_agent("mouse", {{"command", "click"}}) &&
               ActionSpecs::needs_agent("type_text", {{"text", "a"}, {"via", "agent"}}) &&
@@ -772,22 +750,6 @@ void input_tests() {
                                 {"window", {{"title", "nothing"}}}});
     check(r.failure == Failure::NotFound, "no such window");
 
-    r = g.actions.run("mouse",
-                      {{"command", "click"}, {"x", 10}, {"y", 10}, {"coordinates", "boot"}});
-    check(r.failure == Failure::NoBootScreen && r.error.contains("lsw-boot"),
-          "boot coordinates without a boot screen: " + str(r.error));
-    {
-        const std::lock_guard lock{g.world.mutex};
-        g.world.boot = QSize(800, 600);
-    }
-    g.qmp.clear();
-    r = g.actions.run("mouse",
-                      {{"command", "move"}, {"x", 400}, {"y", 300}, {"coordinates", "boot"}});
-    const QPoint boot = TabletMapping(QRect(0, 0, 800, 600)).to_tablet({400, 300});
-    check(r.ok() &&
-              g.qmp.events().contains(QStringLiteral("x=%1 y=%2").arg(boot.x()).arg(boot.y())) &&
-              r.detail["boot"] == json({{"x", 400}, {"y", 300}}),
-          "boot coordinates map over the boot screen");
 }
 
 void typing_tests() {
@@ -861,50 +823,6 @@ void screenshot_and_window_tests() {
               g.last("screenshot")["rect"]["width"] == 3 && r.detail["x"] == 100,
           "a window found by its exe, and a region of it");
 
-    r = g.actions.run("screenshot", {{"source", "boot"}});
-    check(r.failure == Failure::NoBootScreen && r.error.contains("lsw-boot") &&
-              r.error.contains("boot_display"),
-          "a boot screenshot without the device: " + str(r.error));
-    {
-        const std::lock_guard lock{g.world.mutex};
-        g.world.boot = QSize(1024, 768);
-    }
-    const int before = static_cast<int>(g.agent.requests().size());
-    r = g.actions.run("screenshot", {{"source", "boot"}, {"max_width", 512}});
-    QImage decoded;
-    decoded.loadFromData(r.image ? r.image->data : QByteArray{}, "PNG");
-    check(r.ok() && decoded.size() == QSize(512, 384) && r.detail["source"] == "boot" &&
-              r.detail["source_width"] == 1024 &&
-              static_cast<int>(g.agent.requests().size()) == before,
-          "the boot screen through QEMU, scaled down, without the agent");
-    bool dumped = false;
-    for (const auto& command : g.qmp.commands()) {
-        const auto arguments = command.value("arguments").toObject();
-        dumped = dumped || (command.value("execute").toString() == "screendump" &&
-                            arguments.value("device").toString() == "lsw-boot" &&
-                            arguments.value("head").toInt() == 0);
-    }
-    check(dumped, "screendump names the boot device and its head");
-    r = g.actions.run("screenshot",
-                      {{"source", "boot"},
-                       {"rect", {{"x", 1000}, {"y", 0}, {"width", 100}, {"height", 10}}},
-                       {"format", "jpeg"}});
-    decoded = QImage();
-    decoded.loadFromData(r.image ? r.image->data : QByteArray{}, "JPEG");
-    check(r.ok() && decoded.size() == QSize(24, 10) && r.image->mime_type() == "image/jpeg",
-          "a region of the boot screen, as JPEG, cut to what there is");
-
-    FakeQmp gone;
-    gone.on([](const QJsonObject& command) {
-        QmpChannel::Answer answer;
-        if (command.value("execute").toString() == "screendump") {
-            answer.error = QStringLiteral("Device 'lsw-boot' not found");
-        }
-        return answer;
-    });
-    Automation qemu_only(g.rpc, gone, g.files.path());
-    r = Actions(qemu_only).run("screenshot", {{"source", "boot"}});
-    check(r.failure == Failure::NoBootScreen, "QEMU's word for a missing device is understood");
 
     r = g.actions.run("find_windows", {{"title", "note"}});
     check(r.ok() && r.detail["count"] == 1 && r.detail["windows"][0]["hwnd"] == 0x101,
@@ -1251,7 +1169,6 @@ void cli_tests() {
     for (const auto& command :
          QStringList{"screenshot",
                      "screenshot --out a.png --title note --rect 0,0,10,10 --cursor",
-                     "screenshot --boot --out - --max-width 640",
                      "layout",
                      "windows --exe notepad",
                      "window focus --title notepad",
@@ -1309,9 +1226,6 @@ void cli_tests() {
     r = run(guest, config.path(), {"screenshot", "--out", "-"});
     check(r.code == ExitCode::Done && r.out.startsWith("\x89PNG"), "auto screenshot to stdout");
     const int ensured = guest.ensures;
-    r = run(guest, config.path(), {"screenshot", "--boot", "--out", shot});
-    check(r.code == ExitCode::Offline && guest.ensures == ensured && r.err.contains("lsw-boot"),
-          "auto screenshot --boot without a boot screen, without starting Windows");
     r = run(guest, config.path(), {"window", "focus", "--title", "notepad"});
     check(r.code == ExitCode::Done && g.last("window_command")["command"] == "focus",
           "auto window focus");

@@ -8,7 +8,7 @@
 namespace lsw::host::services::automation {
 
 // QEMU's monitor of the VM (QMP), for what has to go around Windows: input through the virtual
-// keyboard and tablet, and the boot screen.
+// keyboard and tablet.
 class QmpChannel {
 public:
     struct Answer {

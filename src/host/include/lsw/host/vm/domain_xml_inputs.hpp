@@ -33,9 +33,6 @@ struct DomainXmlInputs {
     QString avgpu_log;
     QString export_socket;
     QString input_socket;
-    // where the boot screen's VNC server listens; empty leaves the boot screen out (the guest agent may not keep
-    // its Basic Display monitor off yet)
-    QString boot_socket;
 
     QString qemu_binary;
     QString qemu_module_dir;

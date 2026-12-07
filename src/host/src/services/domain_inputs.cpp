@@ -6,7 +6,6 @@
 #include "lsw/host/config/port_forwards.hpp"
 #include "lsw/host/platform/host_gpus.hpp"
 #include "lsw/host/services/host_share_layout.hpp"
-#include "lsw/host/vm/runtime_socket_paths.hpp"
 
 namespace lsw::host::services {
 
@@ -72,9 +71,6 @@ vm::DomainXmlInputs domain_inputs_from_settings(const config::Settings& settings
     inputs.display_refresh_millihz =
         display_refresh_from_settings(manager_settings, monitor_refresh_millihz).value_or(0);
     inputs.avgpu_log = settings.vm_avgpu_log_path();
-    if (manager_settings.bool_value(K::kGuestBootDisplay)) {
-        inputs.boot_socket = vm::RuntimeSocketPaths::boot_path();
-    }
     const QString gpu_level =
         config::LogVerbosity::effective(manager_settings, config::LogVerbosity::Part::Gpu);
     inputs.dxvk_log_level = config::LogVerbosity::dxvk_level(gpu_level);

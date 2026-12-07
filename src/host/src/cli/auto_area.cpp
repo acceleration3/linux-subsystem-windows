@@ -42,7 +42,6 @@ ExitCode code_of(Failure failure) {
     case Failure::Offline:
     case Failure::Unreachable:
     case Failure::TooOld:
-    case Failure::NoBootScreen:
         return ExitCode::Offline;
     case Failure::NotFound:
         return ExitCode::NoMatch;
@@ -256,9 +255,6 @@ bool Session::put_points(json& args, const QStringList& words) {
 
 ExitCode Session::screenshot() {
     json args = json::object();
-    if (inv_.flag(QStringLiteral("boot"))) {
-        args["source"] = "boot";
-    }
     if (!put_window(args) || !put_integer(args, "max-width", "max_width") ||
         !put_integer(args, "max-height", "max_height") ||
         !put_integer(args, "quality", "quality")) {
@@ -316,8 +312,7 @@ ExitCode Session::screenshot() {
                   .arg(text_of(shot.detail["file"]))
                   .arg(shot.image->width)
                   .arg(shot.image->height)
-                  .arg(args.contains("source") ? QStringLiteral("the boot screen at")
-                                               : QStringLiteral("the desktop at"))
+                  .arg(QStringLiteral("the desktop at"))
                   .arg(QStringLiteral("%1,%2 %3x%4")
                            .arg(shot.image->source.x())
                            .arg(shot.image->source.y())
@@ -675,13 +670,12 @@ QVector<CommandSpec> AutoArea::commands() const {
         opt("pid", "P", "The topmost window of process P or of a process it launched."),
     };
     const OptionSpec coordinates =
-        opt("coordinates", "desktop|window|client|boot|tablet",
+        opt("coordinates", "desktop|window|client|tablet",
             "What x and y count from: the desktop (default), the window's frame or client area "
-            "(default with a window option), the boot screen, or QEMU's 0..32767 tablet axes.");
+            "(default with a window option), or QEMU's 0..32767 tablet axes.");
     const OptionSpec modifiers = opt("modifiers", "KEYS", "Keys held meanwhile: ctrl, shift+alt…");
     QVector<OptionSpec> shot = {
         opt("out", "FILE", "Write it here, - for stdout (lsw-screenshot-<time>.png)."),
-        opt("boot", "", "The boot screen, through QEMU: works before Windows runs."),
         opt("rect", "X,Y,W,H", "Only this region (of the window, with a window option)."),
         opt("max-width", "N", "Scale down to N pixels wide at most."),
         opt("max-height", "N", "Scale down to N pixels high at most."),
@@ -711,8 +705,8 @@ QVector<CommandSpec> AutoArea::commands() const {
     return {
         {QStringLiteral("screenshot"),
          {},
-         QStringLiteral("Captures the desktop, a window or a region through the agent, or the "
-                        "boot screen through QEMU, into a file."),
+         QStringLiteral("Captures the desktop, a window or a region through the agent, into a "
+                        "file."),
          shot,
          0,
          0},

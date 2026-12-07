@@ -67,8 +67,6 @@ public:
         static constexpr QLatin1StringView kLogDebugUntil{"logs/debug_until"};
         static constexpr QLatin1StringView kLastBootMs{"state/last_boot_ms"};
         static constexpr QLatin1StringView kDesktopRestore{"state/desktop_restore"};
-        // the guest agent keeps the Basic Display Driver's monitor off, so the guest can be given a boot screen
-        static constexpr QLatin1StringView kGuestBootDisplay{"state/guest_boot_display"};
     };
 
     struct NetworkMode {

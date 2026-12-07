@@ -15,7 +15,7 @@
 namespace lsw::host::services::automation {
 
 // The mouse action: moves, clicks, drags and scrolls through the VM's USB tablet, from desktop,
-// window, client, boot screen or raw tablet coordinates. After moving to desktop, window or
+// window, client or raw tablet coordinates. After moving to desktop, window or
 // client coordinates it reads where Windows put the pointer, so a tablet that maps differently
 // than TabletMapping assumes shows up in the answer.
 class Pointer {

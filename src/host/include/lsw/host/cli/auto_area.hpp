@@ -6,11 +6,11 @@ namespace lsw::host::cli {
 
 // `lsw-manager auto`: guest automation, a front end over services::automation::Actions, the same
 // actions the MCP tools and macros run. Commands that only need QEMU (key presses, the mouse
-// with boot or tablet coordinates, the boot screen) never start or wait for Windows.
+// with tablet coordinates) never start or wait for Windows.
 //
 // clang-format off
 // Parity: CLI command | MCP tool
-//   auto screenshot [--out F] [--boot] [--window W|--title T...] [--rect X,Y,W,H] | screenshot
+//   auto screenshot [--out F] [--window W|--title T...] [--rect X,Y,W,H]        | screenshot
 //   auto layout                                                                      | display_layout
 //   auto windows [--title T] [--title-regex R] [--exe E] [--pid P]                   | find_windows
 //   auto window <focus|move|minimize|maximize|restore|close> [--x --y --width --height] | window_action

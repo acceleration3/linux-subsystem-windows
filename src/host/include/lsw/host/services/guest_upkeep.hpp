@@ -4,7 +4,6 @@
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
-#include <QStringList>
 
 namespace lsw::host::link { class AgentRpcClient; }
 
@@ -38,8 +37,6 @@ public:
 
 Q_SIGNALS:
     void changed();
-    // what the guest agent says it can do (system_info's "features"), each time it is asked
-    void features_known(const QStringList& features);
 
 private:
     struct Probe {
@@ -52,7 +49,6 @@ private:
         bool last_ok = false;
         QString error;
         QString ipv4;
-        QStringList features;
     };
     struct Clock {
         bool ok = true;

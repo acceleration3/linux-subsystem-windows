@@ -18,6 +18,4 @@ QString RuntimeSocketPaths::export_path() { return named("export"); }
 
 QString RuntimeSocketPaths::input_path() { return named("input"); }
 
-QString RuntimeSocketPaths::boot_path() { return named("boot"); }
-
 }

@@ -136,8 +136,7 @@ int main(int argc, char** argv) {
                                 {"result",
                                  {{"release", guest_release},
                                   {"release_version", "0.1.0"},
-                                  {"ipv4", "192.0.2.44"},
-                                  {"features", {"screenshot", 7, "boot_display"}}}}};
+                                  {"ipv4", "192.0.2.44"}}}};
                     } else {
                         body = {{"id", request["id"]}, {"error", "the agent is busy"}};
                     }
@@ -165,12 +164,6 @@ int main(int argc, char** argv) {
     StatusHub hub{libvirt, lifecycle, rpc, probe, settings, manager_settings};
     StandIn update{settings, hub, rpc};
     GuestUpkeep upkeep{hub, rpc, update};
-    QStringList features;
-    int features_told = 0;
-    QObject::connect(&upkeep, &GuestUpkeep::features_known, [&](const QStringList& told) {
-        features = told;
-        ++features_told;
-    });
 
     check(upkeep.state() == State::Idle && !upkeep.shares_ready(), "before any machine it is idle and the shares are not ready");
 
@@ -184,8 +177,6 @@ int main(int argc, char** argv) {
 
     hub.set_vm(machine(true, true, false));
     check(wait_for([&] { return update.calls.size() == 1; }), "an answering agent of a set-up guest gets the update check");
-    check(features_told == 1 && features == QStringList{QStringLiteral("screenshot"), QStringLiteral("boot_display")},
-          "the features the agent lists are told, and an entry that is not a name is skipped");
     check(update.calls[0].release == QStringLiteral("guest-release") && update.calls[0].version == QStringLiteral("0.1.0"),
           "run_if_stale is called with the release and version the guest reports");
     check(upkeep.state() == State::Updating, "while the update runs the state is Updating");

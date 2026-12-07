@@ -57,7 +57,7 @@ public:
     // interleave.
     [[nodiscard]] std::unique_lock<std::mutex> hold_input();
 
-    // QEMU's answer to input or the boot screen as an outcome: Offline when the VM is off.
+    // QEMU's answer to input as an outcome: Offline when the VM is off.
     [[nodiscard]] static Outcome from_qmp(const QmpChannel::Answer& answer);
 
     static void pause(std::chrono::milliseconds duration);

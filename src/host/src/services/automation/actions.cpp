@@ -1,7 +1,6 @@
 #include "lsw/host/services/automation/actions.hpp"
 
 #include "lsw/host/services/automation/action_specs.hpp"
-#include "lsw/host/services/automation/boot_capture.hpp"
 #include "lsw/host/services/automation/key_names.hpp"
 #include "lsw/host/services/automation/tablet_mapping.hpp"
 #include "lsw/host/services/automation/window_query.hpp"
@@ -71,8 +70,7 @@ Outcome Actions::run(const QString& action, const json& args, Timeout timeout) {
     }
     const ActionArgs in(args);
     if (action == QLatin1String("screenshot")) {
-        return in.text("source") == QLatin1String("boot") ? boot_screenshot(in)
-                                                          : screenshot(in, timeout);
+        return screenshot(in, timeout);
     }
     if (action == QLatin1String("display_layout")) {
         return display_layout(timeout);
@@ -175,52 +173,6 @@ Outcome Actions::screenshot(const ActionArgs& args, Timeout timeout) {
     shot.source = QRect(body.value("x", 0), body.value("y", 0), body.value("source_width", 0),
                         body.value("source_height", 0));
     json detail = shot.to_json();
-    if (args.has("save")) {
-        if (Outcome saved = save(shot, args.text("save"), &detail); !saved.ok()) {
-            return saved;
-        }
-    }
-    Outcome done = Outcome::done(std::move(detail));
-    done.image = std::move(shot);
-    return done;
-}
-
-Outcome Actions::boot_screenshot(const ActionArgs& args) {
-    QImage image;
-    if (Outcome shot = BootCapture(automation_.qmp()).capture(&image); !shot.ok()) {
-        return shot;
-    }
-    QRect source = image.rect();
-    if (const auto rect = args.rect("rect")) {
-        source = rect->intersected(image.rect());
-        if (source.isEmpty()) {
-            return Outcome::fail(Failure::Invalid,
-                                 QStringLiteral("the region is outside the boot screen (%1x%2)")
-                                     .arg(image.width())
-                                     .arg(image.height()));
-        }
-        image = image.copy(source);
-    }
-    const int max_width = static_cast<int>(args.integer("max_width", image.width()));
-    const int max_height = static_cast<int>(args.integer("max_height", image.height()));
-    if (image.width() > max_width || image.height() > max_height) {
-        image = image.scaled(max_width, max_height, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    Screenshot shot;
-    shot.format = args.text("format", QStringLiteral("png"));
-    shot.width = image.width();
-    shot.height = image.height();
-    shot.source = source;
-    QBuffer buffer(&shot.data);
-    buffer.open(QIODevice::WriteOnly);
-    const QByteArray qt_format = shot.format == QLatin1String("jpeg") ? "JPEG" : "PNG";
-    if (!image.save(&buffer, qt_format.constData(),
-                    static_cast<int>(args.integer("quality", -1)))) {
-        return Outcome::fail(Failure::Refused,
-                             QStringLiteral("this computer's Qt cannot write %1").arg(shot.format));
-    }
-    json detail = shot.to_json();
-    detail["source"] = "boot";
     if (args.has("save")) {
         if (Outcome saved = save(shot, args.text("save"), &detail); !saved.ok()) {
             return saved;

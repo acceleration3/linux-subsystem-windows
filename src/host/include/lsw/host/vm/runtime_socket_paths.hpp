@@ -9,7 +9,6 @@ public:
 
     [[nodiscard]] static QString export_path();
     [[nodiscard]] static QString input_path();
-    [[nodiscard]] static QString boot_path();
 
 private:
     [[nodiscard]] static QString named(const char* suffix);

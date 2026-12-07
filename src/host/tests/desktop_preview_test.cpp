@@ -1,6 +1,5 @@
 #include "lsw/host/manager/desktop_preview.hpp"
 #include "lsw/host/link/agent_rpc_client.hpp"
-#include "lsw/host/ui/vnc_view.hpp"
 #include "lsw/linkproto/envelope.hpp"
 
 #include "proto/message_writer.hpp"
@@ -132,30 +131,6 @@ int main(int argc, char** argv) {
         frame.put_u32(0xff000000);
         send(guest, std::move(frame));
     });
-    {
-        // The boot screen stands in for the desktop while Windows starts, and plays only while the preview is on.
-        lsw::host::manager::DesktopPreview preview(rpc);
-        preview.resize(320, 220);
-        preview.show();
-        auto* boot = preview.findChild<lsw::host::ui::VncView*>();
-        const QString socket = QStringLiteral("/nonexistent/lsw-boot.sock");
-        preview.show_boot_screen(socket);
-        check(boot != nullptr && boot->isHidden() && preview.is_paused(),
-              "a paused preview does not play the boot screen");
-        click(preview);
-        check(!preview.is_paused() && !boot->isHidden(), "turned on while Windows starts, it plays the boot screen");
-        click(preview);
-        check(preview.is_paused() && boot->isHidden(), "and turned off, it stops");
-        click(preview);
-        preview.show_boot_screen({});
-        check(boot->isHidden() && !preview.is_paused(), "Windows up, the desktop takes its place and the preview stays on");
-        preview.clear(QStringLiteral("WGC, the guest is off"));
-        check(!preview.is_paused(), "a VM stopping keeps the preview on");
-        preview.show_boot_screen(socket);
-        check(!boot->isHidden(), "so the next boot plays its boot screen at once");
-        preview.clear(QStringLiteral("WGC, the guest is off"));
-        check(boot->isHidden(), "and stopping takes it away");
-    }
     rpc.set_target(1, agent.serverPort());
     {
         lsw::host::manager::DesktopPreview preview(rpc);

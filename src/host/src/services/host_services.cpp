@@ -12,7 +12,6 @@
 #include "lsw/host/services/startup_header.hpp"
 #include "lsw/linkproto/commands.hpp"
 #include "lsw/linkproto/envelope.hpp"
-#include "lsw/linkproto/features.hpp"
 
 #include <QDir>
 #include <QSet>
@@ -102,14 +101,6 @@ HostServices::HostServices(QObject* parent)
                 }
             });
 
-    connect(&upkeep_, &GuestUpkeep::features_known, this, [this](const QStringList& features) {
-        const bool boot_display = features.contains(QLatin1String(linkproto::feature::kBootDisplay));
-        if (manager_settings_.bool_value(config::ManagerSettings::Key::kGuestBootDisplay) != boot_display) {
-            LSW_INFO("the guest agent {} the boot screen's monitor; the guest {} a boot screen from its next start",
-                     boot_display ? "keeps off" : "does not keep off", boot_display ? "gets" : "loses");
-            manager_settings_.set_value(config::ManagerSettings::Key::kGuestBootDisplay, boot_display);
-        }
-    });
     connect(&mirrors_, &mirror::GuestMirrors::desktop_opened, &one_to_one_,
             &OneToOneDesktop::opened);
     connect(&mirrors_, &mirror::GuestMirrors::desktop_resized, &one_to_one_,

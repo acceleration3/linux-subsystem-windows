@@ -29,8 +29,6 @@ const char* Outcome::word(Failure failure) {
         return "agent_unreachable";
     case Failure::TooOld:
         return "agent_too_old";
-    case Failure::NoBootScreen:
-        return "no_boot_screen";
     case Failure::NotFound:
         return "not_found";
     case Failure::Timeout:

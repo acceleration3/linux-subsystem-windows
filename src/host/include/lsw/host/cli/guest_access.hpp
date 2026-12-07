@@ -32,7 +32,7 @@ public:
 
     [[nodiscard]] virtual link::AgentRpcClient& rpc() = 0;
 
-    // QEMU's monitor of the VM, for what goes around Windows: input and the boot screen.
+    // QEMU's monitor of the VM, for what goes around Windows: input.
     [[nodiscard]] virtual services::automation::QmpChannel& qmp() = 0;
 
     // Done when the agent answers. Offline when it does not and may_start is false, when there
