@@ -2,9 +2,11 @@
 #include "lsw/agent/rpc/handler.hpp"
 #include "lsw/agent/rpc/params.hpp"
 #include "lsw/agent/win/window.hpp"
+#include "lsw/agent/win/window_move.hpp"
 #include "lsw/linkproto/commands.hpp"
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 
 namespace lsw::agent::rpc::handlers {
@@ -13,6 +15,19 @@ struct WindowCommandHandler : RpcHandler {
         const Params p{params, linkproto::cmd::kWindowCommand};
         const auto hwnd = p.require_hwnd();
         const auto command = p.get("command", std::string{});
+        try {
+            if (command == "focus") {
+                const auto front = static_cast<std::uint64_t>(win::Window::focus(hwnd));
+                return {{"ok", true}, {"foreground", front}};
+            }
+            if (command == "move") {
+                nlohmann::json r = win::Window::move(hwnd, win::WindowMove{params}).json();
+                r["ok"] = true;
+                return r;
+            }
+        } catch (const std::runtime_error& e) {
+            return {{"ok", false}, {"error", e.what()}};
+        }
         const bool ok = win::Window::system_command(hwnd, command);
         nlohmann::json r = {{"ok", ok}};
         if (!ok) {

@@ -2,6 +2,8 @@
 
 #include "lsw/agent/log.hpp"
 #include "lsw/agent/util/text_encoding.hpp"
+#include "lsw/agent/win/error_text.hpp"
+#include "lsw/agent/win/foreground.hpp"
 #include "lsw/agent/win/process_info.hpp"
 #include "lsw/agent/win/task_window.hpp"
 
@@ -10,6 +12,8 @@
 #include <dwmapi.h>
 // clang-format on
 
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -23,6 +27,21 @@ RECT frame_rect_of(HWND hwnd) {
         ::GetWindowRect(hwnd, &fr);
     }
     return fr;
+}
+
+PixelRect pixel_rect(const RECT& rect) {
+    return {rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top};
+}
+
+HWND responsive_window(std::uintptr_t hwnd_raw) {
+    auto* hwnd = reinterpret_cast<HWND>(hwnd_raw);
+    if (hwnd == nullptr || ::IsWindow(hwnd) == FALSE) {
+        throw std::runtime_error("there is no window " + std::to_string(hwnd_raw));
+    }
+    if (::IsHungAppWindow(hwnd) != FALSE) {
+        throw std::runtime_error("window " + std::to_string(hwnd_raw) + " is not responding");
+    }
+    return hwnd;
 }
 
 bool cloaked(HWND hwnd) {
@@ -149,8 +168,13 @@ std::optional<DiscoveredWindow> Window::describe(std::uintptr_t hwnd_raw) {
     w.client_h = fr.bottom - fr.top;
     w.screen_x = fr.left;
     w.screen_y = fr.top;
+    POINT client{};
+    ::ClientToScreen(hwnd, &client);
+    w.client_x = client.x;
+    w.client_y = client.y;
     w.minimized = ::IsIconic(hwnd) != FALSE;
     w.maximized = ::IsZoomed(hwnd) != FALSE;
+    w.foreground = ::GetForegroundWindow() == hwnd;
     w.has_caption = (::GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
     w.task_window = task_window_of(hwnd, cls);
     w.on_screen = w.minimized || ::MonitorFromRect(&fr, MONITOR_DEFAULTTONULL) != nullptr;
@@ -183,6 +207,47 @@ bool Window::system_command(std::uintptr_t hwnd_raw, const std::string& command)
     LSW_AGENT_INFO("window_command: {} hwnd={} {}", command, hwnd_raw,
                    ok != FALSE ? "ok" : "FAILED");
     return ok != FALSE;
+}
+
+std::uintptr_t Window::focus(std::uintptr_t hwnd_raw) {
+    const HWND hwnd = responsive_window(hwnd_raw);
+    if (::IsIconic(hwnd) != FALSE) {
+        ::ShowWindow(hwnd, SW_RESTORE);
+    }
+    const bool front = Foreground::bring(hwnd_raw);
+    const std::uintptr_t now = Foreground::current();
+    LSW_AGENT_INFO("window_command: focus hwnd={} {} (foreground {})", hwnd_raw,
+                   front ? "ok" : "FAILED", now);
+    if (!front) {
+        throw std::runtime_error("window " + std::to_string(hwnd_raw) +
+                                 " did not come to the foreground; window " + std::to_string(now) +
+                                 " is there");
+    }
+    return now;
+}
+
+PixelRect Window::move(std::uintptr_t hwnd_raw, const WindowMove& move) {
+    const HWND hwnd = responsive_window(hwnd_raw);
+    // SW_RESTORE brings a window minimized from maximized back to maximized first.
+    for (int step = 0; step < 2 && (::IsIconic(hwnd) != FALSE || ::IsZoomed(hwnd) != FALSE);
+         ++step) {
+        ::ShowWindow(hwnd, SW_RESTORE);
+    }
+    RECT outer{};
+    ::GetWindowRect(hwnd, &outer);
+    const PixelRect visible = pixel_rect(frame_rect_of(hwnd));
+    const PixelRect wanted = move.visible_from(visible);
+    const PixelRect target = WindowMove::outer_for(wanted, pixel_rect(outer), visible);
+    if (::SetWindowPos(hwnd, nullptr, target.x, target.y, target.width, target.height,
+                       SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE) == FALSE) {
+        throw std::runtime_error("window " + std::to_string(hwnd_raw) +
+                                 " cannot be moved: " + ErrorText::last_error());
+    }
+    const PixelRect now = pixel_rect(frame_rect_of(hwnd));
+    LSW_AGENT_INFO("window_command: move hwnd={} to {},{} {}x{}, now {},{} {}x{}", hwnd_raw,
+                   wanted.x, wanted.y, wanted.width, wanted.height, now.x, now.y, now.width,
+                   now.height);
+    return now;
 }
 
 bool Window::close_window(std::uintptr_t hwnd_raw) {

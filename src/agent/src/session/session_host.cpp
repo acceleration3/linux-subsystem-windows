@@ -198,6 +198,11 @@ void run_worker(Shared& shared, rpc::RpcContext& ctx) {
 int SessionHost::run(const std::wstring& pipe_name) {
     const std::uint32_t session = win::WtsSessions::current();
     LSW_AGENT_INFO("helper: start in session {} (pid {})", session, ::GetCurrentProcessId());
+    // Window, monitor and pointer coordinates are then physical pixels on every monitor, whatever
+    // its scale, as the manager reads them.
+    if (::SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == FALSE) {
+        LSW_AGENT_WARN("helper: not per-monitor DPI aware: {}", win::ErrorText::last_error());
+    }
 
     const HANDLE handle = dial(pipe_name);
     if (handle == INVALID_HANDLE_VALUE) {

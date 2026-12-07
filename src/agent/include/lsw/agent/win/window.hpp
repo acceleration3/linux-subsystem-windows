@@ -1,6 +1,8 @@
 #pragma once
 
 #include "lsw/agent/win/discovered_window.hpp"
+#include "lsw/agent/win/pixel_rect.hpp"
+#include "lsw/agent/win/window_move.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -20,6 +22,14 @@ public:
 
     [[nodiscard]] static bool system_command(std::uintptr_t hwnd,
                                              const std::string& command);
+
+    // Restores a minimized window and brings it to the foreground; returns the foreground window
+    // after, and throws std::runtime_error when that is neither the window nor its dialog.
+    [[nodiscard]] static std::uintptr_t focus(std::uintptr_t hwnd);
+
+    // Restores a minimized or maximized window, then moves its visible bounds; returns them as they
+    // are after, which the application may have limited.
+    [[nodiscard]] static PixelRect move(std::uintptr_t hwnd, const WindowMove& move);
 };
 
 }

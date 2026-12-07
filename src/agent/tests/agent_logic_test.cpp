@@ -10,20 +10,25 @@
 #include "lsw/agent/session/pipe_codec.hpp"
 #include "lsw/agent/session/session_routing.hpp"
 #include "lsw/agent/session/session_selector.hpp"
+#include "lsw/agent/system/agent_features.hpp"
 #include "lsw/agent/system/display_request.hpp"
 #include "lsw/agent/system/host_link_plan.hpp"
 #include "lsw/agent/system/scale_steps.hpp"
 #include "lsw/agent/util/base64.hpp"
 #include "lsw/agent/util/wide_string.hpp"
 #include "lsw/agent/win/discovered_window.hpp"
+#include "lsw/agent/win/pixel_rect.hpp"
 #include "lsw/agent/win/task_window.hpp"
+#include "lsw/agent/win/window_move.hpp"
 #include "lsw/linkproto/commands.hpp"
+#include "lsw/linkproto/features.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -736,6 +741,9 @@ void test_window_announcements() {
         found.client_h = 480;
         found.screen_x = 10;
         found.screen_y = 20;
+        found.client_x = 18;
+        found.client_y = 51;
+        found.foreground = true;
         found.on_screen = true;
         return found;
     };
@@ -755,6 +763,14 @@ void test_window_announcements() {
                               "has_caption", "task_window", "on_screen"}) {
         check(row.contains(field), "a window row carries every field the manager reads");
     }
+    for (const char* field : {"x", "y", "width", "height", "client_x", "client_y", "foreground"}) {
+        check(row.contains(field),
+              "a window row carries its rectangles and whether it is in front");
+    }
+    check(row["x"] == 10 && row["y"] == 20 && row["width"] == 640 && row["height"] == 480,
+          "a window row's rectangle is the window's visible bounds");
+    check(row["client_x"] == 18 && row["client_y"] == 51 && row["foreground"] == true,
+          "a window row says where its client area starts and whether it is in front");
     check(row["pid"] == 100 && row["root_pid"] == 0 && row["has_caption"] == true &&
               row["task_window"] == true && row["on_screen"] == true && row["client_w"] == 640 &&
               row["screen_y"] == 20,
@@ -783,6 +799,65 @@ void test_window_announcements() {
               events.front().payload["hwnd"] == 6 &&
               events.back().payload["hwnd"] == WindowAnnouncements::kMostPending + 5,
           "undelivered announcements are bounded and the oldest are dropped");
+}
+
+void test_pixel_rect() {
+    using lsw::agent::win::PixelRect;
+    const PixelRect screen{0, 0, 1920, 1080};
+    check(screen.intersection({1800, 1000, 400, 300}) == PixelRect{1800, 1000, 120, 80},
+          "pixel rect: an overlap is the shared part");
+    check(screen.intersection({100, 100, 10, 10}) == PixelRect{100, 100, 10, 10},
+          "pixel rect: a rect inside is itself");
+    check(screen.intersection({1920, 0, 10, 10}).empty() &&
+              screen.intersection({-10, -10, 10, 10}).empty(),
+          "pixel rect: rects that only touch share nothing");
+    constexpr int kMost = std::numeric_limits<int>::max();
+    check(PixelRect{0, 0, kMost, kMost}.intersection({-100, -100, 200, 200}) ==
+              PixelRect{0, 0, 100, 100},
+          "pixel rect: the largest sizes do not overflow");
+    check(PixelRect{-1920, 0, 1920, 1080}.json() ==
+              nlohmann::json{{"x", -1920}, {"y", 0}, {"width", 1920}, {"height", 1080}},
+          "pixel rect: the JSON names x, y, width and height");
+}
+
+void test_window_move() {
+    using lsw::agent::win::PixelRect;
+    using lsw::agent::win::WindowMove;
+    const PixelRect now{100, 50, 800, 600};
+    check(WindowMove{nlohmann::json{{"x", 10}}}.visible_from(now) == PixelRect{10, 50, 800, 600},
+          "window move: the sides a move does not name keep their value");
+    check(WindowMove{nlohmann::json{{"width", 1024}, {"height", 768}}}.visible_from(now) ==
+              PixelRect{100, 50, 1024, 768},
+          "window move: a resize keeps the position");
+    check(WindowMove{nlohmann::json{{"x", -1920}, {"y", 0}, {"width", 640}, {"height", 480}}}
+                  .visible_from(now) == PixelRect{-1920, 0, 640, 480},
+          "window move: every side named is taken, left of the primary monitor too");
+    check(refusal_of([] { (void)WindowMove{nlohmann::json{{"command", "move"}}}; }) ==
+              "window_command: move needs x, y, width or height",
+          "window move: a move without a side is refused");
+    check(refusal_of([] { (void)WindowMove{nlohmann::json{{"width", 0}}}; }) ==
+              "window_command: width must be positive",
+          "window move: an empty size is refused");
+    check(refusal_of([] { (void)WindowMove{nlohmann::json{{"x", "10"}}}; }) ==
+              "window_command: x is not a whole number",
+          "window move: a position that is not a number is refused");
+
+    const PixelRect visible{100, 50, 800, 600};
+    const PixelRect outer{93, 50, 814, 607};
+    check(WindowMove::outer_for({0, 0, 1024, 768}, outer, visible) == PixelRect{-7, 0, 1038, 775},
+          "window move: the invisible resize borders stay around the visible bounds");
+    check(WindowMove::outer_for({5, 6, 7, 8}, visible, visible) == PixelRect{5, 6, 7, 8},
+          "window move: a window without invisible borders is placed as asked");
+}
+
+void test_agent_features() {
+    namespace feature = lsw::linkproto::feature;
+    const nlohmann::json names = lsw::agent::system::AgentFeatures::names();
+    check(names.is_array(), "features: a list");
+    for (const char* name : {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects}) {
+        check(std::count(names.begin(), names.end(), nlohmann::json(name)) == 1,
+              "features: each implemented feature is listed once");
+    }
 }
 
 void test_host_link_plan() {
@@ -906,6 +981,9 @@ int main() {
     test_document_command();
     test_task_window();
     test_window_announcements();
+    test_pixel_rect();
+    test_window_move();
+    test_agent_features();
     test_host_link_plan();
     std::printf("agent logic: %d checks passed\n", g_checks);
     return 0;

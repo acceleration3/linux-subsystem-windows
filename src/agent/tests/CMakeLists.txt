@@ -19,6 +19,9 @@ add_executable(lsw_agent_logic_test
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/apps/window_announcements.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/discovered_window.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/task_window.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/pixel_rect.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/win/window_move.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/system/agent_features.cpp
 )
 
 target_include_directories(lsw_agent_logic_test

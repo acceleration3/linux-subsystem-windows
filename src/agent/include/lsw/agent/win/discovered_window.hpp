@@ -15,8 +15,11 @@ struct DiscoveredWindow {
     int client_h;
     int screen_x;
     int screen_y;
+    int client_x;
+    int client_y;
     bool minimized;
     bool maximized;
+    bool foreground;
     bool has_caption;
     bool task_window;
     bool on_screen;

@@ -2,6 +2,7 @@
 
 #include "lsw/agent/core/paths.hpp"
 #include "lsw/agent/log.hpp"
+#include "lsw/agent/system/agent_features.hpp"
 
 #include "lsw_build_stamp.h"
 
@@ -148,6 +149,7 @@ nlohmann::json Info::collect() {
     j["disk_total"] = static_cast<std::uint64_t>(disk_total.QuadPart);
     j["disk_avail"] = static_cast<std::uint64_t>(disk_free.QuadPart);
     j["agent_version"] = LSW_BUILD_STAMP;
+    j["features"] = AgentFeatures::names();
     const auto release = read_json_file(core::Paths::release_file());
     j["release"] = release.is_object() && release.value("release", nlohmann::json{}).is_string()
                        ? release["release"].get<std::string>()

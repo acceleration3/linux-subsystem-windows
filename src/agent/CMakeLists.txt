@@ -93,6 +93,9 @@ set(_lsw_agent_rpc_sources
 set(_lsw_agent_win_sources
     src/win/mirror_process.cpp
     src/win/window.cpp
+    src/win/window_move.cpp
+    src/win/pixel_rect.cpp
+    src/win/foreground.cpp
     src/win/discovered_window.cpp
     src/win/task_window.cpp
     src/win/window_watcher.cpp
@@ -201,6 +204,7 @@ set(_lsw_agent_console_sources
 )
 set(_lsw_agent_system_sources
     src/system/info.cpp
+    src/system/agent_features.cpp
     src/system/volume_grower.cpp
     src/system/scale_steps.cpp
     src/system/display_request.cpp
