@@ -17,6 +17,7 @@
 #include "lsw/agent/util/base64.hpp"
 #include "lsw/agent/util/wide_string.hpp"
 #include "lsw/agent/win/discovered_window.hpp"
+#include "lsw/agent/win/key_strokes.hpp"
 #include "lsw/agent/win/pixel_rect.hpp"
 #include "lsw/agent/win/task_window.hpp"
 #include "lsw/agent/win/window_move.hpp"
@@ -850,11 +851,47 @@ void test_window_move() {
           "window move: a window without invisible borders is placed as asked");
 }
 
+void test_key_strokes() {
+    using lsw::agent::win::KeyStrokes;
+    using Characters = std::vector<KeyStrokes::Character>;
+    const auto unit = [](std::uint16_t value) {
+        return KeyStrokes::Character{{0, value, false}, {0, value, true}};
+    };
+    const auto key = [](std::uint16_t virtual_key) {
+        return KeyStrokes::Character{{virtual_key, 0, false}, {virtual_key, 0, true}};
+    };
+    check(KeyStrokes::of("Hi") == Characters{unit('H'), unit('i')},
+          "key strokes: a character is a press and a release of its UTF-16 unit");
+    check(KeyStrokes::of("\xc3\xa9\xe2\x82\xac") == Characters{unit(0xE9), unit(0x20AC)},
+          "key strokes: two- and three-byte UTF-8 are one unit each");
+    check(KeyStrokes::of("\xf0\x9f\x98\x80!") ==
+              Characters{
+                  {{0, 0xD83D, false}, {0, 0xD83D, true}, {0, 0xDE00, false}, {0, 0xDE00, true}},
+                  unit('!')},
+          "key strokes: a character past the BMP is one character of its surrogate pair, high "
+          "half first");
+    check(KeyStrokes::of("a\nb\r\nc\rd") ==
+              Characters{unit('a'), key(KeyStrokes::kReturn), unit('b'), key(KeyStrokes::kReturn),
+                         unit('c'), key(KeyStrokes::kReturn), unit('d')},
+          "key strokes: a line break of any kind is one Return");
+    check(KeyStrokes::of("\t") == Characters{key(KeyStrokes::kTab)}, "key strokes: a tab is Tab");
+    check(KeyStrokes::of(std::string{'\xff', 'a'}) == Characters{unit(0xFFFD), unit('a')},
+          "key strokes: a byte that is not UTF-8 is U+FFFD, and typing goes on");
+    check(KeyStrokes::of("\xe2\x82") == Characters{unit(0xFFFD), unit(0xFFFD)},
+          "key strokes: a cut-off sequence is U+FFFD for each byte");
+    check(KeyStrokes::of("\xc0\xaf") == Characters{unit(0xFFFD), unit(0xFFFD)} &&
+              KeyStrokes::of("\xed\xa0\x80") ==
+                  Characters{unit(0xFFFD), unit(0xFFFD), unit(0xFFFD)},
+          "key strokes: overlong forms and encoded surrogates are not characters");
+    check(KeyStrokes::of("").empty(), "key strokes: no text, no keys");
+}
+
 void test_agent_features() {
     namespace feature = lsw::linkproto::feature;
     const nlohmann::json names = lsw::agent::system::AgentFeatures::names();
     check(names.is_array(), "features: a list");
-    for (const char* name : {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects}) {
+    for (const char* name :
+         {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects, feature::kTypeText}) {
         check(std::count(names.begin(), names.end(), nlohmann::json(name)) == 1,
               "features: each implemented feature is listed once");
     }
@@ -983,6 +1020,7 @@ int main() {
     test_window_announcements();
     test_pixel_rect();
     test_window_move();
+    test_key_strokes();
     test_agent_features();
     test_host_link_plan();
     std::printf("agent logic: %d checks passed\n", g_checks);

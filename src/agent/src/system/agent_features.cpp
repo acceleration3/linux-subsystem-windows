@@ -5,8 +5,9 @@
 namespace lsw::agent::system {
 
 nlohmann::json AgentFeatures::names() {
-    return nlohmann::json::array({linkproto::feature::kWindowFocus, linkproto::feature::kWindowMove,
-                                  linkproto::feature::kWindowRects});
+    namespace feature = linkproto::feature;
+    return nlohmann::json::array(
+        {feature::kWindowFocus, feature::kWindowMove, feature::kWindowRects, feature::kTypeText});
 }
 
 }  // namespace lsw::agent::system

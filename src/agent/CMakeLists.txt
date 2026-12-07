@@ -62,6 +62,7 @@ set(_lsw_agent_rpc_sources
     src/rpc/handlers/window/list_windows.cpp
     src/rpc/handlers/window/close_window.cpp
     src/rpc/handlers/window/window_command.cpp
+    src/rpc/handlers/window/type_text.cpp
     src/rpc/handlers/install/download_install.cpp
     src/rpc/handlers/install/download_extract.cpp
     src/rpc/handlers/install/run_script.cpp
@@ -96,6 +97,9 @@ set(_lsw_agent_win_sources
     src/win/window_move.cpp
     src/win/pixel_rect.cpp
     src/win/foreground.cpp
+    src/win/key_strokes.cpp
+    src/win/keyboard.cpp
+    src/win/input_desktop.cpp
     src/win/discovered_window.cpp
     src/win/task_window.cpp
     src/win/window_watcher.cpp
