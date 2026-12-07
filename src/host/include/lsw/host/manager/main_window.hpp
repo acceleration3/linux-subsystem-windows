@@ -82,7 +82,7 @@ private:
     void start_guest();
     void follow_agent_for_desktop(bool online);
     void follow_boot_screen();
-    void refresh_boot_button();
+    void refresh_desktop_button();
     void setup_tray();
     void setup_exit();
     void show_app_error(const services::AppErrorReport& report);
@@ -111,7 +111,6 @@ private:
     QPushButton* pop_out_button_ = nullptr;
     QHBoxLayout* package_actions_ = nullptr;
     QPushButton* desktop_button_ = nullptr;
-    QPushButton* boot_button_ = nullptr;
     BootScreen* boot_screen_ = nullptr;
     QPushButton* run_on_vm_button_ = nullptr;
     QPointer<RunOnVmDialog> run_on_vm_dialog_;

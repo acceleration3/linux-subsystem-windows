@@ -149,7 +149,6 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
         return button;
     };
     desktop_button_ = bar_action(QStringLiteral("Open desktop"));
-    boot_button_ = bar_action(QStringLiteral("Boot screen"));
     run_on_vm_button_ = bar_action(QStringLiteral("Run on VM…"));
     clear_button_ = bar_action(QStringLiteral("Clear"));
     windows_files_button_ = bar_action(QStringLiteral("Open Windows files"));
@@ -158,8 +157,13 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
     package_actions_ = bar_layout;
 
     connect(pop_out_button_, &QPushButton::clicked, this, [this] { pop_out(rail_->current()); });
-    connect(desktop_button_, &QPushButton::clicked, this, &MainWindow::open_desktop);
-    connect(boot_button_, &QPushButton::clicked, this, [this] { boot_screen_->show(); });
+    connect(desktop_button_, &QPushButton::clicked, this, [this] {
+        if (!overview_->is_agent_online() && boot_screen_ != nullptr && boot_screen_->available()) {
+            boot_screen_->show();
+        } else {
+            open_desktop();
+        }
+    });
     connect(run_on_vm_button_, &QPushButton::clicked, this, [this] {
         if (!run_on_vm_dialog_) {
             run_on_vm_dialog_ = new RunOnVmDialog(services_.rpc(), services_.app_launcher(), this);
@@ -523,10 +527,7 @@ void MainWindow::follow_agent_for_desktop(bool online) {
         online ? QStringLiteral("Copy a local Windows program or installer to the VM and run it")
                : QStringLiteral("Needs Windows running: the agent is offline"));
     if (run_on_vm_dialog_) run_on_vm_dialog_->set_agent_online(online);
-    desktop_button_->setEnabled(online);
-    desktop_button_->setToolTip(
-        online ? QStringLiteral("The guest's whole screen in a window of its own")
-               : QStringLiteral("Needs Windows running: the agent is offline"));
+    refresh_desktop_button();
 }
 
 void MainWindow::follow_boot_screen() {
@@ -549,28 +550,31 @@ void MainWindow::follow_boot_screen() {
     connect(&services_.mirrors(), &mirror::GuestMirrors::desktop_failed, boot_screen_, &BootScreen::desktop_failed);
     connect(overview_, &VmDetailPanel::running_changed, boot_screen_, [this](bool running) {
         boot_screen_->vm_running(running);
-        refresh_boot_button();
+        refresh_desktop_button();
     });
     connect(overview_, &VmDetailPanel::agent_online_changed, boot_screen_, [this](bool online) {
         boot_screen_->agent_online(online);
-        refresh_boot_button();
+        refresh_desktop_button();
     });
-    connect(boot_screen_, &BootScreen::shown, this, &MainWindow::refresh_boot_button);
-    connect(boot_screen_, &BootScreen::closed, this, &MainWindow::refresh_boot_button);
+    connect(boot_screen_, &BootScreen::shown, this, &MainWindow::refresh_desktop_button);
+    connect(boot_screen_, &BootScreen::closed, this, &MainWindow::refresh_desktop_button);
+    connect(boot_screen_, &BootScreen::availability_changed, this, &MainWindow::refresh_desktop_button);
     boot_screen_->begin(overview_->is_running(), overview_->is_agent_online());
-    refresh_boot_button();
+    refresh_desktop_button();
 }
 
-void MainWindow::refresh_boot_button() {
-    const bool available = boot_screen_->available();
-    boot_button_->setEnabled(available);
-    boot_button_->setToolTip(
-        available ? QStringLiteral("The guest's firmware and boot screens: the boot menu, firmware setup, Windows' "
-                                   "startup, update and recovery screens")
-        : overview_->is_running()
-            ? QStringLiteral("This VM has no boot screen: it comes with a guest agent that keeps Windows from "
-                             "using it as a second monitor, from the start after that")
-            : QStringLiteral("Needs the VM running"));
+void MainWindow::refresh_desktop_button() {
+    const bool online = overview_->is_agent_online();
+    const bool booting = !online && boot_screen_ != nullptr && boot_screen_->available();
+    overview_->show_boot_screen(booting ? boot_screen_->socket() : QString());
+    desktop_button_->setText(booting ? QStringLiteral("Open boot screen") : QStringLiteral("Open desktop"));
+    desktop_button_->setEnabled(online || booting);
+    desktop_button_->setToolTip(
+        online    ? QStringLiteral("The guest's whole screen in a window of its own")
+        : booting ? QStringLiteral("The guest's screen while Windows starts: the firmware, the boot menu, Windows' "
+                                   "startup, update and recovery screens. The desktop takes its place once Windows "
+                                   "is up")
+                  : QStringLiteral("Needs Windows running: the agent is offline"));
 }
 
 void MainWindow::start_guest() {
@@ -644,7 +648,6 @@ void MainWindow::show_page(NavRail::Page page) {
     content_detail_->setText(page_detail(page));
     pop_out_button_->setVisible(page == NavRail::Page::Console || page == NavRail::Page::Log);
     desktop_button_->setVisible(page == NavRail::Page::Overview || page == NavRail::Page::Display);
-    boot_button_->setVisible(page == NavRail::Page::Overview || page == NavRail::Page::Display);
     run_on_vm_button_->setVisible(page == NavRail::Page::Overview);
     clear_button_->setVisible(page == NavRail::Page::Log || page == NavRail::Page::Console);
     clear_button_->setText(page == NavRail::Page::Log ? QStringLiteral("Clear all logs")

@@ -37,12 +37,15 @@ public:
     void desktop_ready();
     void desktop_failed(const QString& reason);
 
-    // opens it now, whatever the setting (the Boot screen button)
+    // opens it now, whatever the setting (Open desktop while Windows starts)
     void show();
     void close();
 
     [[nodiscard]] bool showing() const { return !window_.isNull(); }
+    // the VM runs and has a boot screen
     [[nodiscard]] bool available() const;
+    // its VNC socket, empty when it is not available
+    [[nodiscard]] QString socket() const;
     [[nodiscard]] bool awaiting_desktop() const { return awaiting_desktop_; }
 
     static constexpr int kSocketPollMs = 250;
@@ -53,9 +56,12 @@ public:
 Q_SIGNALS:
     void shown();
     void closed();
+    // the boot screen came or went: the VM started or stopped, or Windows came up or went away
+    void availability_changed();
 
 private:
     void open_window(bool hand_over_when_up);
+    void look_for_socket();
     void hand_over();
 
     QString title_;

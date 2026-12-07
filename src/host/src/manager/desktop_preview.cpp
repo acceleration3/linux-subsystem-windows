@@ -4,6 +4,7 @@
 #include "lsw/host/link/agent_rpc_client.hpp"
 #include "lsw/host/ui/play_badge.hpp"
 #include "lsw/host/ui/theme.hpp"
+#include "lsw/host/ui/vnc_view.hpp"
 #include "lsw/linkproto/commands.hpp"
 
 #include <QEnterEvent>
@@ -41,6 +42,7 @@ constexpr int kStartTimeoutMs = 60000;
 
 const QString kPaused = QStringLiteral("WGC, paused");
 const QString kNoAgent = QStringLiteral("WGC, waiting for guest agent");
+const QString kBoot = QStringLiteral("Boot screen");
 
 QRect fit(QSize size, const QRect& area) {
     const QSize target = size.scaled(area.size(), Qt::KeepAspectRatio);
@@ -96,8 +98,11 @@ private:
 };
 
 DesktopPreview::DesktopPreview(link::AgentRpcClient& rpc, QWidget* parent)
-    : QWidget(parent), rpc_(rpc), surface_(new Surface(*this)), tag_(new QLabel(this)) {
+    : QWidget(parent), rpc_(rpc), surface_(new Surface(*this)), tag_(new QLabel(this)),
+      boot_(new ui::VncView(this)) {
     setObjectName(QStringLiteral("DesktopPreview"));
+    boot_->setMinimumHeight(0);
+    boot_->hide();
     tag_->setObjectName(QStringLiteral("ScreenTag"));
     tag_->setAttribute(Qt::WA_TransparentForMouseEvents);
     note(kNoAgent);
@@ -109,13 +114,30 @@ DesktopPreview::~DesktopPreview() {
 
 void DesktopPreview::note(const QString& status) {
     status_ = status;
-    tag_->setText(status);
+    tag_->setText(boot_socket_.isEmpty() ? status : kBoot);
     tag_->adjustSize();
     surface_->setCursor(available_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
     surface_->update();
 }
 
+void DesktopPreview::show_boot_screen(const QString& socket) {
+    if (socket == boot_socket_) {
+        return;
+    }
+    boot_socket_ = socket;
+    if (socket.isEmpty()) {
+        boot_->clear();
+        boot_->hide();
+    } else {
+        boot_->connect_to_socket(socket);
+        lay_out();
+        boot_->show();
+    }
+    note(status_);
+}
+
 void DesktopPreview::clear(const QString& why) {
+    show_boot_screen({});
     available_ = false;
     failed_ = false;
     frozen_ = {};
@@ -180,6 +202,8 @@ void DesktopPreview::resizeEvent(QResizeEvent* event) {
 void DesktopPreview::lay_out() {
     surface_->setGeometry(rect());
     surface_->raise();
+    boot_->setGeometry(rect());
+    boot_->raise();
     tag_->move(kTagInset, kTagInset);
     tag_->raise();
 }

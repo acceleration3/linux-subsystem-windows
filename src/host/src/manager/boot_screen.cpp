@@ -30,7 +30,10 @@ BootScreen::BootScreen(QString title, Hooks hooks, QObject* parent)
             socket_poll_.stop();
         } else if (available()) {
             socket_poll_.stop();
-            open_window(true);
+            Q_EMIT availability_changed();
+            if (hooks_.automatic()) {
+                open_window(true);
+            }
         } else if (socket_waited_ms_ >= kSocketWaitMs) {
             socket_poll_.stop();
             LSW_DEBUG("boot screen: the VM has no boot screen socket; nothing to show");
@@ -39,10 +42,9 @@ BootScreen::BootScreen(QString title, Hooks hooks, QObject* parent)
     restart_grace_.setSingleShot(true);
     restart_grace_.setInterval(kRestartGraceMs);
     connect(&restart_grace_, &QTimer::timeout, this, [this] {
-        if (running_ && !online_ && hooks_.automatic()) {
-            LSW_INFO("boot screen: the guest agent went away while the VM runs; showing the boot screen");
-            socket_waited_ms_ = 0;
-            socket_poll_.start();
+        if (running_ && !online_) {
+            LSW_INFO("boot screen: the guest agent went away while the VM runs; Windows is restarting");
+            look_for_socket();
         }
     });
     desktop_wait_.setSingleShot(true);
@@ -64,12 +66,24 @@ BootScreen::~BootScreen() {
 
 bool BootScreen::available() const { return running_ && is_socket(hooks_.socket()); }
 
+QString BootScreen::socket() const {
+    if (!running_) {
+        return {};
+    }
+    const QString path = hooks_.socket();
+    return is_socket(path) ? path : QString();
+}
+
+void BootScreen::look_for_socket() {
+    socket_waited_ms_ = 0;
+    socket_poll_.start();
+}
+
 void BootScreen::begin(bool running, bool online) {
     running_ = running;
     online_ = online;
-    if (running_ && !online_ && hooks_.automatic()) {
-        socket_waited_ms_ = 0;
-        socket_poll_.start();
+    if (running_ && !online_) {
+        look_for_socket();
     }
 }
 
@@ -83,11 +97,11 @@ void BootScreen::vm_running(bool running) {
         socket_poll_.stop();
         restart_grace_.stop();
         close();
+        Q_EMIT availability_changed();
         return;
     }
-    if (!online_ && hooks_.automatic()) {
-        socket_waited_ms_ = 0;
-        socket_poll_.start();
+    if (!online_) {
+        look_for_socket();
     }
 }
 
@@ -104,6 +118,7 @@ void BootScreen::agent_online(bool online) {
     }
     restart_grace_.stop();
     socket_poll_.stop();
+    Q_EMIT availability_changed();
     if (showing()) {
         hand_over();
     }
@@ -168,6 +183,7 @@ void BootScreen::open_window(bool hand_over_when_up) {
     view->set_interactive(true);
     layout->addWidget(view);
     connect(window, &QObject::destroyed, this, [this] {
+        LSW_INFO("boot screen: the window closed");
         awaiting_desktop_ = false;
         desktop_wait_.stop();
         Q_EMIT closed();

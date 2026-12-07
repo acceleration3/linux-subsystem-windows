@@ -129,13 +129,20 @@ int main(int argc, char** argv) {
         guest.socket = path;
         guest.automatic = false;
         BootScreen boot(QStringLiteral("lsw boot screen"), guest.hooks());
+        int changes = 0;
+        QObject::connect(&boot, &BootScreen::availability_changed, [&] { ++changes; });
         boot.begin(false, false);
         boot.vm_running(true);
         settle(BootScreen::kSocketPollMs * 3);
         check(!boot.showing(), "with the setting off it does not open by itself");
-        check(boot.available(), "but the button can open it");
+        check(boot.available() && boot.socket() == path && changes == 1,
+              "but it is found and said once, so the preview shows it and Open desktop becomes Open boot screen");
         boot.show();
-        check(boot.showing() && guest.desktops_opened == 0, "the button opens it");
+        check(boot.showing() && guest.desktops_opened == 0, "Open boot screen opens it");
+        boot.agent_online(true);
+        check(changes == 2, "Windows coming up says it again, so the preview and the button go back to the desktop");
+        boot.vm_running(false);
+        check(changes == 3 && boot.socket().isEmpty(), "and so does the VM stopping");
     }
 
     {

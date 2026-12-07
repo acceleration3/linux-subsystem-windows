@@ -25,6 +25,8 @@ public:
 
 public Q_SLOTS:
     bool start_guest();
+    // the guest's boot screen in the preview while Windows starts; empty goes back to the desktop
+    void show_boot_screen(const QString& socket);
     void stop_guest();
 
 Q_SIGNALS:

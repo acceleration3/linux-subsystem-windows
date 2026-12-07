@@ -74,6 +74,10 @@ VmDetailPanel::VmDetailPanel(services::HostServices& services, QWidget* parent)
     connect(&services_.status(), &services::StatusHub::changed, this, &VmDetailPanel::on_status);
 }
 
+void VmDetailPanel::show_boot_screen(const QString& socket) {
+    preview_->show_boot_screen(socket);
+}
+
 void VmDetailPanel::follow_preview(bool running) {
     if (uuid_.isNull() || !running) {
         preview_->clear(uuid_.isNull() ? QStringLiteral("WGC, no guest")

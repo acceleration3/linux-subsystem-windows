@@ -282,7 +282,7 @@ void DisplayPage::build_boot_screen() {
         QStringLiteral("Boot screen"),
         QStringLiteral("Before Windows' display driver starts, the guest draws on a simple boot screen: the "
                        "firmware's logo and setup, the Windows boot manager, startup, update and recovery "
-                       "screens. Open it any time the VM runs with Boot screen."));
+                       "screens. While Windows starts the preview shows it, and Open desktop opens it as Open boot screen."));
     panel.body->addWidget(toggle_line(
         controls_->toggle(K::kBootScreen), QStringLiteral("Show the boot screen when Windows starts"),
         QStringLiteral("A window with the boot screen opens when the VM starts or Windows restarts, and the "

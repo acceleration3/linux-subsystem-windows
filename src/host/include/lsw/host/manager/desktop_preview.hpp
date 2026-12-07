@@ -11,6 +11,10 @@ namespace lsw::host::link {
 class AgentRpcClient;
 }
 
+namespace lsw::host::ui {
+class VncView;
+}
+
 namespace lsw::host::manager {
 class DesktopPreview : public QWidget {
     Q_OBJECT
@@ -21,6 +25,8 @@ public:
     void set_available(bool available);
     void set_paused(bool paused);
     void clear(const QString& why);
+    // the guest's boot screen in place of the desktop while Windows starts; an empty socket goes back
+    void show_boot_screen(const QString& socket);
 
     [[nodiscard]] bool is_paused() const noexcept { return paused_; }
 
@@ -50,6 +56,8 @@ private:
     link::AgentRpcClient& rpc_;
     Surface* surface_;
     QLabel* tag_;
+    ui::VncView* boot_;
+    QString boot_socket_;
     QPointer<Session> session_;
     QImage frozen_;
     QString status_;
