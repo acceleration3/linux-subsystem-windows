@@ -1,15 +1,12 @@
 import argparse
 import json
 import pathlib
-import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "external" / "accel-virt" / "tools" / "mcp"))
 import smoke_baseline as sb  # noqa: E402
-
-KERNEL_EVENTS = re.compile(
-    r"amdgpu.*(fault|timeout|reset)|\bxid\b|NVRM: Xid|i915.*(hang|reset|fence)|gpu hang|fence expiration|ring .* timeout",
-    re.IGNORECASE)
+from mcp_server import GPU_EVENTS as KERNEL_EVENTS  # noqa: E402
 PASSING = ("ok", "skip")
 
 
