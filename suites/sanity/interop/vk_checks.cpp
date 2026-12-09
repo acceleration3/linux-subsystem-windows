@@ -8,6 +8,7 @@
 #include "support/child_runs.hpp"
 #include "support/cl_interop.hpp"
 #include "support/d3d11_device.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/d3d11_tools.hpp"
 #include "support/d3d12_rig.hpp"
 #include "support/d3d12_tools.hpp"
@@ -139,7 +140,7 @@ Outcome VkChecks::import_d3d11_texture(Context& context) {
         bool fenced = false;
         if (rig.timeline && rig.enabled_has(vkw::kExternalSemaphoreWin32) && device5 && context4 &&
             (VulkanInterop::semaphore_features(rig, VulkanInterop::kD3d12Fence, true) & VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT) != 0 &&
-            SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_SHARED, __uuidof(ID3D11Fence), fence.put_void())) && SUCCEEDED(fence->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle))) {
+            SUCCEEDED(device5->CreateFence(0, D3d11FenceFlags::kShared, __uuidof(ID3D11Fence), fence.put_void())) && SUCCEEDED(fence->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle))) {
             if (VulkanInterop::make_semaphore(rig, semaphore, true, 0) == VK_SUCCESS) {
                 const VkResult imported = VulkanInterop::import_semaphore(rig, semaphore.get(), VulkanInterop::kD3d12Fence, fence_handle);
                 fenced = imported == VK_SUCCESS;

@@ -1,4 +1,5 @@
 #include "render/d3d11/draw2d.hpp"
+#include "support/d3d11_fence_flags.hpp"
 
 #include <thread>
 
@@ -233,7 +234,7 @@ const Add kFence(spec("ctx", "fence_signal_wait_between_passes").variant(1).tole
     Com<ID3D11DeviceContext4> ctx4(raw4);
     if (!dev5 || !ctx4) return r.fail("ID3D11Device5 is unavailable");
     Com<ID3D11Fence> fence;
-    if (!r.ok(dev5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), fence.put_void()), "CreateFence")) return false;
+    if (!r.ok(dev5->CreateFence(0, D3d11FenceFlags::kNone, __uuidof(ID3D11Fence), fence.put_void()), "CreateFence")) return false;
     Scene3d s;
     if (!s.make(r)) return false;
     s.clear(r);

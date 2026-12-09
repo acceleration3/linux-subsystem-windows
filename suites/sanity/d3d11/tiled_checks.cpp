@@ -2,6 +2,7 @@
 
 #include "sanity/d3d11/kit.hpp"
 #include "support/api_policy.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/d3d12_device.hpp"
 #include "support/dyn_library.hpp"
 #include "support/pattern.hpp"
@@ -323,7 +324,7 @@ Outcome TiledChecks::d3d11_2_3_4(Context& context) {
     }
     if (d5) {
         Com<ID3D11Fence> fence;
-        const HRESULT created = d5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), fence.put_void());
+        const HRESULT created = d5->CreateFence(0, D3d11FenceFlags::kNone, __uuidof(ID3D11Fence), fence.put_void());
         Com<ID3D11DeviceContext4> c4 = Kit::query<ID3D11DeviceContext4>(device.context);
         if (SUCCEEDED(created) && c4) {
             c4->Signal(fence.get(), 5);

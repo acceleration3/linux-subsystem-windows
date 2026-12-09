@@ -3,6 +3,7 @@
 #include "core/child_mode.hpp"
 #include "sanity/d3d11/kit.hpp"
 #include "support/child_runs.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/unorm_expect.hpp"
 
 #include <thread>
@@ -306,10 +307,10 @@ Outcome ShareChecks::fence(Context& context) {
     }
     Problems problems;
     Com<ID3D11Fence> fence;
-    const HRESULT created = device_a->CreateFence(0, D3D11_FENCE_FLAG_SHARED, __uuidof(ID3D11Fence), fence.put_void());
+    const HRESULT created = device_a->CreateFence(0, D3d11FenceFlags::kShared, __uuidof(ID3D11Fence), fence.put_void());
     if (FAILED(created)) {
         Com<ID3D11Fence> plain;
-        const HRESULT local = device_a->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), plain.put_void());
+        const HRESULT local = device_a->CreateFence(0, D3d11FenceFlags::kNone, __uuidof(ID3D11Fence), plain.put_void());
         context.note("shared fences are unsupported: CreateFence(SHARED) returned " + D3d11Tools::hr(created) + ", CreateFence(NONE) returned " + D3d11Tools::hr(local));
         if (FAILED(local) && local != created) {
             problems.add("the unsupported answer is inconsistent: shared " + D3d11Tools::hr(created) + ", plain " + D3d11Tools::hr(local));

@@ -5,6 +5,7 @@
 #include "support/api_policy.hpp"
 #include "support/child_runs.hpp"
 #include "support/d3d11_device.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/d3d11_tools.hpp"
 #include "support/d3d12_rig.hpp"
 #include "support/d3d12_tools.hpp"
@@ -192,7 +193,7 @@ Outcome sharing(Context& context, const char* id, bool sibling) {
     HANDLE texture_handle = nullptr;
     HANDLE fence_handle = nullptr;
     if (!texture || !resource || FAILED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, Text::wide(stem).c_str(), &texture_handle)) ||
-        FAILED(device5->CreateFence(0, D3D11_FENCE_FLAG_SHARED, __uuidof(ID3D11Fence), fence.put_void())) || FAILED(fence->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle))) {
+        FAILED(device5->CreateFence(0, D3d11FenceFlags::kShared, __uuidof(ID3D11Fence), fence.put_void())) || FAILED(fence->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle))) {
         return Outcome::fail("the shared texture or the shared fence cannot be created");
     }
     ChildRunOptions options;

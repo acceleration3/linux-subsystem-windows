@@ -5,6 +5,7 @@
 #include "support/api_policy.hpp"
 #include "support/child_runs.hpp"
 #include "support/d3d11_device.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/d3d11_frame_draw.hpp"
 #include "support/d3d11_tools.hpp"
 #include "support/d3d12_rig.hpp"
@@ -315,7 +316,7 @@ Outcome D3dChecks::shared_fence_ordering(Context& context) {
             Com<IDXGIResource1> resource = Kit::query<IDXGIResource1>(ta.get());
             HANDLE texture_handle = nullptr;
             Com<ID3D11Texture2D> tb;
-            if (FAILED(a5->CreateFence(0, D3D11_FENCE_FLAG_SHARED, __uuidof(ID3D11Fence), fa.put_void())) || FAILED(fa->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle)) ||
+            if (FAILED(a5->CreateFence(0, D3d11FenceFlags::kShared, __uuidof(ID3D11Fence), fa.put_void())) || FAILED(fa->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &fence_handle)) ||
                 FAILED(b5->OpenSharedFence(fence_handle, __uuidof(ID3D11Fence), fb.put_void())) || !ta || !resource ||
                 FAILED(resource->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &texture_handle)) || FAILED(b1->OpenSharedResource1(texture_handle, __uuidof(ID3D11Texture2D), tb.put_void()))) {
                 problems.add("D3D11 to D3D11: the shared fence or texture cannot be set up");

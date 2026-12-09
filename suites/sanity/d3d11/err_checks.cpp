@@ -1,6 +1,7 @@
 #include "sanity/d3d11/err_checks.hpp"
 
 #include "sanity/d3d11/kit.hpp"
+#include "support/d3d11_fence_flags.hpp"
 #include "support/leak_loop.hpp"
 #include "support/oracle_rig.hpp"
 
@@ -108,7 +109,7 @@ Outcome ErrChecks::device_removed(Context& context) {
     Com<ID3D11Fence> removal_fence;
     Com<ID3D11Device5> device5 = Kit::query<ID3D11Device5>(device.device);
     HANDLE removal_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (device5 && SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), removal_fence.put_void()))) {
+    if (device5 && SUCCEEDED(device5->CreateFence(0, D3d11FenceFlags::kNone, __uuidof(ID3D11Fence), removal_fence.put_void()))) {
         removal_fence->SetEventOnCompletion(UINT64_MAX, removal_event);
     }
     Com<ID3D11ComputeShader> hang = D3d11Tools::cs(device,
