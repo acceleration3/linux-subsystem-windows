@@ -591,6 +591,54 @@ function Driver-Staged([string] $Name, [string] $Version) {
     return $false
 }
 
+function Staged-Packages([string] $Name, [string] $Except) {
+    $published = @()
+    $text = (& pnputil.exe /enum-drivers 2>&1) -join "`n"
+    foreach ($block in ($text -split "`n\s*`n")) {
+        if ($block -notmatch ('(?im):\s*' + [regex]::Escape($Name) + '\s*$')) { continue }
+        if ($block -match ('(?m)\s' + [regex]::Escape($Except) + '\s*$')) { continue }
+        if ($block -match '(?im):\s*(oem\d+\.inf)\s*$') { $published += $Matches[1] }
+    }
+    return $published
+}
+
+$TestSigningSubject = 'CN=accel-virt test signing'
+
+function Test-Signing-Certificate {
+    $now = Get-Date
+    $certificate = Get-ChildItem Cert:\LocalMachine\My |
+        Where-Object { $_.Subject -eq $TestSigningSubject -and $_.HasPrivateKey -and $_.NotAfter -gt $now } |
+        Select-Object -First 1
+    if (-not $certificate) {
+        $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $TestSigningSubject `
+            -CertStoreLocation Cert:\LocalMachine\My -NotBefore $now.AddDays(-2) -NotAfter $now.AddYears(10)
+    }
+    foreach ($name in 'Root', 'TrustedPublisher') {
+        $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($name, 'LocalMachine')
+        $store.Open('ReadWrite')
+        try { $store.Add($certificate) } finally { $store.Close() }
+    }
+    return $certificate
+}
+
+function Enable-TestSigning {
+    if ((& bcdedit.exe /enum '{current}') -match 'testsigning\s+Yes') { return $false }
+    $rc = Run-Native 'bcdedit testsigning' 'bcdedit.exe' @('/set', 'testsigning', 'on')
+    if ($rc -ne 0) { throw ('bcdedit /set testsigning on exited ' + $rc) }
+    return $true
+}
+
+function Sign-Balloon([string] $Package) {
+    $certificate = Test-Signing-Certificate
+    $catalog = Join-Path $Package 'Balloon.cat'
+    Remove-Item -LiteralPath $catalog -Force -ErrorAction SilentlyContinue
+    $signed = Set-AuthenticodeSignature -FilePath (Join-Path $Package 'balloon.sys') -Certificate $certificate -HashAlgorithm SHA256
+    if ($signed.Status -ne 'Valid') { throw ('signing balloon.sys left it ' + $signed.Status) }
+    New-FileCatalog -Path $Package -CatalogFilePath $catalog -CatalogVersion 2.0 | Out-Null
+    $signed = Set-AuthenticodeSignature -FilePath $catalog -Certificate $certificate -HashAlgorithm SHA256
+    if ($signed.Status -ne 'Valid') { throw ('signing Balloon.cat left it ' + $signed.Status) }
+}
+
 function Step-Network {
     $dir = $Root + '\network'
     $current = Tree-Is-Current $dir
@@ -633,8 +681,25 @@ function Step-Balloon {
     }
     $version = Inf-Version $inf
     if (-not (Driver-Staged 'balloon.inf' $version) -or $Force) {
+        $ok = @(0, 259, 3010, 1641)
+        $signature = (Get-AuthenticodeSignature -LiteralPath (Join-Path $dir 'balloon.sys')).Status
+        if ($signature -eq 'NotSigned') {
+            $package = $Root + '\balloon-signed'
+            Mirror-Tree $dir $package
+            Sign-Balloon $package
+            $inf = Join-Path $package 'balloon.inf'
+            $rc = Run-Native 'pnputil balloon (stage)' 'pnputil.exe' @('/add-driver', $inf)
+            if ($ok -notcontains $rc) { throw ('pnputil /add-driver balloon.inf exited ' + $rc) }
+            if (-not (Driver-Staged 'balloon.inf' $version)) { throw ('balloon ' + $version + ' is not in the driver store after pnputil') }
+            foreach ($other in (Staged-Packages 'balloon.inf' $version)) {
+                L ('removing balloon package ' + $other + ': its signature outranks the one made here, and its driver gives Windows all lent memory back as it stops')
+                $rc = Run-Native ('pnputil delete ' + $other) 'pnputil.exe' @('/delete-driver', $other, '/uninstall', '/force')
+                if ($ok -notcontains $rc) { throw ('pnputil /delete-driver ' + $other + ' exited ' + $rc) }
+            }
+            if (Enable-TestSigning) { Need-Restart 'test signing was just turned on for the balloon driver' }
+        }
         $rc = Run-Native 'pnputil balloon' 'pnputil.exe' @('/add-driver', $inf, '/install')
-        if ($rc -ne 0 -and $rc -ne 259 -and $rc -ne 3010 -and $rc -ne 1641) { throw ('pnputil /add-driver balloon.inf exited ' + $rc) }
+        if ($ok -notcontains $rc) { throw ('pnputil /add-driver balloon.inf exited ' + $rc) }
         if (-not (Driver-Staged 'balloon.inf' $version)) { throw ('balloon ' + $version + ' is not in the driver store after pnputil') }
     }
     $exe = Join-Path $dir 'blnsvr.exe'

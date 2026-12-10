@@ -48,12 +48,21 @@ set(LSW_VIRTIO_NET_FILES
     "FILE_netkvm_w11_amd64.cat=netkvm.cat=b4c5c6c70df75777b1e5a44df8fa67bf0f2a85c016cf93f3113c0b3ab01ebc90"
     "FILE_netkvm_netkvmp_w11_amd64=netkvmp.exe=d0188e6abc35693776930a757c377067b3738d049a51ec317dbfe5214f5fef74")
 set(LSW_GUEST_NETWORK_DIR "${CMAKE_BINARY_DIR}/guest-network")
+# The balloon driver is built from the virtio-win source with src/guest/balloon/lsw.patch, not taken from
+# the installer: the stock driver empties the balloon when Windows shuts down, which takes about ten
+# seconds per GiB lent and makes the host supply all of that memory again. The installer still gives the
+# INF and the service; the driver is left unsigned and lsw-guest-update.ps1 signs it in the guest.
 set(LSW_VIRTIO_BALLOON_FILES
     "FILE_balloon_w11_amd64.inf=balloon.inf=b06919cf19339e6a4a03331117019f3657250ed6bf8c30a26b981eeb187a0100"
-    "FILE_balloon_w11_amd64.sys=balloon.sys=28a8be0505a5a058a83a65cec8ef755d5065ee2a4ed2d92f4e1abf4a26298f3a"
-    "FILE_balloon_w11_amd64.cat=balloon.cat=acbcdaac730ac6735320674817d3b0b0634c7e6a38c66d135e881c7060de256e"
     "FILE_blnsvr_w11_amd64=blnsvr.exe=0c74d6949bee6f62e69165064e85f22c51a8470fb2b628f750c633e8ded83b97")
+set(LSW_GUEST_BALLOON_STOCK_DIR "${CMAKE_BINARY_DIR}/guest-balloon-stock")
 set(LSW_GUEST_BALLOON_DIR "${CMAKE_BINARY_DIR}/guest-balloon")
+set(LSW_BALLOON_SOURCE_TAG "mm327")
+set(LSW_BALLOON_SOURCE_URL
+    "https://github.com/virtio-win/kvm-guest-drivers-windows/archive/refs/tags/${LSW_BALLOON_SOURCE_TAG}.tar.gz")
+set(LSW_BALLOON_SOURCE_SHA256 "58b2eeda8daf8ef469d5226778dc99cef957c9cf1d49ec7f4f5b792d91b979f0")
+# Raise the last two digits with every change to the patch or the build: Windows takes a package as new by this.
+set(LSW_BALLOON_DRIVER_VER "12/10/2026,100.103.104.32701")
 
 function(_lsw_extract_virtio dir files pins_extra out_fresh)
     set(_stamp "${dir}/.pins")
@@ -106,9 +115,34 @@ _lsw_extract_virtio("${LSW_GUEST_NETWORK_DIR}" "${LSW_VIRTIO_NET_FILES}" "" _lsw
 if(_lsw_network_fresh)
     message(STATUS "Guest network driver: virtio-win ${LSW_VIRTIO_WIN_VERSION} -> ${LSW_GUEST_NETWORK_DIR}")
 endif()
-_lsw_extract_virtio("${LSW_GUEST_BALLOON_DIR}" "${LSW_VIRTIO_BALLOON_FILES}" "" _lsw_balloon_fresh)
+_lsw_extract_virtio("${LSW_GUEST_BALLOON_STOCK_DIR}" "${LSW_VIRTIO_BALLOON_FILES}" "" _lsw_balloon_fresh)
 if(_lsw_balloon_fresh)
-    message(STATUS "Guest memory balloon: virtio-win ${LSW_VIRTIO_WIN_VERSION} -> ${LSW_GUEST_BALLOON_DIR}")
+    message(STATUS "Guest memory balloon: INF and service of virtio-win ${LSW_VIRTIO_WIN_VERSION} -> "
+                   "${LSW_GUEST_BALLOON_STOCK_DIR}")
+endif()
+set(_lsw_balloon_source "${_lsw_shares_downloads}/virtio-win-source-${LSW_BALLOON_SOURCE_TAG}.tar.gz")
+_lsw_fetch_pinned("${LSW_BALLOON_SOURCE_URL}" "${LSW_BALLOON_SOURCE_SHA256}" "${_lsw_balloon_source}")
+if(NOT _lsw_av_kit)
+    message(FATAL_ERROR "The guest's balloon driver is built with accel-virt's Windows kit; include LSWAccelVirt first.")
+endif()
+add_custom_command(
+    OUTPUT "${LSW_GUEST_BALLOON_DIR}/balloon.sys" "${LSW_GUEST_BALLOON_DIR}/balloon.inf"
+           "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${LSW_GUEST_BALLOON_DIR}"
+    COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh" "${_lsw_balloon_source}" "${_lsw_av_kit}"
+            "${LSW_GUEST_BALLOON_STOCK_DIR}/balloon.inf" "${LSW_BALLOON_DRIVER_VER}" "${LSW_GUEST_BALLOON_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy "${LSW_GUEST_BALLOON_STOCK_DIR}/blnsvr.exe" "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
+    DEPENDS "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh"
+            "${CMAKE_SOURCE_DIR}/src/guest/balloon/lsw.patch"
+            "${CMAKE_SOURCE_DIR}/src/guest/balloon/port_io.c"
+            "${_lsw_balloon_source}" "${LSW_GUEST_BALLOON_STOCK_DIR}/.pins" "${_lsw_av_kit}/VERSION"
+            "${CMAKE_CURRENT_LIST_FILE}"
+    COMMENT "Guest memory balloon: driver from virtio-win ${LSW_BALLOON_SOURCE_TAG} with LSW's patch"
+    VERBATIM)
+add_custom_target(lsw_guest_balloon ALL DEPENDS "${LSW_GUEST_BALLOON_DIR}/balloon.sys")
+add_dependencies(lsw_guest_balloon accel_virt_fetch)
+if(TARGET lsw-manager)
+    add_dependencies(lsw-manager lsw_guest_balloon)
 endif()
 
 add_custom_command(

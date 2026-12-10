@@ -1,0 +1,39 @@
+--- a/Balloon/sys/Device.c
++++ b/Balloon/sys/Device.c
+@@ -470,12 +470,21 @@
+     BalloonCloseWorkerThread(Device);
+     if (TargetState == WdfPowerDeviceD3Final)
+     {
+-        while (devCtx->num_pages)
++        const POWER_ACTION action = WdfDeviceGetSystemPowerAction(Device);
++
++        /* A system that is turning off or restarting has no use for the pages: handing them back
++         * 1024 at a time makes the host supply every one of them again, which takes about ten
++         * seconds per GiB and all the memory the balloon had saved. The device is reset with the
++         * machine, so only a device that is removed from a running system empties its balloon. */
++        if (action != PowerActionShutdown && action != PowerActionShutdownReset && action != PowerActionShutdownOff)
+         {
+-            BalloonLeak(Device, devCtx->num_pages);
+-        }
++            while (devCtx->num_pages)
++            {
++                BalloonLeak(Device, devCtx->num_pages);
++            }
+ 
+-        BalloonSetSize(Device, devCtx->num_pages);
++            BalloonSetSize(Device, devCtx->num_pages);
++        }
+     }
+     return STATUS_SUCCESS;
+ }
+--- a/Balloon/sys/trace.h
++++ b/Balloon/sys/trace.h
+@@ -28,7 +28,7 @@
+  */
+ #include "kdebugprint.h"
+ 
+-#define EVENT_TRACING
++/* LSW builds this driver without the WPP preprocessor: its traces go to DbgPrint. */
+ 
+ #if !defined(EVENT_TRACING)
+ 
