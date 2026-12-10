@@ -18,6 +18,9 @@ qint64 BalloonPolicy::floor_kib(const Reading& reading) noexcept {
 }
 
 std::optional<qint64> BalloonPolicy::target_kib(const Reading& reading) noexcept {
+    if (reading.guest_went_silent && !reading.guest_usable_kib) {
+        return std::nullopt;
+    }
     const qint64 low = low_kib(reading.host_total_kib);
     const qint64 actual = reading.guest_actual_kib;
     const qint64 available = reading.host_available_kib;

@@ -198,9 +198,23 @@ void NavRail::set_agent_online(bool online) {
 
 void NavRail::set_running(bool running) {
     running_ = running;
-    power_->setText(running ? QStringLiteral("Stop the guest")
-                            : QStringLiteral("Start the guest"));
-    Widgets::set_role(power_, running ? Theme::Role::kStop : Theme::Role::kGo);
+    show_power();
+}
+
+void NavRail::set_stopping(bool stopping) {
+    stopping_ = stopping;
+    show_power();
+}
+
+void NavRail::show_power() {
+    const bool forcing = running_ && stopping_;
+    power_->setText(forcing    ? QStringLiteral("Power off now")
+                    : running_ ? QStringLiteral("Stop the guest")
+                               : QStringLiteral("Start the guest"));
+    power_->setToolTip(forcing ? QStringLiteral("Windows is shutting down. This cuts the power "
+                                                "without waiting for it: unsaved work is lost.")
+                               : QString{});
+    Widgets::set_role(power_, running_ ? Theme::Role::kStop : Theme::Role::kGo);
 }
 
 void NavRail::set_marker(Page page, const QString& text, const char* tone) {

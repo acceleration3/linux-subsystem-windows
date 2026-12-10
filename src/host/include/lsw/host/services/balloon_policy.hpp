@@ -14,6 +14,7 @@ public:
         qint64 guest_max_kib = 0;
         qint64 guest_actual_kib = 0;
         std::optional<qint64> guest_usable_kib;
+        bool guest_went_silent = false;
     };
 
     static constexpr qint64 kGib = 1024 * 1024;

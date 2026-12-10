@@ -75,6 +75,18 @@ void check_grow() {
     check(BalloonPolicy::target_kib(silent) ==
               10 * kGib + (12 * kGib - 2 * BalloonPolicy::low_kib(31 * kGib)),
           "a Windows that says nothing gets back what the host has over twice its low mark");
+
+    silent.guest_went_silent = true;
+    check(!BalloonPolicy::target_kib(silent),
+          "but a Windows that reported and then went silent is shutting down: it is not grown");
+    BalloonPolicy::Reading pressed = host_with(0, 10);
+    pressed.guest_usable_kib.reset();
+    pressed.guest_went_silent = true;
+    check(!BalloonPolicy::target_kib(pressed), "nor shrunk, even when the host is short");
+    BalloonPolicy::Reading back = host_with(0, 20);
+    back.guest_went_silent = true;
+    check(BalloonPolicy::target_kib(back).has_value(),
+          "a Windows that reports again is steered again");
 }
 
 void check_reclaim() {

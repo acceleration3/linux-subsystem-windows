@@ -17,6 +17,7 @@
 #include "lsw/host/manager/graphics_page.hpp"
 #include "lsw/host/manager/log_panel.hpp"
 #include "lsw/host/manager/maintenance_page.hpp"
+#include "lsw/host/manager/guest_stop.hpp"
 #include "lsw/host/manager/manager_exit.hpp"
 #include "lsw/host/manager/network_page.hpp"
 #include "lsw/host/manager/packages_page.hpp"
@@ -209,7 +210,8 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
     follow_upkeep();
     connect(rail_, &NavRail::start_requested, this, &MainWindow::start_guest);
     connect(usb_page_, &UsbPage::start_requested, this, &MainWindow::start_guest);
-    connect(rail_, &NavRail::stop_requested, overview_, &VmDetailPanel::stop_guest);
+    setup_stop();
+    connect(rail_, &NavRail::stop_requested, this, &MainWindow::stop_guest);
 
     package_actions_->addWidget(packages_page_->bar_actions());
     packages_page_->bar_actions()->setVisible(false);
@@ -220,7 +222,7 @@ MainWindow::MainWindow(services::HostServices& services, QWidget* parent)
             notices_->withdraw(QStringLiteral("start"));
             push_display_modes();
             push_display_refresh();
-        } else if (restart_ == nullptr) {
+        } else if (restart_ == nullptr && !stop_->stopping()) {
             notice_.clear();
         }
     });
@@ -526,6 +528,56 @@ void MainWindow::start_guest() {
     if (!overview_->start_guest()) {
         notice_start_refused(QStringLiteral("libvirt would not start the guest."));
     }
+}
+
+void MainWindow::setup_stop() {
+    GuestStop::Host host;
+    host.guest_running = [this] {
+        const config::VmRecord* record = services_.vms().primary();
+        return record != nullptr && services_.lifecycle().is_running(record->uuid);
+    };
+    host.press_power_button = [this] {
+        if (const config::VmRecord* record = services_.vms().primary()) {
+            (void)services_.lifecycle().shutdown(record->uuid);
+        }
+    };
+    host.power_off = [this] {
+        if (const config::VmRecord* record = services_.vms().primary()) {
+            (void)services_.lifecycle().force_off(record->uuid);
+        }
+    };
+    host.withheld_kib = [this]() -> qint64 {
+        const config::VmRecord* record = services_.vms().primary();
+        const auto reading =
+            record != nullptr ? services_.guest_balloon().read(record->uuid) : std::nullopt;
+        return reading ? reading->max_kib - reading->actual_kib : 0;
+    };
+    stop_ = new GuestStop(std::move(host), this);
+    connect(stop_, &GuestStop::stopping_changed, this, [this](bool stopping) {
+        rail_->set_stopping(stopping);
+        if (stopping) {
+            constexpr qint64 kKibPerGib = 1024 * 1024;
+            const qint64 lent_gib = stop_->withheld_kib() / kKibPerGib;
+            notice_ = lent_gib > 0
+                          ? QStringLiteral("Stopping the guest: Windows takes back %1 GiB of "
+                                           "memory as it shuts down, which can take minutes")
+                                .arg(lent_gib)
+                          : QStringLiteral("Stopping the guest: waiting for Windows to shut down");
+        }
+        refresh_status_bar();
+    });
+    connect(stop_, &GuestStop::stopped, this, [this](bool forced) {
+        notice_ = forced ? QStringLiteral("Windows did not shut down and was powered off")
+                         : QString{};
+        refresh_status_bar();
+    });
+}
+
+void MainWindow::stop_guest() {
+    if (restart_ != nullptr) {
+        return;
+    }
+    stop_->request();
 }
 
 void MainWindow::open_windows_files() {

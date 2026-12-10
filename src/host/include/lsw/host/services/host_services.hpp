@@ -56,6 +56,7 @@ public:
     [[nodiscard]] vm::LibvirtConnection& libvirt() noexcept { return libvirt_; }
 
     [[nodiscard]] vm::Lifecycle& lifecycle() noexcept { return lifecycle_; }
+    [[nodiscard]] vm::GuestBalloon& guest_balloon() noexcept { return guest_balloon_; }
 
     [[nodiscard]] StatusHub& status() noexcept { return status_; }
 

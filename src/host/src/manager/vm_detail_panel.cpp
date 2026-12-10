@@ -116,13 +116,6 @@ bool VmDetailPanel::start_guest() {
     return services_.start_vm(uuid_) == 0;
 }
 
-void VmDetailPanel::stop_guest() {
-    if (uuid_.isNull()) {
-        return;
-    }
-    (void)services_.lifecycle().shutdown(uuid_);
-}
-
 void VmDetailPanel::on_status() {
     const auto& status = services_.status();
     stats_->set_vram(status.graphics().vram);

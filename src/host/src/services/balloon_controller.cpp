@@ -21,6 +21,8 @@ BalloonController::BalloonController(StatusHub& status, vm::GuestBalloon& balloo
 void BalloonController::tick() {
     const VmStatus& vm = status_.vm();
     if (!vm.stats.running || vm.uuid.isNull()) {
+        reported_ = false;
+        silence_noted_ = false;
         return;
     }
     const auto guest = balloon_.read(vm.uuid);
@@ -29,8 +31,16 @@ void BalloonController::tick() {
     if (!guest || !available || !total || moving(guest->actual_kib)) {
         return;
     }
+    reported_ = reported_ || guest->usable_kib.has_value();
+    const bool went_silent = reported_ && !guest->usable_kib;
+    if (went_silent && !silence_noted_) {
+        LSW_INFO("balloon: Windows stopped reporting its memory (it is shutting down, or its "
+                 "balloon driver stopped); the guest's size is left alone until it starts again");
+    }
+    silence_noted_ = went_silent;
     const BalloonPolicy::Reading reading{*available * kKibPerMib, *total * kKibPerMib,
-                                         guest->max_kib, guest->actual_kib, guest->usable_kib};
+                                         guest->max_kib,          guest->actual_kib,
+                                         guest->usable_kib,       went_silent};
     const auto target = BalloonPolicy::target_kib(reading);
     if (!target) {
         return;

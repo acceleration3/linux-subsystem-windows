@@ -31,6 +31,7 @@ class GpuStatusAlerts;
 class GpuStatusPage;
 class GraphicsAlerts;
 class GraphicsPage;
+class GuestStop;
 class LogPanel;
 class ManagerExit;
 class MaintenancePage;
@@ -79,6 +80,8 @@ private:
     void open_desktop();
     void open_windows_files();
     void start_guest();
+    void stop_guest();
+    void setup_stop();
     void follow_agent_for_desktop(bool online);
     void setup_tray();
     void setup_exit();
@@ -141,6 +144,7 @@ private:
     UpdateDialog* update_dialog_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
     ManagerExit* exit_ = nullptr;
+    GuestStop* stop_ = nullptr;
     vm::GracefulShutdown* restart_ = nullptr;
 };
 

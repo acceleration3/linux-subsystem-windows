@@ -30,6 +30,8 @@ private:
     QTimer timer_;
     std::optional<qint64> asked_kib_;
     QElapsedTimer asked_at_;
+    bool reported_ = false;
+    bool silence_noted_ = false;
 };
 
 }  // namespace lsw::host::services

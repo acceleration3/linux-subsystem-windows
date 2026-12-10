@@ -25,7 +25,6 @@ public:
 
 public Q_SLOTS:
     bool start_guest();
-    void stop_guest();
 
 Q_SIGNALS:
     void running_changed(bool running);

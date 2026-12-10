@@ -36,6 +36,7 @@ public:
 
     void set_agent_online(bool online);
     void set_running(bool running);
+    void set_stopping(bool stopping);
 
     void set_log_count(int records);
     void set_usb_count(int devices);
@@ -61,6 +62,7 @@ private:
 
     void set_marker(Page page, const QString& text, const char* tone);
     void show_marker(Page page);
+    void show_power();
 
     QLabel* name_label_ = nullptr;
     QLabel* detail_label_ = nullptr;
@@ -73,6 +75,7 @@ private:
     std::array<Marker, static_cast<int>(Page::Count)> state_{};
     Page current_ = Page::Overview;
     bool running_ = false;
+    bool stopping_ = false;
 };
 
 }
