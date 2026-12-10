@@ -120,29 +120,33 @@ if(_lsw_balloon_fresh)
     message(STATUS "Guest memory balloon: INF and service of virtio-win ${LSW_VIRTIO_WIN_VERSION} -> "
                    "${LSW_GUEST_BALLOON_STOCK_DIR}")
 endif()
-set(_lsw_balloon_source "${_lsw_shares_downloads}/virtio-win-source-${LSW_BALLOON_SOURCE_TAG}.tar.gz")
-_lsw_fetch_pinned("${LSW_BALLOON_SOURCE_URL}" "${LSW_BALLOON_SOURCE_SHA256}" "${_lsw_balloon_source}")
-if(NOT _lsw_av_kit)
-    message(FATAL_ERROR "The guest's balloon driver is built with accel-virt's Windows kit; include LSWAccelVirt first.")
-endif()
-add_custom_command(
-    OUTPUT "${LSW_GUEST_BALLOON_DIR}/balloon.sys" "${LSW_GUEST_BALLOON_DIR}/balloon.inf"
-           "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "${LSW_GUEST_BALLOON_DIR}"
-    COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh" "${_lsw_balloon_source}" "${_lsw_av_kit}"
-            "${LSW_GUEST_BALLOON_STOCK_DIR}/balloon.inf" "${LSW_BALLOON_DRIVER_VER}" "${LSW_GUEST_BALLOON_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E copy "${LSW_GUEST_BALLOON_STOCK_DIR}/blnsvr.exe" "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
-    DEPENDS "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh"
-            "${CMAKE_SOURCE_DIR}/src/guest/balloon/lsw.patch"
-            "${CMAKE_SOURCE_DIR}/src/guest/balloon/port_io.c"
-            "${_lsw_balloon_source}" "${LSW_GUEST_BALLOON_STOCK_DIR}/.pins" "${_lsw_av_kit}/VERSION"
-            "${CMAKE_CURRENT_LIST_FILE}"
-    COMMENT "Guest memory balloon: driver from virtio-win ${LSW_BALLOON_SOURCE_TAG} with LSW's patch"
-    VERBATIM)
-add_custom_target(lsw_guest_balloon ALL DEPENDS "${LSW_GUEST_BALLOON_DIR}/balloon.sys")
-add_dependencies(lsw_guest_balloon accel_virt_fetch)
-if(TARGET lsw-manager)
-    add_dependencies(lsw-manager lsw_guest_balloon)
+# The driver is built with the Windows kit accel-virt fetches. A build without accel-virt
+# (-DLSW_BUILD_ACCEL_VIRT=OFF) has no kit and ships no balloon driver: its guests keep all their memory.
+if(TARGET accel_virt_fetch)
+    set(_lsw_balloon_source "${_lsw_shares_downloads}/virtio-win-source-${LSW_BALLOON_SOURCE_TAG}.tar.gz")
+    _lsw_fetch_pinned("${LSW_BALLOON_SOURCE_URL}" "${LSW_BALLOON_SOURCE_SHA256}" "${_lsw_balloon_source}")
+    add_custom_command(
+        OUTPUT "${LSW_GUEST_BALLOON_DIR}/balloon.sys" "${LSW_GUEST_BALLOON_DIR}/balloon.inf"
+               "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${LSW_GUEST_BALLOON_DIR}"
+        COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh" "${_lsw_balloon_source}" "${_lsw_av_kit}"
+                "${LSW_GUEST_BALLOON_STOCK_DIR}/balloon.inf" "${LSW_BALLOON_DRIVER_VER}" "${LSW_GUEST_BALLOON_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy "${LSW_GUEST_BALLOON_STOCK_DIR}/blnsvr.exe" "${LSW_GUEST_BALLOON_DIR}/blnsvr.exe"
+        DEPENDS "${CMAKE_SOURCE_DIR}/scripts/build-balloon-driver.sh"
+                "${CMAKE_SOURCE_DIR}/src/guest/balloon/lsw.patch"
+                "${CMAKE_SOURCE_DIR}/src/guest/balloon/port_io.c"
+                "${_lsw_balloon_source}" "${LSW_GUEST_BALLOON_STOCK_DIR}/.pins" "${_lsw_av_kit}/VERSION"
+                "${CMAKE_CURRENT_LIST_FILE}"
+        COMMENT "Guest memory balloon: driver from virtio-win ${LSW_BALLOON_SOURCE_TAG} with LSW's patch"
+        VERBATIM)
+    add_custom_target(lsw_guest_balloon ALL DEPENDS "${LSW_GUEST_BALLOON_DIR}/balloon.sys")
+    add_dependencies(lsw_guest_balloon accel_virt_fetch)
+    if(TARGET lsw-manager)
+        add_dependencies(lsw-manager lsw_guest_balloon)
+    endif()
+else()
+    file(MAKE_DIRECTORY "${LSW_GUEST_BALLOON_DIR}")
+    message(STATUS "Guest memory balloon: not built, this build has no accel-virt and so no Windows kit")
 endif()
 
 add_custom_command(

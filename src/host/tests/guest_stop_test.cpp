@@ -37,22 +37,21 @@ struct Case {
 
     explicit Case(Machine start = {}, milliseconds wait = milliseconds{5000},
                   milliseconds press_again = milliseconds{5000})
-        : machine(start),
-          stop(GuestStop::Host{[this] { return machine.running; },
-                               [this] {
-                                   ++machine.presses;
-                                   if (machine.obeys_button) {
-                                       machine.running = false;
-                                   }
-                               },
-                               [this] {
-                                   ++machine.power_offs;
-                                   if (machine.obeys_power_off) {
-                                       machine.running = false;
-                                   }
-                               },
-                               [this] { return machine.withheld_kib; }},
-               nullptr, wait, press_again, milliseconds{10}) {
+        : machine(start), stop(GuestStop::Host{[this] { return machine.running; },
+                                               [this] {
+                                                   ++machine.presses;
+                                                   if (machine.obeys_button) {
+                                                       machine.running = false;
+                                                   }
+                                               },
+                                               [this] {
+                                                   ++machine.power_offs;
+                                                   if (machine.obeys_power_off) {
+                                                       machine.running = false;
+                                                   }
+                                               },
+                                               [this] { return machine.withheld_kib; }},
+                               nullptr, wait, press_again, milliseconds{10}) {
         QObject::connect(&stop, &GuestStop::stopping_changed,
                          [this](bool now) { stopping << now; });
         QObject::connect(&stop, &GuestStop::stopped, [this](bool forced) { stopped << forced; });

@@ -15,13 +15,13 @@
 #include "lsw/host/manager/gpu_status_page.hpp"
 #include "lsw/host/manager/graphics_alerts.hpp"
 #include "lsw/host/manager/graphics_page.hpp"
+#include "lsw/host/manager/guest_stop.hpp"
 #include "lsw/host/manager/log_panel.hpp"
 #include "lsw/host/manager/maintenance_page.hpp"
-#include "lsw/host/manager/guest_stop.hpp"
 #include "lsw/host/manager/manager_exit.hpp"
 #include "lsw/host/manager/network_page.hpp"
-#include "lsw/host/manager/packages_page.hpp"
 #include "lsw/host/manager/notice_board.hpp"
+#include "lsw/host/manager/packages_page.hpp"
 #include "lsw/host/manager/run_on_vm_dialog.hpp"
 #include "lsw/host/manager/screen_pixels.hpp"
 #include "lsw/host/manager/settings_page.hpp"
@@ -567,8 +567,8 @@ void MainWindow::setup_stop() {
         refresh_status_bar();
     });
     connect(stop_, &GuestStop::stopped, this, [this](bool forced) {
-        notice_ = forced ? QStringLiteral("Windows did not shut down and was powered off")
-                         : QString{};
+        notice_ =
+            forced ? QStringLiteral("Windows did not shut down and was powered off") : QString{};
         refresh_status_bar();
     });
 }

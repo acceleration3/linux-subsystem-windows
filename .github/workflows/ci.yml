@@ -39,7 +39,7 @@ jobs:
       - name: Install the build dependencies
         run: |
           scripts/dist.sh --deps arch
-          pacman -S --noconfirm --needed ccache 7zip tzdata qemu-img
+          pacman -S --noconfirm --needed ccache 7zip tzdata qemu-img ttf-dejavu
           ln -sf /usr/share/zoneinfo/Europe/London /etc/localtime
 
       - uses: actions/cache@v6
