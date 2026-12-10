@@ -41,6 +41,10 @@ APPS = "C:\\av\\apps"
 DESK = APPS + "\\desk"
 TASK = "avdesk"
 SERVER_CMD = APPS + "\\desk-server.cmd"
+# The helper looks for snippets every 100 ms and takes each one before it runs it: one still there after this long has
+# no helper to take it (none runs after the VM restarts or its user logs off), which the answer's own timeout would only
+# tell after minutes.
+PICKUP_SECONDS = 10.0
 
 
 class Desk:
@@ -57,6 +61,7 @@ class Desk:
             code, out = self.share.smbclient(f'put "{staged.name}" "{path}.txt"; rename "{path}.txt" "{path}.ps1"', 60)
         if code != 0 or "NT_STATUS" in out:
             raise LinkError(f"sending the snippet: {out.strip()[-300:]}")
+        self.wait_taken(f"{DESK}\\{name}.ps1")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             time.sleep(0.25)
@@ -67,6 +72,14 @@ class Desk:
             self.share.remove(f"{DESK}\\{name}.out")
             return text.decode("utf-8-sig", errors="replace")
         raise LinkError(f"the helper did not answer in {timeout} s (is it started? desk.py start)")
+
+    def wait_taken(self, snippet):
+        deadline = time.monotonic() + PICKUP_SECONDS
+        while self.share.exists(snippet):
+            if time.monotonic() >= deadline:
+                self.share.remove(snippet)
+                raise LinkError(f"no helper took the snippet in {PICKUP_SECONDS:.0f} s (is it started? desk.py start)")
+            time.sleep(0.25)
 
     def guest(self):
         import gpu_matrix
