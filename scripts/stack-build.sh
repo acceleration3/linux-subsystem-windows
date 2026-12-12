@@ -65,6 +65,7 @@ printf 'driver %s%s\nsuite  %s\nout    %s\nmarch  %s\n' "${DRIVER_SHA}" "$([[ ${
 
 link_third_party() {
     local name
+    [[ ${WT} -ef ${MAIN_AV} ]] && return 0
     for name in .cache dxc dxvk khronos opencl-loader qemu vcredist vkd3d-proton vulkan-runtime vulkan-samples windows-kit; do
         if [[ -d ${WT}/third_party/${name} && ! -L ${WT}/third_party/${name} && -z $(ls -A "${WT}/third_party/${name}") ]]; then
             rmdir "${WT}/third_party/${name}"
