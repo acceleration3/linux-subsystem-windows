@@ -37,6 +37,7 @@ struct DebugRecord {
     unsigned severity = 0;
     std::string message;
     int length = 0;
+    std::string all;
 };
 
 void __stdcall debug_callback(unsigned source, unsigned type, unsigned id, unsigned severity, int length, const char* message, const void* user) {
@@ -51,6 +52,7 @@ void __stdcall debug_callback(unsigned source, unsigned type, unsigned id, unsig
     record->severity = severity;
     record->length = length;
     record->message = message == nullptr ? std::string() : std::string(message);
+    record->all += " [type 0x" + Text::hex(type, 4) + " id " + std::to_string(id) + " '" + record->message + "']";
 }
 
 enum class Probe { Absent, Ok, Error };
@@ -727,7 +729,7 @@ Outcome ExtChecks::debug_output(Context& context) {
     const char* marker = "lsw-suites marker";
     api.glDebugMessageInsert(glc::DEBUG_SOURCE_APPLICATION, glc::DEBUG_TYPE_MARKER, 4711, glc::DEBUG_SEVERITY_LOW, -1, marker);
     if (record.count != 1) {
-        problems.add("glDebugMessageInsert with DEBUG_OUTPUT_SYNCHRONOUS did not deliver exactly one message before returning (" + std::to_string(record.count) + ")");
+        problems.add("glDebugMessageInsert with DEBUG_OUTPUT_SYNCHRONOUS did not deliver exactly one message before returning (" + std::to_string(record.count) + "):" + record.all);
     } else if (record.source != glc::DEBUG_SOURCE_APPLICATION || record.type != glc::DEBUG_TYPE_MARKER || record.id != 4711 || record.severity != glc::DEBUG_SEVERITY_LOW ||
                record.message != marker || record.length != static_cast<int>(std::strlen(marker))) {
         problems.add("the inserted message arrives as source 0x" + Text::hex(record.source, 4) + " type 0x" + Text::hex(record.type, 4) + " id " + std::to_string(record.id) + " severity 0x" +

@@ -205,8 +205,9 @@ Outcome ShareChecks::heap_resource_nt(Context& context) {
         Com<ID3D11Device1> device1;
         d3d11.device->QueryInterface(__uuidof(ID3D11Device1), device1.put_void());
         Com<ID3D11Texture2D> opened11;
-        if (!device1 || FAILED(device1->OpenSharedResource1(texture_handle, __uuidof(ID3D11Texture2D), opened11.put_void()))) {
-            problems.add("D3D11 cannot open the D3D12 shared texture with OpenSharedResource1");
+        const HRESULT opened_by_11 = device1 ? device1->OpenSharedResource1(texture_handle, __uuidof(ID3D11Texture2D), opened11.put_void()) : E_NOINTERFACE;
+        if (FAILED(opened_by_11)) {
+            problems.add("D3D11 cannot open the D3D12 shared texture with OpenSharedResource1: " + Kit::hr(opened_by_11));
         } else {
             D3D11_TEXTURE2D_DESC desc{};
             opened11->GetDesc(&desc);
