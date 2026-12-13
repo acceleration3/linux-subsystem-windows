@@ -53,6 +53,9 @@ public:
 
     [[nodiscard]] static std::uint64_t key(const LUID& luid);
 
+    // With --device-under-test warp every Direct3D device a row makes by LUID is made on WARP, so that a row can be
+    // judged against Microsoft's own driver.
+    [[nodiscard]] static bool warp_under_test();
     [[nodiscard]] static IUnknown* open_adapter(const LUID& luid);
 };
 }  // namespace lsw::suites

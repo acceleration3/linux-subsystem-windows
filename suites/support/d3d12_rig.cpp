@@ -1,6 +1,7 @@
 #include "support/d3d12_rig.hpp"
 
 #include "core/text.hpp"
+#include "support/av_adapters.hpp"
 #include "support/target_adapter.hpp"
 
 #include <algorithm>
@@ -41,6 +42,9 @@ bool D3d12Rig::open(const AvAdapter& target, D3D_FEATURE_LEVEL wanted, std::stri
 }
 
 bool D3d12Rig::open_luid(const LUID& wanted_luid, D3D_FEATURE_LEVEL wanted, std::string& error) {
+    if (AvAdapters::warp_under_test()) {
+        return open_warp(wanted, error);
+    }
     luid = wanted_luid;
     warp = false;
     HRESULT result = ::CreateDXGIFactory1(__uuidof(IDXGIFactory4), factory.put_void());

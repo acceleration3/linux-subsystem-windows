@@ -4,7 +4,10 @@
 
 #include "support/kmt_api.hpp"
 
-#include <dxgi.h>
+#include <dxgi1_4.h>
+
+#include <cstdlib>
+#include <cstring>
 
 namespace lsw::suites {
 
@@ -126,7 +129,21 @@ const AvAdapter* AvAdapters::find(const std::vector<AvAdapter>& adapters, std::u
     return nullptr;
 }
 
+bool AvAdapters::warp_under_test() {
+    const char* env = std::getenv("LSW_RENDER_DUT");
+    return env != nullptr && std::strcmp(env, "warp") == 0;
+}
+
 IUnknown* AvAdapters::open_adapter(const LUID& luid) {
+    if (warp_under_test()) {
+        IDXGIFactory4* modern = nullptr;
+        IDXGIAdapter1* software = nullptr;
+        if (SUCCEEDED(::CreateDXGIFactory1(__uuidof(IDXGIFactory4), reinterpret_cast<void**>(&modern)))) {
+            static_cast<void>(modern->EnumWarpAdapter(__uuidof(IDXGIAdapter1), reinterpret_cast<void**>(&software)));
+            modern->Release();
+        }
+        return software;
+    }
     IDXGIFactory1* factory = nullptr;
     if (FAILED(::CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
         return nullptr;
