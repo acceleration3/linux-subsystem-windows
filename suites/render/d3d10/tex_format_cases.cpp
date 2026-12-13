@@ -15,6 +15,10 @@ struct TexFormat {
     float tol;
 };
 
+// GPUs widen a 5 or 6 bit channel to 8 bits by repeating its top bits, up to 0.0028 from the k / 31 or k / 63 that
+// WARP returns: NVIDIA and Intel both do, in a native Vulkan sample of the same formats.
+constexpr float kWidenedTo8Bits = 3e-3f;
+
 const TexFormat kFormats[] = {
     {"r32g32b32a32_float", DXGI_FORMAT_R32G32B32A32_FLOAT, 'f', 16, 'f', false, 1e-4f},
     {"r32g32b32_float", DXGI_FORMAT_R32G32B32_FLOAT, 'f', 12, 'f', false, 1e-4f},
@@ -60,8 +64,8 @@ const TexFormat kFormats[] = {
     {"r10g10b10a2_uint", DXGI_FORMAT_R10G10B10A2_UINT, 'u', 4, 'r', false, 0},
     {"r11g11b10_float", DXGI_FORMAT_R11G11B10_FLOAT, 'f', 4, 'e', true, 1e-3f},
     {"r9g9b9e5_sharedexp", DXGI_FORMAT_R9G9B9E5_SHAREDEXP, 'f', 4, 'x', true, 2e-3f},
-    {"b5g6r5_unorm", DXGI_FORMAT_B5G6R5_UNORM, 'f', 2, 'r', true, 1e-3f},
-    {"b5g5r5a1_unorm", DXGI_FORMAT_B5G5R5A1_UNORM, 'f', 2, 'r', true, 1e-3f},
+    {"b5g6r5_unorm", DXGI_FORMAT_B5G6R5_UNORM, 'f', 2, 'r', true, kWidenedTo8Bits},
+    {"b5g5r5a1_unorm", DXGI_FORMAT_B5G5R5A1_UNORM, 'f', 2, 'r', true, kWidenedTo8Bits},
     {"bc1_unorm", DXGI_FORMAT_BC1_UNORM, 'f', 8, 'b', true, 6e-3f},
     {"bc1_unorm_srgb", DXGI_FORMAT_BC1_UNORM_SRGB, 'f', 8, 'b', true, 8e-3f},
     {"bc2_unorm", DXGI_FORMAT_BC2_UNORM, 'f', 16, 'b', true, 6e-3f},

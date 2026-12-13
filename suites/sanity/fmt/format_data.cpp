@@ -137,6 +137,18 @@ bool FormatData::sample_matches(const FormatSpec& spec, const double expected[4]
         double limit = 0.0;
         switch (spec.kind) {
         case FormatKind::Unorm:
+            limit = 2e-5;
+            // GPUs widen a channel narrower than 8 bits by repeating its top bits, which is not k / (2^bits - 1):
+            // NVIDIA and Intel both return that value from a native Vulkan sample of a 5-6-5 texture.
+            for (int f = 0; f < spec.count; ++f) {
+                const int bits = spec.field[f].bits;
+                if (spec.field[f].channel != c || bits < 4 || bits >= 8) continue;
+                const int top = (1 << bits) - 1;
+                const int k = static_cast<int>(std::lround(std::min(std::max(want, 0.0), 1.0) * top));
+                const int widened = ((k << (8 - bits)) | (k >> (2 * bits - 8))) & 0xff;
+                limit += std::fabs(want - widened / 255.0);
+            }
+            break;
         case FormatKind::Snorm:
             limit = 2e-5;
             break;
