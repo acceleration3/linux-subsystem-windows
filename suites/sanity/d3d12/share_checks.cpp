@@ -179,7 +179,7 @@ Outcome ShareChecks::heap_resource_nt(Context& context) {
         }
         const UINT edge = 64;
         ID3D12Resource* texture = D3d12Tools::committed(rig, D3d12Tools::heap_props(D3D12_HEAP_TYPE_DEFAULT), D3D12_HEAP_FLAG_SHARED,
-                                                        D3d12Tools::texture_desc(edge, edge, DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS),
+                                                        D3d12Tools::texture_desc(edge, edge, DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET),
                                                         D3D12_RESOURCE_STATE_COMMON, nullptr, &made);
         if (texture == nullptr) {
             problems.add("a shared texture cannot be created: " + Kit::hr(made));
