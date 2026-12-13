@@ -86,6 +86,26 @@ bool VulkanDeviceState::create(const LUID& luid, std::string& error) {
         return false;
     }
     max_allocation_size = maintenance.maxMemoryAllocationSize;
+    {
+        // One allocation is used through one buffer, and a buffer has its own limit since Vulkan 1.3: Mesa's Intel
+        // driver allocates up to 12 GiB and makes no buffer over 4 GiB.
+        VkPhysicalDeviceProperties base{};
+        VkPhysicalDeviceProperties2 versioned{};
+        versioned.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        properties2(physical, &versioned);
+        base = versioned.properties;
+        if (base.apiVersion >= VK_API_VERSION_1_3) {
+            VkPhysicalDeviceMaintenance4Properties m4{};
+            m4.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_PROPERTIES;
+            VkPhysicalDeviceProperties2 sized{};
+            sized.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+            sized.pNext = &m4;
+            properties2(physical, &sized);
+            if (m4.maxBufferSize != 0 && m4.maxBufferSize < max_allocation_size) {
+                max_allocation_size = m4.maxBufferSize;
+            }
+        }
+    }
     memory_properties(physical, &memory);
     std::uint32_t family_count = 0;
     families(physical, &family_count, nullptr);

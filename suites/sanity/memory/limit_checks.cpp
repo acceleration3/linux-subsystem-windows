@@ -118,6 +118,14 @@ Outcome LimitChecks::single_allocation_max(Context& context) {
         std::string detail;
         {
             std::unique_ptr<GpuBuffer> buffer = backend.create(maximum, BufferKind::Device, status, detail);
+            // The maximum is a limit, not a promise: a device that says it has less than that free right now (its
+            // budget less what this very process already holds) may refuse it for lack of memory, and must then
+            // give what it says is free.
+            const std::uint64_t free_now = backend.available_memory() & ~std::uint64_t{0xffff};
+            if (buffer == nullptr && status == AllocStatus::OutOfMemory && free_now != 0 && free_now < maximum) {
+                context.measure(api + ".free_below_maximum", free_now);
+                buffer = backend.create(free_now, BufferKind::Device, status, detail);
+            }
             if (buffer == nullptr) {
                 problems.add(api + ": the reported maximum of " + std::to_string(maximum) + " bytes was refused: " + detail);
             } else {
