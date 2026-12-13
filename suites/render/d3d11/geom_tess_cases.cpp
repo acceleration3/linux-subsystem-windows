@@ -29,7 +29,8 @@ struct TessRegistrar {
             [](Rig& r, Cap& out) { return run_patch_public(r, out, 4, true, "integer", "triangle_cw", 64.0f, 64.0f, true); });
         Add(spec("geom", "tess_quad_factor_one").tolerance(rr::Tolerance::raster(2, 1)),
             [](Rig& r, Cap& out) { return run_patch_public(r, out, 16, true, "integer", "triangle_cw", 1.0f, 1.0f, false); });
-        Add(spec("geom", "tess_bezier_patch_wireframe").tolerance(rr::Tolerance::raster(2, 2)),
+        // A GPU and WARP place a line's pixels apart, as in rs.fill_wireframe.
+        Add(spec("geom", "tess_bezier_patch_wireframe").tolerance(rr::Tolerance::raster(16, 2)),
             [](Rig& r, Cap& out) { return run_patch_public(r, out, 16, true, "fractional_odd", "triangle_cw", 9.0f, 9.0f, true); });
     }
 };
@@ -37,7 +38,8 @@ const TessRegistrar kTessRegistrar;
 
 const char* const kHullTail = "VO main(InputPatch<VO, 4> p, uint i : SV_OutputControlPointID) { return p[i]; }\n";
 
-const Add kEdgeFactors(spec("geom", "tess_quad_per_edge_factors").tolerance(rr::Tolerance::raster(2, 2)), [](Rig& r, Cap& out) {
+// A GPU splits an edge a rounding step from where WARP does: one pixel 3 steps off on NVIDIA.
+const Add kEdgeFactors(spec("geom", "tess_quad_per_edge_factors").tolerance(rr::Tolerance::raster(4, 2)), [](Rig& r, Cap& out) {
     Target target;
     Basic basic;
     if (!r.color(target) || !basic.make(r)) return false;

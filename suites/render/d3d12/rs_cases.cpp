@@ -36,7 +36,8 @@ void register_fill_cull() {
             s.mesh(list, s.torus, rr::Mat4::rotate_x(0.9f), 0.9f, 0.6f, 0.2f);
         }, out, error);
     });
-    Cases::single(rr::CaseSpec("rs", "fill_wireframe").tolerance(rr::Tolerance::raster(2, 1)).tag("raster"), [](Kit& kit, rr::CaptureSet& out, std::string& error) {
+    // A GPU and WARP place a wireframe's line pixels apart; the Direct3D 11 row of the same cube allows the same.
+    Cases::single(rr::CaseSpec("rs", "fill_wireframe").tolerance(rr::Tolerance::raster(16, 2)).tag("raster"), [](Kit& kit, rr::CaptureSet& out, std::string& error) {
         return run_shapes(kit, DXGI_FORMAT_D32_FLOAT, [](Pso& p) { p.desc.RasterizerState.FillMode = D3D12_FILL_MODE_WIREFRAME; },
                           [](Stage& s, ID3D12GraphicsCommandList* list, ID3D12PipelineState* state) {
                               const float clear[4] = {0.05f, 0.05f, 0.1f, 1.0f};

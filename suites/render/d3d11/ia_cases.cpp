@@ -349,7 +349,8 @@ const Add kRestart16(spec("ia", "primitive_restart_16").same_as({"ia.primitive_r
 const Add kRestart32(spec("ia", "primitive_restart_32").same_as({"ia.primitive_restart_16"}, "the same strips as primitive_restart_16 restarted with the 32 bit marker, with the real vertices above 65535 and the vertex 0xFFFF in the strip; a truncated index or a restart on 0xFFFF breaks them").tolerance(kTri),
                      [](Rig& r, Cap& out) { return restart<std::uint32_t>(r, out, DXGI_FORMAT_R32_UINT, 0xFFFFFFFFu, 65532); });
 
-const Add kRestartLines(spec("ia", "primitive_restart_line_strip").tolerance(rr::Tolerance::raster(2, 1)), [](Rig& r, Cap& out) {
+// A GPU and WARP place a line's pixels apart, as in rs.fill_wireframe.
+const Add kRestartLines(spec("ia", "primitive_restart_line_strip").tolerance(rr::Tolerance::raster(16, 2)), [](Rig& r, Cap& out) {
     Target target;
     Basic basic;
     if (!r.color(target) || !basic.make(r)) return false;
