@@ -496,7 +496,7 @@ const struct Batch11 {
                 "    gl_PrimitiveIndicesNV[0] = 0; gl_PrimitiveIndicesNV[1] = 1; gl_PrimitiveIndicesNV[2] = 2;\n"
                 "}\n";
             static const char* fs =
-                "#version 460 core\n#extension GL_NV_mesh_shader : require\nin PerVertex { vec3 color; } v_in;\nlayout(location = 0) out vec4 out_color;\n"
+                "#version 460 core\nin PerVertex { vec3 color; } v_in;\nlayout(location = 0) out vec4 out_color;\n"
                 "void main() { out_color = vec4(v_in.color, 1.0); }\n";
             const GLuint program = kit.program({{glc::MESH_SHADER_NV, ms}, {glc::FRAGMENT_SHADER, fs}}, error);
             if (program == 0) {
