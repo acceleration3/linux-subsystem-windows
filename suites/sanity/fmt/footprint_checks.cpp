@@ -61,9 +61,13 @@ void d3d11_part(Context& context, Limited& out) {
         if (FAILED(device.device->CheckFormatSupport(entry.dxgi, &bits)) || (bits & D3D11_FORMAT_SUPPORT_TEXTURE2D) == 0 || (bits & D3D11_FORMAT_SUPPORT_MIP) == 0) {
             continue;
         }
+        // Direct3D refuses a block-compressed texture whose top level is not whole blocks, on every driver.
+        const bool blocks = FormatCodec::is_block(entry.dxgi);
+        const unsigned width = blocks ? (kWidth + 3u) / 4u * 4u : kWidth;
+        const unsigned height = blocks ? (kHeight + 3u) / 4u * 4u : kHeight;
         HRESULT result = S_OK;
         Com<ID3D11Texture2D> texture =
-            D3d11Tools::texture(device, D3d11Tools::desc2d(kWidth, kHeight, entry.dxgi, 0, D3D11_USAGE_DEFAULT, 0, kMips, kLayers), nullptr, &result);
+            D3d11Tools::texture(device, D3d11Tools::desc2d(width, height, entry.dxgi, 0, D3D11_USAGE_DEFAULT, 0, kMips, kLayers), nullptr, &result);
         const std::string name = std::string("D3D11 ") + entry.name;
         if (!texture) {
             out.add(name + " reports Texture2D and mip support but a " + std::to_string(kMips) + " mip, " + std::to_string(kLayers) + " layer texture cannot be created: " +
@@ -90,8 +94,8 @@ void d3d11_part(Context& context, Limited& out) {
                 const unsigned subresource = D3D11CalcSubresource(mip, layer, kMips);
                 unsigned row_bytes = 0;
                 unsigned rows = 0;
-                expected_layout(entry.dxgi, dim(kWidth, mip), dim(kHeight, mip), row_bytes, rows);
-                const Bytes data = FormatData::make(entry.dxgi, 0x1100 + subresource, dim(kWidth, mip), dim(kHeight, mip));
+                expected_layout(entry.dxgi, dim(width, mip), dim(height, mip), row_bytes, rows);
+                const Bytes data = FormatData::make(entry.dxgi, 0x1100 + subresource, dim(width, mip), dim(height, mip));
                 device.context->UpdateSubresource(texture.get(), subresource, nullptr, data.data(), row_bytes, 0);
                 device.context->CopySubresourceRegion(staging.get(), subresource, 0, 0, 0, texture.get(), subresource, nullptr);
                 D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -132,9 +136,13 @@ void d3d12_part(Context& context, Limited& out) {
             continue;
         }
         const std::string name = std::string("D3D12 ") + entry.name;
+        // Direct3D refuses a block-compressed texture whose top level is not whole blocks, on every driver.
+        const bool blocks = FormatCodec::is_block(entry.dxgi);
+        const unsigned width = blocks ? (kWidth + 3u) / 4u * 4u : kWidth;
+        const unsigned height = blocks ? (kHeight + 3u) / 4u * 4u : kHeight;
         HRESULT result = S_OK;
         ID3D12Resource* texture =
-            D3d12Tools::texture(rig, D3d12Tools::texture_desc(kWidth, kHeight, entry.dxgi, D3D12_RESOURCE_FLAG_NONE, kMips, kLayers), D3D12_RESOURCE_STATE_COMMON, nullptr, &result);
+            D3d12Tools::texture(rig, D3d12Tools::texture_desc(width, height, entry.dxgi, D3D12_RESOURCE_FLAG_NONE, kMips, kLayers), D3D12_RESOURCE_STATE_COMMON, nullptr, &result);
         if (texture == nullptr) {
             out.add(name + " reports Texture2D and mip support but a mipped array texture cannot be created: " + D3d12Tools::hr(result));
             continue;
@@ -152,7 +160,7 @@ void d3d12_part(Context& context, Limited& out) {
             const unsigned mip = sub % kMips;
             unsigned row_bytes = 0;
             unsigned want_rows = 0;
-            expected_layout(entry.dxgi, dim(kWidth, mip), dim(kHeight, mip), row_bytes, want_rows);
+            expected_layout(entry.dxgi, dim(width, mip), dim(height, mip), row_bytes, want_rows);
             const std::string level = name + " subresource " + std::to_string(sub) + " (mip " + std::to_string(mip) + ")";
             if (rows[sub] != want_rows || row_sizes[sub] != row_bytes) {
                 out.add(level + " has " + std::to_string(rows[sub]) + " rows of " + std::to_string(row_sizes[sub]) + " bytes, expected " + std::to_string(want_rows) +
