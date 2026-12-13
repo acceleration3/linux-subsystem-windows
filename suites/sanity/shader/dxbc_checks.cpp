@@ -26,6 +26,45 @@ using Rgba = std::array<double, 4>;
 
 constexpr UINT kSize = 64;
 
+// Direct3D 12 reads a shader's container itself before any driver sees it, and trusts the sizes the container
+// states: bytes that are no container, or fewer than their container says, make D3D12Core read past them. It then
+// faults or not by where the heap put them, on WARP as on any driver (7 runs of 60). So the invalid shaders given to
+// Direct3D 12 keep a true container. This one has every chunk's content overwritten and its lengths intact.
+std::vector<std::uint8_t> with_scrambled_chunks(const std::vector<std::uint8_t>& container) {
+    constexpr std::size_t kCountAt = 28, kOffsetsAt = 32, kChunkHeader = 8;
+    std::vector<std::uint8_t> bytes = container;
+    const auto word = [&bytes](std::size_t at) {
+        std::uint32_t value = 0;
+        std::memcpy(&value, bytes.data() + at, sizeof value);
+        return static_cast<std::size_t>(value);
+    };
+    if (bytes.size() < kOffsetsAt) {
+        return bytes;
+    }
+    const std::size_t count = word(kCountAt);
+    for (std::size_t chunk = 0; chunk < count && kOffsetsAt + (chunk + 1) * 4 <= bytes.size(); ++chunk) {
+        const std::size_t at = word(kOffsetsAt + chunk * 4);
+        if (at > bytes.size() || bytes.size() - at < kChunkHeader) {
+            continue;
+        }
+        const std::size_t length = std::min(word(at + 4), bytes.size() - at - kChunkHeader);
+        for (std::size_t i = 0; i < length; ++i) {
+            bytes[at + kChunkHeader + i] = static_cast<std::uint8_t>(i * 37 + 11);
+        }
+    }
+    return bytes;
+}
+
+// The container as it is, under a hash that is not its own.
+std::vector<std::uint8_t> with_wrong_hash(const std::vector<std::uint8_t>& container) {
+    constexpr std::size_t kHashAt = 4;
+    std::vector<std::uint8_t> bytes = container;
+    if (bytes.size() > kHashAt) {
+        bytes[kHashAt] ^= 0x01;
+    }
+    return bytes;
+}
+
 std::uint8_t byte_of(double value) {
     return static_cast<std::uint8_t>(std::lround(std::min(std::max(value, 0.0), 1.0) * 255.0));
 }
@@ -828,17 +867,19 @@ Outcome DxbcChecks::invalid_diagnostics(Context& context) {
                 problems.add("D3D12 reference shaders: " + error);
             } else {
                 D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = D3d12Tools::graphics_desc(signature, vs, ps, DXGI_FORMAT_R8G8B8A8_UNORM);
-                desc.PS = {garbage.data(), garbage.size()};
+                const std::vector<std::uint8_t> scrambled = with_scrambled_chunks(ps);
+                desc.PS = {scrambled.data(), scrambled.size()};
                 Com<ID3D12PipelineState> state;
                 const HRESULT result = rig.device()->CreateGraphicsPipelineState(&desc, __uuidof(ID3D12PipelineState), state.put_void());
                 if (SUCCEEDED(result)) {
-                    problems.add("D3D12 CreateGraphicsPipelineState with garbage pixel shader bytecode returned " + D3d12Tools::hr(result) + ", expected a failure code");
+                    problems.add("D3D12 CreateGraphicsPipelineState with a pixel shader of overwritten chunks returned " + D3d12Tools::hr(result) + ", expected a failure code");
                 }
-                desc.PS = {truncated.data(), truncated.size()};
+                const std::vector<std::uint8_t> mishashed = with_wrong_hash(ps);
+                desc.PS = {mishashed.data(), mishashed.size()};
                 state.reset();
-                const HRESULT truncated_result = rig.device()->CreateGraphicsPipelineState(&desc, __uuidof(ID3D12PipelineState), state.put_void());
-                if (SUCCEEDED(truncated_result)) {
-                    problems.add("D3D12 CreateGraphicsPipelineState with truncated pixel shader bytecode returned " + D3d12Tools::hr(truncated_result) + ", expected a failure code");
+                const HRESULT mishashed_result = rig.device()->CreateGraphicsPipelineState(&desc, __uuidof(ID3D12PipelineState), state.put_void());
+                if (SUCCEEDED(mishashed_result)) {
+                    problems.add("D3D12 CreateGraphicsPipelineState with a pixel shader under a wrong hash returned " + D3d12Tools::hr(mishashed_result) + ", expected a failure code");
                 }
                 desc.PS = D3d12Tools::bytecode(ps);
                 ID3D12PipelineState* good = D3d12Tools::graphics_pso(rig, desc, error);
