@@ -118,7 +118,8 @@ void register_ssao() {
 
 void register_oit() {
     Cases::add(
-        scene_spec("oit_per_pixel_linked_lists", 160).feature("fragmentStoresAndAtomics"),
+        // Two native runs on one NVIDIA GPU differ by one step in one pixel, so no capture of this scene is exact.
+        scene_spec("oit_per_pixel_linked_lists", 160).feature("fragmentStoresAndAtomics").tolerance(Tolerance::tight(1)),
         [](Rig& rig, CaptureSet& out) {
             Kit& kit = rig.kit;
             constexpr std::uint32_t kSize = 160;
