@@ -499,7 +499,7 @@ const struct Batch10 {
         spirv_case("spirv_modules", false);
         spirv_case("spirv_specialization_constants", true);
 
-        Cases::single(stage("program_binary_roundtrip"), [](Kit& kit, CaptureSet& out, std::string& error) {
+        Cases::single(stage("program_binary_roundtrip").guest_may_withhold(), [](Kit& kit, CaptureSet& out, std::string& error) {
             Stage s;
             if (!s.open(kit, error)) {
                 return false;

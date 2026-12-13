@@ -69,6 +69,9 @@ Outcome RefCheck::run(Context& context, const typename rr::CaseTable<Kit>::Entry
         return Outcome::fail("capabilities disagree: the host reference was skipped (" + marker + ") but the guest reports the feature present");
     }
     if (!unsupported.empty()) {
+        if (entry.spec.withholdable()) {
+            return Outcome::skip("withheld by the guest driver: " + unsupported);
+        }
         return Outcome::fail("the guest hides a feature the host has: " + unsupported);
     }
     rr::RunResult result = rr::run_scene(kit, entry.spec, *scene);

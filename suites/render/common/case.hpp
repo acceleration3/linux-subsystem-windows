@@ -64,6 +64,12 @@ public:
         tags_.push_back(std::move(value));
         return *this;
     }
+    // The driver under test may refuse this feature on purpose where the host has it (a paravirtual driver hands no
+    // guest bytes to a host deserializer): the row is then skipped with the guest's reason instead of failed.
+    CaseSpec& guest_may_withhold() {
+        guest_may_withhold_ = true;
+        return *this;
+    }
     CaseSpec& tolerance_for(const std::string& label, Tolerance value) {
         overrides_[label] = std::move(value);
         return *this;
@@ -124,6 +130,7 @@ public:
     [[nodiscard]] bool uses_swapchain() const { return swapchain_; }
     [[nodiscard]] unsigned variant() const { return variant_; }
     [[nodiscard]] const std::vector<std::string>& tags() const { return tags_; }
+    [[nodiscard]] bool withholdable() const { return guest_may_withhold_; }
     [[nodiscard]] bool multiframe() const { return frames_ > 1; }
     [[nodiscard]] unsigned major() const { return major_; }
     [[nodiscard]] unsigned minor() const { return minor_; }
@@ -226,6 +233,7 @@ private:
     bool swapchain_ = false;
     unsigned variant_ = 0;
     std::vector<std::string> tags_;
+    bool guest_may_withhold_ = false;
     std::map<std::string, Tolerance> overrides_;
     std::set<std::string> uniform_ok_;
     float lod_bracket_ = 0.0f;
