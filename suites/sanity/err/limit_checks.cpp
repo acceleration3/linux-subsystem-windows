@@ -75,8 +75,21 @@ void many_d3d12(Context& context, Problems& problems, int objects) {
         problems.add(error);
         return;
     }
-    const ProcessSample before = ProcessSampler::take();
-    {
+    // Windows backs every allocation of an adapter whose memory is system memory with memory of the process, and
+    // keeps what a process once needed committed for its next allocations (measured: 256 MiB of released buffers
+    // stay, and the next 128 MiB of any size add nothing). Memory kept for reuse is not a leak; memory a second
+    // round adds on top is, so the first round sets the baseline and the second is judged.
+    ProcessSample before = ProcessSampler::take();
+    const std::uint64_t cold = before.private_bytes;
+    for (int round = 0; round < 2; ++round) {
+        if (round == 1) {
+            if (!rig.idle(error)) {
+                problems.add(error);
+                return;
+            }
+            before = ProcessSampler::take();
+            context.measure("d3d12.private_mib_kept_after_first_round", static_cast<long long>((before.private_bytes - std::min(before.private_bytes, cold)) >> 20));
+        }
         std::vector<Com<ID3D12Fence>> fences;
         fences.reserve(static_cast<std::size_t>(objects));
         HRESULT last = S_OK;
