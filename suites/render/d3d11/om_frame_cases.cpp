@@ -117,7 +117,9 @@ struct BlendMf {
 
 struct Registrar {
     Registrar() {
-        const rr::Tolerance tolerance = rr::Tolerance::blend(8);
+        // Four frames blend onto each other, and a factor of the destination squares a GPU's rounding against WARP's:
+        // 10 steps on NVIDIA at the fourth frame.
+        const rr::Tolerance tolerance = rr::Tolerance::blend(12);
         for (const Factor& f : kFactors) {
             const bool sat = f.color == D3D11_BLEND_SRC_ALPHA_SAT;
             const Half l{f.color, D3D11_BLEND_ONE, f.alpha, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_OP_ADD};

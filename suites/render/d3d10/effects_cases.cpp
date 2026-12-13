@@ -80,7 +80,13 @@ const Registrar kEffects{[] {
         s.draw_passes(r, camera(0.5f, 0.6f, 4.0f));
         r.cap_main(o);
     });
-    single(spec("effects", "multi_pass_solid_wire_additive").tolerance(lines_tol()), [](Rig& r, rr::CaptureSet& o) {
+    // NVIDIA draws the wire of a silhouette edge just outside the fill, where the depth buffer is still clear and the
+    // line passes; WARP and Intel place it on the fill, where it loses to the solid pass. That is one line of the
+    // sphere's outline, 103 pixels of this view.
+    rr::Tolerance outline = lines_tol();
+    outline.outlier_fraction = 8e-3;
+    outline.max_outliers = 128;
+    single(spec("effects", "multi_pass_solid_wire_additive").tolerance(outline), [](Rig& r, rr::CaptureSet& o) {
         r.begin(128, 128, DXGI_FORMAT_R8G8B8A8_UNORM, true);
         FxScene s;
         if (!s.open(r, std::string(kFxBase) +
