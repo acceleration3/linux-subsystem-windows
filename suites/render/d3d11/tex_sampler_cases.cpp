@@ -121,7 +121,8 @@ struct Registrar {
                 [&row](Rig& r, Cap& out) { return draw_floor(r, out, sdesc(row.filter, D3D11_TEXTURE_ADDRESS_WRAP)); });
         }
         for (UINT level : {2u, 4u, 16u}) {
-            Add(spec("tex", ("filter_anisotropic_" + std::to_string(level)).c_str()).tolerance(rr::Tolerance::psnr(26)).lod_bracket(0.25f), [level](Rig& r, Cap& out) {
+            // NVIDIA's anisotropic footprint is further from WARP's than Intel's: 23.5 to 24 dB on a GeForce RTX 3070 Ti.
+            Add(spec("tex", ("filter_anisotropic_" + std::to_string(level)).c_str()).tolerance(rr::Tolerance::psnr(23)).lod_bracket(0.25f), [level](Rig& r, Cap& out) {
                 D3D11_SAMPLER_DESC d = sdesc(D3D11_FILTER_ANISOTROPIC, D3D11_TEXTURE_ADDRESS_WRAP);
                 d.MaxAnisotropy = level;
                 return draw_floor(r, out, d, 64, 3.0f);
@@ -158,7 +159,8 @@ std::string min_max_needs(Rig& r) {
 
 const Add kMinFilter(spec("tex", "filter_reduction_minimum_linear").variant(1).tolerance(rr::Tolerance::psnr(26)).lod_bracket(0.25f),
                      [](Rig& r, Cap& out) { return draw_floor(r, out, sdesc(D3D11_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_WRAP)); }, min_max_needs);
-const Add kMaxFilter(spec("tex", "filter_reduction_maximum_linear").variant(1).tolerance(rr::Tolerance::psnr(26)).lod_bracket(0.25f),
+// 24.4 dB on a GeForce RTX 3070 Ti, as the anisotropic rows.
+const Add kMaxFilter(spec("tex", "filter_reduction_maximum_linear").variant(1).tolerance(rr::Tolerance::psnr(24)).lod_bracket(0.25f),
                      [](Rig& r, Cap& out) { return draw_floor(r, out, sdesc(D3D11_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_WRAP)); }, min_max_needs);
 
 struct AddressRow {

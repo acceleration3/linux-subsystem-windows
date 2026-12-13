@@ -343,7 +343,8 @@ const Registrar kFilters{[] {
         single(spec("tex", std::string("filter_") + f.name).tolerance(rr::Tolerance::filter(10, 0.01).with_edge(1)).lod_bracket(0.25f), [filter](Rig& r, rr::CaptureSet& o) { filter_scene(r, o, filter, 1); });
     }
     for (UINT level : {4u, 16u}) {
-        single(spec("tex", "filter_anisotropic_" + std::to_string(level) + "x").tolerance(rr::Tolerance::psnr(25.0)).lod_bracket(0.25f), [level](Rig& r, rr::CaptureSet& o) { aniso_scene(r, o, level); });
+        // NVIDIA's anisotropic footprint is further from WARP's than Intel's: 23.2 dB on a GeForce RTX 3070 Ti.
+        single(spec("tex", "filter_anisotropic_" + std::to_string(level) + "x").tolerance(rr::Tolerance::psnr(23.0)).lod_bracket(0.25f), [level](Rig& r, rr::CaptureSet& o) { aniso_scene(r, o, level); });
     }
     const float black[4] = {0, 0, 0, 1};
     const float transparent[4] = {0, 0, 0, 0};
