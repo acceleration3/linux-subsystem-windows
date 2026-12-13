@@ -360,7 +360,8 @@ Outcome ShareChecks::fence(Context& context) {
             ::CloseHandle(handle);
             return Outcome::fail(error);
         }
-        if (center != Kit::rgba(128, 64, 255, 255)) {
+        const float drawn[4] = {0.5f, 0.25f, 1.0f, 1.0f};
+        if (!uniform || !UnormExpect::rgba8(UnormRule::Direct3d, drawn, center)) {
             problems.add("after waiting for fence value " + std::to_string(value) + " the second device reads 0x" + Text::hex(center, 8));
         }
         if (opened->GetCompletedValue() < value) {
