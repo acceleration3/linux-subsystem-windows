@@ -371,10 +371,19 @@ Outcome TextureChecks::compressed_formats(Context& context) {
     const std::vector<std::uint8_t> source = Kit::bytes(140, static_cast<std::size_t>(kSide) * kSide * 4);
     Problems problems;
     int decoded_formats = 0;
+    int paletted_formats = 0;
     context.measure("advertised_formats", count);
     for (const int signed_format : formats) {
         const unsigned format = static_cast<unsigned>(signed_format);
         const std::string name = "format 0x" + Text::hex(format, 4);
+        // GL_OES_compressed_paletted_texture: a way to upload, not a way to store. The driver expands the palette
+        // on load and the level is an ordinary RGB or RGBA one, so it has no compressed size to read back.
+        constexpr unsigned kFirstPaletted = 0x8B90;
+        constexpr unsigned kLastPaletted = 0x8B99;
+        if (format >= kFirstPaletted && format <= kLastPaletted) {
+            ++paletted_formats;
+            continue;
+        }
         (void)api.drain_errors();
         const unsigned t = make_texture(api, glc::TEXTURE_2D);
         api.glPixelStorei(glc::UNPACK_ALIGNMENT, 1);
@@ -448,8 +457,12 @@ Outcome TextureChecks::compressed_formats(Context& context) {
                                 }
                                 const double reference = static_cast<double>(block[i][k]) / 255.0;
                                 if (std::fabs(static_cast<double>(px[k]) - reference) > BcCodec::tolerance(family, source_block, i, k, reference)) {
+                                    std::string block_text;
+                                    for (int b = 0; b < block_bytes; ++b) {
+                                        block_text += Text::hex(source_block[b], 2);
+                                    }
                                     problems.add(name + ": texel (" + std::to_string(x) + "," + std::to_string(y) + ") channel " + std::to_string(k) + " samples as " +
-                                                 std::to_string(px[k] * 255.0f) + ", the CPU decoder gives " + std::to_string(block[i][k]));
+                                                 std::to_string(px[k] * 255.0f) + ", the CPU decoder gives " + std::to_string(block[i][k]) + " (block " + block_text + ", texel " + std::to_string(i) + ")");
                                     bad = true;
                                     break;
                                 }
@@ -463,6 +476,7 @@ Outcome TextureChecks::compressed_formats(Context& context) {
         api.glDeleteTextures(1, &t2);
     }
     context.measure("formats_with_cpu_decoder", decoded_formats);
+    context.measure("paletted_upload_formats", paletted_formats);
     return problems.outcome();
 }
 
