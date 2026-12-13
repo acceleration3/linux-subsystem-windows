@@ -280,13 +280,15 @@ void decode_alpha_block(const std::uint8_t* block, int out[16]) {
     int a[8];
     a[0] = block[0];
     a[1] = block[1];
+    // Rounded to the nearest step: the ramp is a fraction, and a reference cut down to the step below it charges
+    // the driver for up to a whole step that is the reference's own (62.8 read as 62 against NVIDIA's 64).
     if (a[0] > a[1]) {
         for (int i = 1; i < 7; ++i) {
-            a[1 + i] = ((7 - i) * a[0] + i * a[1]) / 7;
+            a[1 + i] = ((7 - i) * a[0] + i * a[1] + 3) / 7;
         }
     } else {
         for (int i = 1; i < 5; ++i) {
-            a[1 + i] = ((5 - i) * a[0] + i * a[1]) / 5;
+            a[1 + i] = ((5 - i) * a[0] + i * a[1] + 2) / 5;
         }
         a[6] = 0;
         a[7] = 255;

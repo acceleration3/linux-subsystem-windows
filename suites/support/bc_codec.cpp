@@ -235,12 +235,27 @@ std::vector<std::uint8_t> BcCodec::blocks(int f, std::uint64_t seed, int count) 
 
 double BcCodec::tolerance(int family, const std::uint8_t* block, int texel, int channel, double reference) {
     constexpr double kExact = 1e-5;
-    if (family < 1 || family > 5 || reference <= 0.0 || reference >= 1.0) {
+    if (family < 1 || family > 5) {
+        return kExact;
+    }
+    const bool ramp_channel = family == 4 || family == 5 || (family == 3 && channel == 3);
+    // A value between a ramp's two ends is a fraction a decoder rounds its own way: 6/7 of one step is 0 to a
+    // decoder that truncates and 1 to a GPU, so a reference of 0 or 1 is exact only where the texel names an end.
+    bool between = false;
+    if (ramp_channel) {
+        const std::uint8_t* ends = family == 5 && channel == 1 ? block + 8 : block;
+        std::uint64_t codes = 0;
+        for (int i = 0; i < 6; ++i) {
+            codes |= static_cast<std::uint64_t>(ends[2 + i]) << (8 * i);
+        }
+        const unsigned code = static_cast<unsigned>((codes >> (3 * texel)) & 7u);
+        between = code >= 2u && (ends[0] > ends[1] || code < 6u);
+    }
+    if ((reference <= 0.0 || reference >= 1.0) && !between) {
         return kExact;
     }
     double absolute_error = 1.0 / 255.0;
     double gap = 0.0;
-    const bool ramp_channel = family == 4 || family == 5 || (family == 3 && channel == 3);
     if (ramp_channel) {
         const std::uint8_t* ramp = family == 5 && channel == 1 ? block + 8 : block;
         gap = std::abs(static_cast<double>(ramp[0]) - static_cast<double>(ramp[1])) / 255.0;
