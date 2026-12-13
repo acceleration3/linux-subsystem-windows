@@ -139,6 +139,8 @@ Outcome ArgChecks::d3d12_invalid_params(Context& context) {
         context.measure("d3d12.removed_reason_after_invalid_calls", D3d12Tools::hr(removed));
         if (removed == S_OK) {
             problems.add("the device is not usable after the invalid calls: " + error);
+        } else {
+            problems.add("the invalid calls removed the device: " + D3d12Tools::hr(removed));
         }
     }
     return problems.outcome();
