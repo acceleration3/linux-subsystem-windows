@@ -282,6 +282,13 @@ std::uint64_t OpenClBackend::max_allocation() {
 std::uint64_t OpenClBackend::available_memory() {
     cl_ulong value = 0;
     runtime_->get_device_info(runtime_->device, CL_DEVICE_GLOBAL_MEM_SIZE, sizeof(value), &value, nullptr);
+    // The global size is the device's whole memory whoever holds it. Where the device says what is free now, that
+    // is what is available: memory the other APIs of this process took is not.
+    bool exposed = false;
+    const std::uint64_t free_kb = free_memory_kb(exposed);
+    if (exposed && free_kb != 0 && free_kb * 1024 < value) {
+        return free_kb * 1024;
+    }
     return value;
 }
 
