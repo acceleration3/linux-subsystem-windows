@@ -422,9 +422,7 @@ Outcome DeviceChecks::extensions_match_entry_points(Context& context) {
             if (advertised && !built) {
                 problems.add(std::string(probe.extension) + " is advertised but a kernel using it does not build: " + error);
             } else if (!advertised && built) {
-                // No program is misled by an extension that works unannounced: NVIDIA's compiler takes the
-                // cl_khr_fp16 pragma without listing the extension. Recorded, not judged.
-                context.measure(std::string("cl.builds_unadvertised.") + probe.extension, 1);
+                problems.add(std::string(probe.extension) + " is not advertised but a kernel using it builds");
             }
         }
         context.measure("cl.extension_count", words.size());
