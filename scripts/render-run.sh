@@ -212,7 +212,7 @@ selected_by() {
         case "${selector}" in
             all) found+=("${uuid}") ;;
             uuid:*) [[ ${uuid//-/} == "${selector#uuid:}" || ${uuid} == "${selector#uuid:}" ]] && found+=("${uuid}") ;;
-            name:*) [[ ${name,,} == *"${selector#name:}"* ]] && found+=("${name:+${uuid}}") ;;
+            name:*) local wanted=${selector#name:}; [[ ${name,,} == *"${wanted,,}"* ]] && found+=("${name:+${uuid}}") ;;
             *) [[ ${selector} == "${idx}" ]] && found+=("${uuid}") ;;
         esac
     done <<< "${TABLE[${host}]}"
