@@ -60,6 +60,11 @@ bool Lifecycle::grow_disk(const QString& path, int size_gib, QString* error_out)
     return true;
 }
 
+int Lifecycle::refuse_start(const QString& why) {
+    last_error_ = why;
+    return -1;
+}
+
 int Lifecycle::fail(const char* call) {
     last_error_ = conn_.last_error();
     LSW_ERROR("{} failed: {}", call, last_error_.toStdString());

@@ -16,7 +16,8 @@ class Lifecycle;
 namespace lsw::host::services {
 
 // Starts the guest the way the manager does: a cold start first rewrites the definition from the
-// settings, then libvirt starts it. The manager and `lsw-manager <area>` share it.
+// settings, then libvirt starts it. Before either, the user's own command for it runs, and a start
+// is given up when that command fails. The manager and `lsw-manager <area>` share it.
 class GuestStarter {
 public:
     GuestStarter(vm::Lifecycle& lifecycle, const config::Settings& settings,

@@ -57,6 +57,8 @@ public:
         static constexpr QLatin1StringView kAutostart{"guest/autostart"};
         static constexpr QLatin1StringView kCloseToTray{"host/close_to_tray"};
         static constexpr QLatin1StringView kShutGuestOnQuit{"host/shut_guest_on_quit"};
+        static constexpr QLatin1StringView kBeforeStartCommand{"host/before_start_command"};
+        static constexpr QLatin1StringView kAfterStopCommand{"host/after_stop_command"};
         static constexpr QLatin1StringView kCheckUpdates{"host/check_updates"};
         static constexpr QLatin1StringView kThirdPartyLogos{"packages/third_party_logos"};
         static constexpr QLatin1StringView kLogManager{"logs/manager"};

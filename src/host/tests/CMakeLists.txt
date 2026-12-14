@@ -492,6 +492,12 @@ target_compile_definitions(lsw_host_winget_catalog_test PRIVATE QT_NO_KEYWORDS
     LSW_WINGET_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/winget-fixtures")
 add_test(NAME lsw_host_winget_catalog_test COMMAND lsw_host_winget_catalog_test)
 
+add_executable(lsw_host_guest_commands_test guest_commands_test.cpp)
+target_link_libraries(lsw_host_guest_commands_test PRIVATE lsw_host_core LSW::CompileOptions)
+target_compile_definitions(lsw_host_guest_commands_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_guest_commands_test COMMAND lsw_host_guest_commands_test)
+set_tests_properties(lsw_host_guest_commands_test PROPERTIES TIMEOUT 60)
+
 # Not a test: drives the Packages page against the real winget CDN (see its header).
 add_executable(lsw_host_packages_live packages_live.cpp)
 target_link_libraries(lsw_host_packages_live

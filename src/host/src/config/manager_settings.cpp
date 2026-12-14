@@ -73,6 +73,8 @@ const QHash<QString, QVariant>& defaults() {
 
         {K::kCloseToTray, true},
         {K::kShutGuestOnQuit, true},
+        {K::kBeforeStartCommand, QString{}},
+        {K::kAfterStopCommand, QString{}},
         {K::kCheckUpdates, false},
         {K::kThirdPartyLogos, true},
 

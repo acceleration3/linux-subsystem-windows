@@ -38,6 +38,9 @@ public:
 
     [[nodiscard]] const QString& last_error() const noexcept { return last_error_; }
 
+    // A start that is given up before libvirt is asked: the reason is what last_error() then says.
+    int refuse_start(const QString& why);
+
     [[nodiscard]] int start(const QUuid& uuid, bool first_boot_done = false);
 
     [[nodiscard]] int redefine(const config::VmRecord& vm, const DomainXmlInputs& inputs);

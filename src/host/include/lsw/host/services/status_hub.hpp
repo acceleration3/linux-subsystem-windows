@@ -85,6 +85,8 @@ public:
 
 Q_SIGNALS:
     void changed(services::StatusHub::Area area);
+    // The guest was running and no longer is, whoever stopped it.
+    void guest_stopped();
 
 private:
     void on_stats(const QUuid& uuid, const vm::VmStats& stats);

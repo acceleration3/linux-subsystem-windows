@@ -19,6 +19,7 @@
 #include "lsw/host/services/balloon_controller.hpp"
 #include "lsw/host/services/clipboard_sync.hpp"
 #include "lsw/host/services/guest_shells.hpp"
+#include "lsw/host/services/guest_commands.hpp"
 #include "lsw/host/services/guest_starter.hpp"
 #include "lsw/host/services/guest_update.hpp"
 #include "lsw/host/services/guest_upkeep.hpp"
@@ -134,6 +135,7 @@ private:
     apps::AppConfigStore app_configs_;
     apps::LogStore log_store_;
     vm::VmLogFiles vm_logs_;
+    GuestCommands guest_commands_;
     HostLogging logging_;
     AgentLogLevels agent_log_levels_;
     LogCollector log_collector_;

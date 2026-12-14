@@ -51,7 +51,7 @@ HostServices::HostServices(QObject* parent)
       balloon_(status_, guest_balloon_, this), usb_(lifecycle_, status_, manager_settings_, this),
       host_shutdown_(lifecycle_, status_, this),
       app_configs_(QDir(settings_.data_dir()).filePath("apps"), this), log_store_(this),
-      vm_logs_(settings_.vm_logs_dir()), logging_(settings_, manager_settings_, log_store_, this),
+      vm_logs_(settings_.vm_logs_dir()), guest_commands_(manager_settings_, this), logging_(settings_, manager_settings_, log_store_, this),
       agent_log_levels_(status_, rpc_, manager_settings_, logging_.verbosity(), this),
       log_collector_(
           settings_, manager_settings_, rpc_,
@@ -86,6 +86,7 @@ HostServices::HostServices(QObject* parent)
     log_store_.attach(rpc_);
 
     lifecycle_.set_before_start([this] { vm_logs_.prepare_start(); });
+    connect(&status_, &StatusHub::guest_stopped, &guest_commands_, &GuestCommands::after_stop);
     lifecycle_.set_avgpu_log_path(settings_.vm_avgpu_log_path());
     lifecycle_.set_gpu_log_env([this] {
         const QString level = config::LogVerbosity::effective(

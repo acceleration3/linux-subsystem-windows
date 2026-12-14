@@ -169,6 +169,9 @@ void StatusHub::on_stats(const QUuid& uuid, const vm::VmStats& stats) {
     if (stats.running != was_running) {
         LSW_INFO("status: the VM is {}", stats.running ? "running" : "stopped");
     }
+    if (was_running && !stats.running) {
+        Q_EMIT guest_stopped();
+    }
     if (stats.agent_reachable != was_online) {
         LSW_INFO("status: the agent is {}", stats.agent_reachable ? "online" : "offline");
     }

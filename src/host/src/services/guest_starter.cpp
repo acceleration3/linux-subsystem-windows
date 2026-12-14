@@ -5,6 +5,7 @@
 #include "lsw/host/config/settings.hpp"
 #include "lsw/host/config/vm_record.hpp"
 #include "lsw/host/services/domain_inputs.hpp"
+#include "lsw/host/services/guest_commands.hpp"
 #include "lsw/host/vm/lifecycle.hpp"
 
 namespace lsw::host::services {
@@ -27,6 +28,10 @@ int GuestStarter::start(const config::VmRecord& record,
     const bool was_off = !lifecycle_.is_running(record.uuid);
     if (cold != nullptr) {
         *cold = was_off;
+    }
+    // Before anything asks for KVM: the command may be what makes it available.
+    if (QString why; was_off && !GuestCommands(manager_settings_).before_start(&why)) {
+        return lifecycle_.refuse_start(why);
     }
     if (was_off && record.first_boot_done && !redefine(record, monitor_refresh_millihz)) {
         LSW_WARN("start: the definition could not be rewritten from the settings; starting the one "

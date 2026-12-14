@@ -264,6 +264,18 @@ void SettingsPage::build_startup() {
                        "When off, Windows keeps running after the manager quits.")
             .arg(std::chrono::duration_cast<std::chrono::seconds>(ManagerExit::kGuestWait).count()),
         right_aligned(controls_->toggle(K::kShutGuestOnQuit)));
+    add_row(startup, K::kBeforeStartCommand, QStringLiteral("Run a command before Windows starts"),
+            QStringLiteral("A line for /bin/sh that runs on this computer each time Windows is about "
+                           "to start, for example to load a kernel module. Windows is not started "
+                           "when it fails or takes more than two minutes. It runs as you: a command "
+                           "that needs root has to get it itself, with pkexec or a sudo rule "
+                           "that asks no password. Empty runs nothing."),
+            controls_->text(K::kBeforeStartCommand));
+    add_row(startup, K::kAfterStopCommand, QStringLiteral("Run a command after Windows stops"),
+            QStringLiteral("A line for /bin/sh that runs on this computer once Windows has stopped, "
+                           "however it was stopped. It only runs while the manager is open, in the "
+                           "window or in the tray. Empty runs nothing."),
+            controls_->text(K::kAfterStopCommand));
     add_row(startup, K::kCheckUpdates, QStringLiteral("Check for updates on startup"),
             QStringLiteral("Each time the manager opens, it asks github.com for LSW's releases and "
                            "tells you when a newer LSW is out. When off, it only checks when you "
