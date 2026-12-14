@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 namespace lsw::host::platform {
@@ -16,6 +17,9 @@ struct HostUsbDevice {
     bool is_mass_storage = false;
     bool mounted = false;
     bool accessible = false;
+    // What tells two disks of one model apart: the labels of its filesystems and its size.
+    QStringList volumes;
+    qint64 capacity_bytes = 0;
 
     [[nodiscard]] QString identity() const;
     [[nodiscard]] QString type_id() const;
@@ -29,6 +33,7 @@ struct UsbRoots {
     QString swaps = QStringLiteral("/proc/swaps");
     QString sysfs_btrfs = QStringLiteral("/sys/fs/btrfs");
     QString dev_bus_usb = QStringLiteral("/dev/bus/usb");
+    QString disk_labels = QStringLiteral("/dev/disk/by-label");
 };
 
 class HostUsbDevices {

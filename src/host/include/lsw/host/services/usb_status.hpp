@@ -26,10 +26,14 @@ struct UsbStatus {
         bool is_hid = false;
         bool is_mass_storage = false;
         bool always = false;
+        QStringList volumes;
+        qint64 capacity_bytes = 0;
 
         [[nodiscard]] bool attached() const noexcept { return place == Place::Guest; }
         [[nodiscard]] QString key() const { return identity_key(identity, bus, device); }
         [[nodiscard]] QString type_id() const;
+        // The line under the name: the type, then what tells this disk from another of its model.
+        [[nodiscard]] QString summary() const;
         [[nodiscard]] vm::DomainDescription::UsbDevice usb() const { return {vendor, product, bus, device}; }
         [[nodiscard]] bool operator==(const Device&) const = default;
     };

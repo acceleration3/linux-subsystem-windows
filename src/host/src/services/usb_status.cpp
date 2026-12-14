@@ -1,11 +1,23 @@
 #include "lsw/host/services/usb_status.hpp"
 
 #include <algorithm>
+#include <QLocale>
 
 namespace lsw::host::services {
 
 QString UsbStatus::Device::type_id() const {
     return platform::HostUsbDevice::identity_of(vendor, product, QString{});
+}
+
+QString UsbStatus::Device::summary() const {
+    QStringList parts{type_id()};
+    if (!volumes.isEmpty()) {
+        parts << volumes.join(QStringLiteral(", "));
+    }
+    if (capacity_bytes > 0) {
+        parts << QLocale::c().formattedDataSize(capacity_bytes, 0, QLocale::DataSizeSIFormat);
+    }
+    return parts.join(QStringLiteral(" \u00b7 "));
 }
 
 const UsbStatus::Device* UsbStatus::find(const QString& identity) const {
@@ -48,6 +60,8 @@ UsbStatus UsbStatus::build(const QVector<platform::HostUsbDevice>& host,
         d.mounted = device.mounted;
         d.is_hid = device.is_hid;
         d.is_mass_storage = device.is_mass_storage;
+        d.volumes = device.volumes;
+        d.capacity_bytes = device.capacity_bytes;
         d.always = always.contains(d.identity);
         d.place = Place::Host;
         for (qsizetype i = 0; i < live.size(); ++i) {

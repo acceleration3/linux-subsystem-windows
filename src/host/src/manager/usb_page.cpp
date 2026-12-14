@@ -215,7 +215,7 @@ QWidget* UsbPage::action_for(const UsbStatus::Device& device) {
 void UsbPage::add_device(ui::ItemList* list, const UsbStatus::Device& device) {
     auto* row = new ItemRow(icon_for(device));
     row->set_name(device.name);
-    row->set_sub(device.type_id());
+    row->set_sub(device.summary());
     row->set_dim(device.place == UsbStatus::Place::Absent);
 
     const QString error = usb_.error_for(device.identity, device.bus, device.device);

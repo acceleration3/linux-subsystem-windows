@@ -110,6 +110,19 @@ int main(int argc, char** argv) {
     roots.swaps = root + QStringLiteral("/swaps");
     roots.dev_bus_usb = root + QStringLiteral("/dev");
     roots.sysfs_btrfs = root + QStringLiteral("/btrfs");
+    roots.disk_labels = root + QStringLiteral("/by-label");
+
+    // Two sticks of one model: only their labels and sizes tell them apart.
+    write(root + QStringLiteral("/nodes/sda1"), QString{});
+    write(root + QStringLiteral("/nodes/sde1"), QString{});
+    QDir().mkpath(roots.disk_labels);
+    QFile::link(root + QStringLiteral("/nodes/sda1"),
+                roots.disk_labels + QStringLiteral("/Holiday\\x20photos"));
+    QFile::link(root + QStringLiteral("/nodes/sde1"), roots.disk_labels + QStringLiteral("/BACKUP"));
+    QFile::link(root + QStringLiteral("/nodes/gone"), roots.disk_labels + QStringLiteral("/STALE"));
+    write(blocks + QStringLiteral("/sda/size"), QStringLiteral("62500000\n"));
+    write(blocks + QStringLiteral("/sda1/size"), QStringLiteral("62497952\n"));
+    write(blocks + QStringLiteral("/sda1/partition"), QStringLiteral("1\n"));
     const auto all = HostUsbDevices::enumerate(roots);
 
     check(find(all, QStringLiteral("1d6b:0002")) == nullptr, "a root hub is not offered");
@@ -145,6 +158,18 @@ int main(int argc, char** argv) {
     check(alone != nullptr && !alone->mounted, "a disk that is not in the filesystem is not");
     check(find(all, QStringLiteral("0bda:8153")) != nullptr, "a device reached through a symlink is read");
     check(all.size() >= 2 && all.first().bus == 1 && all.last().bus == 3, "in bus order");
+    const auto* labelled = find(all, QStringLiteral("0781:5581"));
+    check(labelled != nullptr && labelled->volumes == QStringList{QStringLiteral("Holiday photos")},
+          "a disk carries the label of its filesystem, as written and not as udev encodes it");
+    check(labelled != nullptr && labelled->capacity_bytes == 62500000LL * 512,
+          "its size is the disk's, a partition is not counted twice");
+    check(btrfs != nullptr && btrfs->volumes == QStringList{QStringLiteral("BACKUP")},
+          "each disk has its own label");
+    const auto* unlabelled = find(all, QStringLiteral("0951:1666"));
+    check(unlabelled != nullptr && unlabelled->volumes.isEmpty() && unlabelled->capacity_bytes == 0,
+          "a disk with no filesystem label has none");
+    const auto* no_disk = find(all, QStringLiteral("056a:0374:ABC123"));
+    check(no_disk != nullptr && no_disk->volumes.isEmpty(), "a device that is no disk has none");
 
     write(root + QStringLiteral("/dev/001/005"), QString{});
     const auto again = HostUsbDevices::enumerate(roots);

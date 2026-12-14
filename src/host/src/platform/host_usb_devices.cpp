@@ -6,6 +6,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
 #include <QTextStream>
 
@@ -111,6 +112,37 @@ QSet<QString> busy_blocks(const UsbRoots& roots) {
     return busy;
 }
 
+// udev writes a label as a file name: "\x20" for a space, "\x2f" for a slash.
+QString label_of(const QString& link_name) {
+    QByteArray text;
+    const QByteArray raw = link_name.toUtf8();
+    for (qsizetype i = 0; i < raw.size(); ++i) {
+        if (raw.at(i) == '\\' && i + 3 < raw.size() && raw.at(i + 1) == 'x') {
+            bool ok = false;
+            const int byte = raw.mid(i + 2, 2).toInt(&ok, 16);
+            if (ok) {
+                text.append(static_cast<char>(byte));
+                i += 3;
+                continue;
+            }
+        }
+        text.append(raw.at(i));
+    }
+    return QString::fromUtf8(text);
+}
+
+QHash<QString, QString> labels_by_block(const UsbRoots& roots) {
+    QHash<QString, QString> labels;
+    const QDir dir(roots.disk_labels);
+    for (const QFileInfo& link : dir.entryInfoList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot)) {
+        const QString target = link.canonicalFilePath();
+        if (!target.isEmpty()) {
+            labels.insert(QFileInfo(target).fileName(), label_of(link.fileName()));
+        }
+    }
+    return labels;
+}
+
 QStringList blocks_below(const QString& dir) {
     QStringList names;
     QDirIterator it(dir, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
@@ -168,6 +200,8 @@ QVector<HostUsbDevice> HostUsbDevices::enumerate(const UsbRoots& roots) {
     const QDir devices(roots.sysfs_devices);
     QSet<QString> busy;
     bool busy_read = false;
+    QHash<QString, QString> labels;
+    bool labels_read = false;
     for (const QString& entry : devices.entryList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
         if (entry.contains(QLatin1Char(':')) || entry.startsWith(QLatin1String("usb"))) {
             continue;
@@ -202,6 +236,21 @@ QVector<HostUsbDevice> HostUsbDevices::enumerate(const UsbRoots& roots) {
             }
             device.mounted = std::any_of(blocks.begin(), blocks.end(),
                                          [&busy](const QString& name) { return busy.contains(name); });
+            if (!labels_read) {
+                labels = labels_by_block(roots);
+                labels_read = true;
+            }
+            for (const QString& name : blocks) {
+                if (const QString label = labels.value(name);
+                    !label.isEmpty() && !device.volumes.contains(label)) {
+                    device.volumes << label;
+                }
+                const QString block = QDir(roots.sysfs_class_block).filePath(name);
+                if (!QFileInfo::exists(block + QStringLiteral("/partition"))) {
+                    // The size of a block device is counted in sectors of 512 bytes.
+                    device.capacity_bytes += attribute(block, QStringLiteral("size")).toLongLong() * 512;
+                }
+            }
         }
         const QByteArray node = QStringLiteral("%1/%2/%3")
                                     .arg(roots.dev_bus_usb)
