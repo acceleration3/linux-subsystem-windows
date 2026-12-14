@@ -65,6 +65,17 @@ target_compile_definitions(lsw_host_provision_debloat_plan_test PRIVATE QT_NO_KE
 add_test(NAME lsw_host_provision_debloat_plan_test
          COMMAND lsw_host_provision_debloat_plan_test)
 
+add_executable(lsw_host_provision_install_image_test install_image_test.cpp)
+target_link_libraries(lsw_host_provision_install_image_test
+    PRIVATE
+        lsw_host_provision
+        LSW::CompileOptions
+)
+target_compile_definitions(lsw_host_provision_install_image_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_provision_install_image_test
+         COMMAND lsw_host_provision_install_image_test)
+set_tests_properties(lsw_host_provision_install_image_test PROPERTIES TIMEOUT 120)
+
 add_executable(lsw_host_provision_debloat_wim_test debloat_wim_test.cpp)
 target_link_libraries(lsw_host_provision_debloat_wim_test
     PRIVATE
