@@ -9,6 +9,7 @@
 #include "lsw/agent/win/error_text.hpp"
 #include "lsw/agent/win/process.hpp"
 #include "lsw/agent/win/process_info.hpp"
+#include "lsw/agent/win/reg_key.hpp"
 #include "lsw/agent/win/run_as.hpp"
 #include "lsw/agent/win/shell_link.hpp"
 #include "lsw/agent/win/unique_handle.hpp"
@@ -34,6 +35,55 @@ void set_err(std::string* error_out, const std::string& s) {
 }
 
 enum class Elevation { Same, Any };
+
+// A program given by its name alone ("explorer.exe", "winword.exe") is found the way the Run box of
+// Windows finds it: on the user's PATH, then among the registered application paths. CreateProcess
+// does neither for the application it is given, and a program that is not known by its full path
+// cannot be matched to the process that already runs it.
+bool is_bare_name(const std::wstring& path) {
+    return !path.empty() && path.find_first_of(L"\\/:") == std::wstring::npos;
+}
+
+std::wstring program_path(const std::wstring& path, const win::RunAs& as) {
+    if (!is_bare_name(path)) {
+        return path;
+    }
+    const std::wstring search = win::Environment::variable_in(as.environment({}), L"PATH");
+    std::wstring found(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = ::SearchPathW(search.empty() ? nullptr : search.c_str(), path.c_str(),
+                                           L".exe", static_cast<DWORD>(found.size()), found.data(),
+                                           nullptr);
+        if (length == 0) {
+            break;
+        }
+        if (length < found.size()) {
+            found.resize(length);
+            return found;
+        }
+        found.assign(length, L'\0');
+    }
+    std::wstring name = path;
+    if (name.find(L'.') == std::wstring::npos) {
+        name += L".exe";
+    }
+    const std::wstring subkey =
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name;
+    for (const REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
+        const auto key = win::RegKey::open(HKEY_LOCAL_MACHINE, subkey.c_str(), KEY_READ | view);
+        if (!key) {
+            continue;
+        }
+        if (auto registered = key->read_string(nullptr); registered && !registered->empty()) {
+            std::wstring program = as.expand(*registered);
+            if (program.size() >= 2 && program.front() == L'"' && program.back() == L'"') {
+                program = program.substr(1, program.size() - 2);
+            }
+            return program;
+        }
+    }
+    return path;
+}
 
 constexpr DWORD kHandOffMs = 3000;
 constexpr DWORD kLaunchErrorMode = SEM_FAILCRITICALERRORS;
@@ -125,6 +175,17 @@ bool Launcher::launch(const std::string& app_id, const std::string& extra_args,
         working_dir = link->working_dir;
     }
     path = as.expand(path);
+    if (const std::wstring program = program_path(path, as); program != path) {
+        LSW_AGENT_INFO("launch: {} is {}", path, program);
+        path = program;
+    }
+    if (is_bare_name(path)) {
+        // Handing a name nobody knows to the shell opens the Documents folder and reports success.
+        set_err(error_out, "Windows has no program named " + util::TextEncoding::to_utf8(path) +
+                               ": it is not on the PATH and not a registered application. Give "
+                               "the full path of the program");
+        return false;
+    }
     if (image_out != nullptr) {
         *image_out = path;
     }
