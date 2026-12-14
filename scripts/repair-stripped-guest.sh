@@ -31,15 +31,27 @@ for candidate in "$work/sources/install.wim" "$work/sources/install.esd" "$work/
 done
 [ -n "$image" ] || { echo "no sources/install.wim, .esd or .swm in $iso" >&2; exit 1; }
 
+# Only a split image has further parts to name; a .wim or .esd is whole.
+read_image() {
+    command=$1
+    shift
+    case $image in
+        *.swm) wimlib-imagex "$command" "$image" 1 --ref="$work/sources/install*.swm" "$@" ;;
+        *) wimlib-imagex "$command" "$image" 1 "$@" ;;
+    esac
+}
+
 # Assemblies under these two public keys are loaded straight from the store and exist nowhere else.
-wimlib-imagex dir "$image" 1 --ref="$work/sources/install*.swm" --path=/Windows/WinSxS |
-    awk -F/ 'NF == 4 && $4 ~ /_(6595b64144ccf1df|1fc8b3b9a1e18e3b)_/' > "$work/list"
+read_image dir --path=/Windows/WinSxS > "$work/all" ||
+    { echo "cannot read the component store of ${image##*/}" >&2; exit 1; }
+awk -F/ 'NF == 4 && $4 ~ /_(6595b64144ccf1df|1fc8b3b9a1e18e3b)_/' "$work/all" > "$work/list"
 count=$(wc -l < "$work/list")
 [ "$count" -gt 0 ] || { echo "the image has no side-by-side assemblies; is it a trimmed ISO?" >&2; exit 1; }
 
 rm -rf "$out/Windows"
-wimlib-imagex extract "$image" 1 --ref="$work/sources/install*.swm" "@$work/list" \
-    --dest-dir="$out" --preserve-dir-structure --no-acls --no-attributes >/dev/null 2>&1
+read_image extract "@$work/list" --dest-dir="$out" --preserve-dir-structure --no-acls \
+    --no-attributes >"$work/extract.log" 2>&1 ||
+    { tail -n 5 "$work/extract.log" >&2; echo "cannot read the assemblies out of ${image##*/}" >&2; exit 1; }
 
 cat > "$out/repair.cmd" <<'CMD'
 @echo off
