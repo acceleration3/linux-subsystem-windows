@@ -24,7 +24,9 @@ public:
         return component_prefixes_;
     }
 
-    [[nodiscard]] const QStringList& winsxs_keep() const noexcept { return winsxs_keep_; }
+    [[nodiscard]] bool strips_component_store() const noexcept { return !winsxs_keep_.isEmpty(); }
+
+    [[nodiscard]] bool keeps_component(const QString& directory_name) const;
 
     [[nodiscard]] const QStringList& driver_remove() const noexcept { return driver_remove_; }
 
@@ -42,6 +44,7 @@ private:
     QStringList paths_;
     QStringList component_prefixes_;
     QStringList winsxs_keep_;
+    QStringList winsxs_keep_keys_;
     QStringList driver_remove_;
 };
 

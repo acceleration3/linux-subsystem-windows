@@ -70,6 +70,14 @@ const QStringList kMaximumComponents = {
     "Windows-Defender-Client-Package",
 };
 
+// Windows shortens a long assembly name in its directory name ("microsoft.windows.c..-controls.resources"),
+// so a name cannot say what an assembly is. Its public key never changes: these are the keys of the
+// side-by-side assemblies programs load straight from the component store, which exist nowhere else.
+const QStringList kWinSxSKeepKeys = {
+    "6595b64144ccf1df",
+    "1fc8b3b9a1e18e3b",
+};
+
 const QStringList kWinSxSKeep = {
     "Catalogs",
     "FileMaps",
@@ -121,8 +129,29 @@ DebloatPlan::DebloatPlan(DebloatLevel level) : level_(level) {
         paths_ += kMaximumPaths;
         component_prefixes_ = kMaximumComponents;
         winsxs_keep_ = kWinSxSKeep;
+        winsxs_keep_keys_ = kWinSxSKeepKeys;
         driver_remove_ = kDriverRemove;
     }
+}
+
+bool DebloatPlan::keeps_component(const QString& directory_name) const {
+    if (!strips_component_store()) {
+        return true;
+    }
+    // <architecture>_<name>_<public key>_<version>_<language>_<hash>; only the name may hold a '_'.
+    const QStringList fields = directory_name.split(QLatin1Char('_'));
+    if (fields.size() >= 6) {
+        const QString& key = fields.at(fields.size() - 4);
+        if (winsxs_keep_keys_.contains(key, Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+    for (const QString& token : winsxs_keep_) {
+        if (directory_name.contains(token, Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 QString DebloatPlan::summary() const {

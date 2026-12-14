@@ -83,22 +83,14 @@ QStringList WimDebloater::children_matching(void* wim, int image_index, const QS
     return matches;
 }
 
-QStringList WimDebloater::children_not_keeping(void* wim, int image_index, const QString& root,
-                                               const QStringList& keep) {
+QStringList WimDebloater::components_to_remove(void* wim, int image_index, const QString& root,
+                                               const DebloatPlan& plan) {
     QStringList doomed;
-    if (keep.isEmpty()) {
+    if (!plan.strips_component_store()) {
         return doomed;
     }
     for (const QString& child : children_of(wim, image_index, root)) {
-        const QString leaf = child.section(QLatin1Char('/'), -1);
-        bool kept = false;
-        for (const QString& token : keep) {
-            if (leaf.contains(token, Qt::CaseInsensitive)) {
-                kept = true;
-                break;
-            }
-        }
-        if (!kept) {
+        if (!plan.keeps_component(child.section(QLatin1Char('/'), -1))) {
             doomed.append(child);
         }
     }
@@ -247,9 +239,8 @@ bool WimDebloater::apply(const QString& wim_path, int image_index, const Debloat
         LSW_INFO("debloat: {} driver packages matched", drivers.size());
         targets += drivers;
     }
-    if (!plan.winsxs_keep().isEmpty()) {
-        const QStringList components =
-            children_not_keeping(wim, image_index, kWinSxS, plan.winsxs_keep());
+    if (plan.strips_component_store()) {
+        const QStringList components = components_to_remove(wim, image_index, kWinSxS, plan);
         LSW_INFO("debloat: {} component-store directories matched", components.size());
         targets += components;
     }

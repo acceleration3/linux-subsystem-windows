@@ -32,9 +32,9 @@ private:
                                                        const QString& root,
                                                        const QStringList& prefixes);
 
-    [[nodiscard]] static QStringList children_not_keeping(void* wim, int image_index,
+    [[nodiscard]] static QStringList components_to_remove(void* wim, int image_index,
                                                           const QString& root,
-                                                          const QStringList& keep);
+                                                          const DebloatPlan& plan);
 
     QStringList removed_;
 };

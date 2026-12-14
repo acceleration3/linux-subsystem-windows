@@ -55,6 +55,16 @@ target_compile_definitions(lsw_host_provision_autounattend_test PRIVATE QT_NO_KE
 add_test(NAME lsw_host_provision_autounattend_test
          COMMAND lsw_host_provision_autounattend_test)
 
+add_executable(lsw_host_provision_debloat_plan_test debloat_plan_test.cpp)
+target_link_libraries(lsw_host_provision_debloat_plan_test
+    PRIVATE
+        lsw_host_provision
+        LSW::CompileOptions
+)
+target_compile_definitions(lsw_host_provision_debloat_plan_test PRIVATE QT_NO_KEYWORDS)
+add_test(NAME lsw_host_provision_debloat_plan_test
+         COMMAND lsw_host_provision_debloat_plan_test)
+
 add_executable(lsw_host_provision_debloat_wim_test debloat_wim_test.cpp)
 target_link_libraries(lsw_host_provision_debloat_wim_test
     PRIVATE

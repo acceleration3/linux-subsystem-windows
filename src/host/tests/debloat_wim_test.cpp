@@ -92,6 +92,17 @@ int main(int argc, char** argv) {
         check(!caught, (QStringLiteral("kept: ") + QLatin1String(keep)).toUtf8().constData());
     }
 
+    if (level == DebloatLevel::Maximum) {
+        const auto components = removed.filter(QStringLiteral("/Windows/WinSxS/"));
+        check(components.size() > 1000, "the component store was stripped");
+        // Assemblies programs load straight from the store: comctl32 version 6 with the property
+        // sheet and wizard dialogs of its resources, GDI+, the isolation automation.
+        check(components.filter(QStringLiteral("_6595b64144ccf1df_")).isEmpty(),
+              "kept: every side-by-side assembly of Windows");
+        check(components.filter(QStringLiteral("microsoft.windows.c..-controls.resources_")).isEmpty(),
+              "kept: the common controls' resources, under their shortened name");
+    }
+
     const qint64 after = QFileInfo(single).size();
     std::printf("  debloated: %lld MiB -> %lld MiB (from %lld MiB of media)\n",
                 static_cast<long long>(isolated_size / (1024 * 1024)),
