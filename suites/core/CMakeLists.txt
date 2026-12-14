@@ -23,4 +23,4 @@ add_library(suite_core OBJECT
     dxgi_adapters.cpp
 )
 target_include_directories(suite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(suite_core PUBLIC LSW::CompileOptions dxgi setupapi cfgmgr32 advapi32 user32 dwmapi winhttp)
+target_link_libraries(suite_core PUBLIC LSW::CompileOptions dxgi setupapi cfgmgr32 advapi32 user32 dwmapi winhttp winmm)

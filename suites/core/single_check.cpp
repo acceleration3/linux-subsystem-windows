@@ -5,6 +5,7 @@
 #include "core/crash_dump.hpp"
 
 #include <windows.h>
+#include <timeapi.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -40,6 +41,9 @@ SingleCheck::SingleCheck(const Registry& registry, std::filesystem::path artifac
 
 int SingleCheck::run(const std::string& id) const {
     ::SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+    // Rows wait for GPU work by polling with Sleep(1). At the default timer period a Sleep(1) lasts up to 15.6 ms,
+    // so a row of ten thousand waits spent minutes asleep. Games ask for this period too.
+    ::timeBeginPeriod(1);
     Context context(id, artifacts_);
     if (CrashDump::requested()) {
         CrashDump::install(context.artifacts_dir() / "crash.dmp");
