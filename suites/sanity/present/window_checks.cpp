@@ -64,6 +64,7 @@ Outcome WindowChecks::resize_during_presentation(Context& context) {
             continue;
         }
         ++exercised;
+        Kit::await_no_frame(path->client());
         FrameWatcher watcher;
         watcher.start(path->client());
         struct Phase {
