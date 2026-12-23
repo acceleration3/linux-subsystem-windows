@@ -35,6 +35,15 @@ bool Kit::await_frame(const PresentPath& path, int frame, int timeout_ms) {
     return await_frame_in(path.client(), frame, timeout_ms);
 }
 
+// A window opened where another one closed can show that one's last picture until DWM composes again. A watcher started
+// before that reads it as the first frame of the new window. Gives up after a second: the watcher then reports what stayed.
+void Kit::await_no_frame(const RECT& area) {
+    const long long start = QpcClock::now();
+    for (int clear = 0; clear < 3 && QpcClock::ms_since(start) < 1000.0; ::Sleep(1)) {
+        clear = FrameProbe::sample(area) == FrameProbe::kNone ? clear + 1 : 0;
+    }
+}
+
 bool Kit::settle(Context& context, const std::string& label, const PresentPath& path, const std::vector<std::uint32_t>& expected, int tolerance,
                  std::string& detail) {
     return interop::Kit::settle_screen(context, label, path.client(), expected, tolerance, 3000, detail);

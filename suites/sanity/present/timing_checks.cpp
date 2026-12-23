@@ -150,6 +150,7 @@ Outcome TimingChecks::interval_two(Context& context) {
             continue;
         }
         ++exercised;
+        Kit::await_no_frame(path->client());
         FrameWatcher watcher;
         watcher.start(path->client());
         ::Sleep(80);
@@ -218,6 +219,7 @@ Outcome TimingChecks::immediate_ordering(Context& context) {
             continue;
         }
         ++exercised;
+        Kit::await_no_frame(path->client());
         FrameWatcher watcher;
         watcher.start(path->client());
         ::Sleep(80);
@@ -285,6 +287,7 @@ Outcome TimingChecks::immediate_ordering(Context& context) {
             if (!draw.open(rig.device, error)) {
                 problems.add(error);
             } else {
+                Kit::await_no_frame(ScreenCapture::client_on_screen(rig.window.hwnd()));
                 watcher.start(ScreenCapture::client_on_screen(rig.window.hwnd()));
                 ::Sleep(80);
                 for (int frame = 0; frame < 48; ++frame) {

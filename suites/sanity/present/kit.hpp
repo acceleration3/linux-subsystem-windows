@@ -29,6 +29,8 @@ public:
 
     [[nodiscard]] static bool await_frame_in(const RECT& area, int frame, int timeout_ms);
 
+    static void await_no_frame(const RECT& area);
+
     [[nodiscard]] static bool settle(Context& context, const std::string& label, const PresentPath& path, const std::vector<std::uint32_t>& expected,
                                      int tolerance, std::string& detail);
 
